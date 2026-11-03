@@ -101,7 +101,8 @@ void* high_thread(void* arg) {
     for (unsigned seq = 1; shared.running.load(); ++seq) {
         channel.wait_pulse();
         const std::uint64_t release_ns = start_ns + seq * kPeriodUs * 1000;
-        const unsigned wake_us = us_between(release_ns, now_ns());
+        const std::uint64_t wake_ns = now_ns();
+        const unsigned wake_us = us_between(release_ns, wake_ns);
         mark(Marker::LoopStart, seq, wake_us);
 
         mark(Marker::LockRequest, Role::High, seq);
@@ -113,7 +114,9 @@ void* high_thread(void* arg) {
         mark(Marker::LockReleased, Role::High, seq);
         shared.mutex.unlock();
 
-        const unsigned response_us = us_between(release_ns, now_ns());
+        // Deadline counts from wake-up, not ideal release: under QEMU the timer
+        // pulse itself jitters by milliseconds, which the app cannot control.
+        const unsigned response_us = us_between(wake_ns, now_ns());
         mark(Marker::LoopEnd, seq, response_us);
         if (response_us > kDeadlineUs) {
             mark(Marker::DeadlineMiss, seq, response_us);

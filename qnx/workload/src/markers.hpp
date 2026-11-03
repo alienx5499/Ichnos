@@ -13,7 +13,7 @@ enum class Marker : int {
     RunStart = 1,        // string: "ichnos-demo mode=<bad|fixed> period_us=.. deadline_us=.."
     RunEnd = 2,          // string: summary line
     LoopStart = 10,      // ints: seq, wake latency in us (wake time minus ideal release)
-    LoopEnd = 11,        // ints: seq, response in us (end time minus ideal release)
+    LoopEnd = 11,        // ints: seq, response in us (end time minus wake time)
     DeadlineMiss = 12,   // ints: seq, response in us
     LockRequest = 20,    // ints: role, seq
     LockAcquired = 21,   // ints: role, seq
