@@ -47,6 +47,8 @@ write_snippets() {
         >"$VM/local/snippets/data_files.custom"
     {
         echo 'echo "---> ichnos capture"'
+        # Let boot-time services settle so both modes run on a quiet system.
+        echo "sleep 10"
         for mode in "${MODES[@]}"; do
             # Wide mode (-w) keeps event arguments such as thread priorities.
             echo "tracelogger -w -s 6 -f /tmp/$mode.kev &"
