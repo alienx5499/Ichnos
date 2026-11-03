@@ -1,9 +1,5 @@
-# Cargo writes to /target; the QNX target sources live beside its output.
-/target/*
-!/target/workload/
-!/target/capture/
-!/target/README.md
-/target/workload/build/
-/target/capture/vm/
+/target
+/qnx/workload/build/
+/qnx/capture/vm/
 *.kev.tmp
 .DS_Store
