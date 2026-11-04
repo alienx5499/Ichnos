@@ -1,0 +1,25 @@
+Checks: >
+  -*,
+  readability-identifier-naming,
+  readability-braces-around-statements,
+  bugprone-*,
+  -bugprone-easily-swappable-parameters,
+  cert-err33-c
+WarningsAsErrors: '*'
+CheckOptions:
+  - { key: readability-identifier-naming.StructSuffix,            value: _s }
+  - { key: readability-identifier-naming.UnionSuffix,             value: _u }
+  - { key: readability-identifier-naming.TypedefSuffix,           value: _t }
+  - { key: readability-identifier-naming.EnumSuffix,              value: _e }
+  - { key: readability-identifier-naming.StaticVariablePrefix,    value: s_ }
+  - { key: readability-identifier-naming.GlobalVariablePrefix,    value: g_ }
+  - { key: readability-identifier-naming.GlobalVariableIgnoredRegexp, value: 's_.*' }
+  - { key: readability-identifier-naming.StructCase,              value: lower_case }
+  - { key: readability-identifier-naming.UnionCase,               value: lower_case }
+  - { key: readability-identifier-naming.TypedefCase,             value: lower_case }
+  - { key: readability-identifier-naming.FunctionCase,            value: lower_case }
+  - { key: readability-identifier-naming.ParameterCase,           value: lower_case }
+  - { key: readability-identifier-naming.VariableCase,            value: lower_case }
+  - { key: readability-identifier-naming.GlobalVariableCase,      value: lower_case }
+  - { key: readability-identifier-naming.EnumConstantCase,        value: UPPER_CASE }
+  - { key: readability-identifier-naming.MacroDefinitionCase,     value: UPPER_CASE }
