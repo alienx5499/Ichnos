@@ -51,7 +51,7 @@ pub use event::{
     UserData,
 };
 pub use header::TraceHeader;
-pub use kercall::{KernelCall, Phase};
+pub use kercall::{KernelCall, MutexArgs, Phase};
 pub use reader::KevReader;
 pub use sorted::SortedReader;
 pub use thread::ThreadState;

@@ -78,6 +78,38 @@ impl KernelCall {
             .then(|| self.args.get(1).copied())
             .flatten()
     }
+
+    /// The `sync_t` fields on entry to `SYNC_MUTEX_LOCK` or `SYNC_MUTEX_UNLOCK`.
+    pub fn mutex_args(&self) -> Option<MutexArgs> {
+        let is_mutex = matches!(self.number, SYNC_MUTEX_LOCK | SYNC_MUTEX_UNLOCK);
+        match self.args[..] {
+            [lo, hi, count, owner, ..]
+                if is_mutex && self.args_64 && self.phase == Phase::Enter =>
+            {
+                Some(MutexArgs {
+                    sync_p: u64::from(hi) << 32 | u64::from(lo),
+                    count,
+                    owner,
+                })
+            }
+            _ => None,
+        }
+    }
+}
+
+const SYNC_MUTEX_LOCK: u8 = 80;
+const SYNC_MUTEX_UNLOCK: u8 = 81;
+
+/// A mutex's state as the kernel saw it when the call came in.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct MutexArgs {
+    /// User address of the `sync_t`; identifies the mutex within a process.
+    pub sync_p: u64,
+    /// `sync_t.__count`: recursion count and flag bits.
+    pub count: u32,
+    /// `sync_t.__owner` as recorded. For a held mutex the low 16 bits are the
+    /// owner's tid and the top bit marks waiters; `u32::MAX` is not a thread.
+    pub owner: u32,
 }
 
 /// Indexed by `__KER_*` number; empty strings are unassigned numbers.
@@ -214,5 +246,20 @@ mod tests {
         let enter = KernelCall::from_code(73, vec![u32::MAX, 22]).unwrap();
         assert_eq!(enter.ret(), None);
         assert_eq!(KernelCall::from_code(18, vec![]).unwrap().name(), None);
+    }
+
+    #[test]
+    fn reads_mutex_fields_on_lock_entry_only() {
+        let words = vec![0xc71f_6d50, 0x52, 0x0800_0000, 0x3012_0002];
+        let lock = KernelCall::from_code(WIDE_ARGS_64 | 80, words.clone()).unwrap();
+        let args = lock.mutex_args().unwrap();
+        assert_eq!(args.sync_p, 0x52_c71f_6d50);
+        assert_eq!((args.count, args.owner & 0xffff), (0x0800_0000, 2));
+        let exit = KernelCall::from_code(WIDE_ARGS_64 | 0x80 | 80, words.clone()).unwrap();
+        assert_eq!(exit.mutex_args(), None);
+        let sem = KernelCall::from_code(WIDE_ARGS_64 | 84, words).unwrap();
+        assert_eq!(sem.mutex_args(), None);
+        let short = KernelCall::from_code(WIDE_ARGS_64 | 81, vec![1, 2]).unwrap();
+        assert_eq!(short.mutex_args(), None);
     }
 }
