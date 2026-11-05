@@ -1,3 +1,19 @@
+/*
+ * Copyright (c) 2026, Prabal Patra. All rights reserved.
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
 // Thin RAII owners for the QNX kernel objects the demo uses. Each constructor
 // makes the native call directly so the QNX API stays visible.
 #pragma once
@@ -15,7 +31,7 @@
 
 namespace ichnos {
 
-[[noreturn]] inline void die(const char* what, int err) {
+[[noreturn]] inline void die(const char *what, int err) {
     std::fprintf(stderr, "ichnos-demo: %s: %s\n", what, std::strerror(err));
     std::exit(EXIT_FAILURE);
 }
@@ -40,7 +56,7 @@ inline void sleep_us(std::uint64_t us) {
 
 // Private channel plus a side-channel connection to it, for timer pulses.
 class Channel {
-public:
+   public:
     Channel() {
         chid_ = ChannelCreate(_NTO_CHF_PRIVATE);
         if (chid_ == -1) die("ChannelCreate", errno);
@@ -51,8 +67,8 @@ public:
         ConnectDetach(coid_);
         ChannelDestroy(chid_);
     }
-    Channel(const Channel&) = delete;
-    Channel& operator=(const Channel&) = delete;
+    Channel(const Channel &)            = delete;
+    Channel &operator=(const Channel &) = delete;
 
     int chid() const { return chid_; }
     int coid() const { return coid_; }
@@ -62,7 +78,7 @@ public:
         if (MsgReceivePulse(chid_, &pulse, sizeof pulse, nullptr) == -1) die("MsgReceivePulse", errno);
     }
 
-private:
+   private:
     int chid_ = -1;
     int coid_ = -1;
 };
@@ -71,8 +87,8 @@ private:
 // The first expiry is absolute (start_ns + period_ns) so every ideal release
 // time is known exactly: start_ns + k * period_ns.
 class PeriodicTimer {
-public:
-    PeriodicTimer(const Channel& channel, int pulse_priority, std::uint64_t start_ns, std::uint64_t period_ns) {
+   public:
+    PeriodicTimer(const Channel &channel, int pulse_priority, std::uint64_t start_ns, std::uint64_t period_ns) {
         sigevent event{};
         SIGEV_PULSE_INIT(&event, channel.coid(), pulse_priority, _PULSE_CODE_MINAVAIL, 0);
         id_ = TimerCreate(CLOCK_MONOTONIC, &event);
@@ -81,17 +97,17 @@ public:
         if (TimerSettime(id_, TIMER_ABSTIME, &period, nullptr) == -1) die("TimerSettime", errno);
     }
     ~PeriodicTimer() { TimerDestroy(id_); }
-    PeriodicTimer(const PeriodicTimer&) = delete;
-    PeriodicTimer& operator=(const PeriodicTimer&) = delete;
+    PeriodicTimer(const PeriodicTimer &)            = delete;
+    PeriodicTimer &operator=(const PeriodicTimer &) = delete;
 
-private:
+   private:
     timer_t id_ = -1;
 };
 
 // Mutex with an explicit protocol. QNX defaults to PTHREAD_PRIO_INHERIT, so the
 // "bad" mode must ask for PTHREAD_PRIO_NONE on purpose.
 class Mutex {
-public:
+   public:
     explicit Mutex(int protocol) {
         pthread_mutexattr_t attr;
         pthread_mutexattr_init(&attr);
@@ -100,8 +116,8 @@ public:
         pthread_mutexattr_destroy(&attr);
     }
     ~Mutex() { pthread_mutex_destroy(&mutex_); }
-    Mutex(const Mutex&) = delete;
-    Mutex& operator=(const Mutex&) = delete;
+    Mutex(const Mutex &)            = delete;
+    Mutex &operator=(const Mutex &) = delete;
 
     void lock() {
         if (int err = pthread_mutex_lock(&mutex_)) die("pthread_mutex_lock", err);
@@ -110,7 +126,7 @@ public:
         if (int err = pthread_mutex_unlock(&mutex_)) die("pthread_mutex_unlock", err);
     }
 
-private:
+   private:
     pthread_mutex_t mutex_;
 };
 

@@ -1,3 +1,19 @@
+/*
+ * Copyright (c) 2026, Prabal Patra. All rights reserved.
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
 // ichnos-demo: a three-thread priority inversion on QNX, with a periodic
 // control loop whose deadlines a host tool can check from a tracelogger capture.
 //
@@ -10,9 +26,6 @@
 // the mutex, high waits for medium's whole burst. With --mode fixed low is
 // boosted to high's priority and the wait shrinks to low's critical section.
 
-#include "markers.hpp"
-#include "qnx.hpp"
-
 #include <pthread.h>
 #include <sched.h>
 #include <sys/neutrino.h>
@@ -23,49 +36,52 @@
 #include <cstdio>
 #include <cstring>
 
+#include "markers.hpp"
+#include "qnx.hpp"
+
 namespace {
 
 using namespace ichnos;
 
-constexpr int kLowPriority = 10;
+constexpr int kLowPriority    = 10;
 constexpr int kMediumPriority = 20;
-constexpr int kHighPriority = 30;
-constexpr int kMainPriority = 40;
+constexpr int kHighPriority   = 30;
+constexpr int kMainPriority   = 40;
 
-constexpr std::uint64_t kRunUs = 3'000'000;
-constexpr std::uint64_t kPeriodUs = 10'000;
-constexpr std::uint64_t kDeadlineUs = 5'000;
-constexpr std::uint64_t kHighWorkUs = 200;
-constexpr std::uint64_t kLowHoldUs = 2'000;
-constexpr std::uint64_t kLowRestUs = 3'000;
+constexpr std::uint64_t kRunUs         = 3'000'000;
+constexpr std::uint64_t kPeriodUs      = 10'000;
+constexpr std::uint64_t kDeadlineUs    = 5'000;
+constexpr std::uint64_t kHighWorkUs    = 200;
+constexpr std::uint64_t kLowHoldUs     = 2'000;
+constexpr std::uint64_t kLowRestUs     = 3'000;
 constexpr std::uint64_t kMediumBurstUs = 25'000;
-constexpr std::uint64_t kMediumRestUs = 15'000;
+constexpr std::uint64_t kMediumRestUs  = 15'000;
 
 struct Stats {
-    unsigned loops = 0;
-    unsigned misses = 0;
-    std::uint64_t max_wake_us = 0;
+    unsigned      loops            = 0;
+    unsigned      misses           = 0;
+    std::uint64_t max_wake_us      = 0;
     std::uint64_t max_lock_wait_us = 0;
-    std::uint64_t max_response_us = 0;
+    std::uint64_t max_response_us  = 0;
 };
 
 struct Shared {
     explicit Shared(int protocol) : mutex(protocol) {}
-    Mutex mutex;
+    Mutex             mutex;
     std::atomic<bool> running{true};
-    Stats high;
+    Stats             high;
 };
 
 void pin_to_cpu0() {
-    if (ThreadCtl(_NTO_TCTL_RUNMASK, reinterpret_cast<void*>(0x1)) == -1) die("ThreadCtl(RUNMASK)", errno);
+    if (ThreadCtl(_NTO_TCTL_RUNMASK, reinterpret_cast<void *>(0x1)) == -1) die("ThreadCtl(RUNMASK)", errno);
 }
 
 unsigned us_between(std::uint64_t from_ns, std::uint64_t to_ns) {
     return to_ns > from_ns ? static_cast<unsigned>((to_ns - from_ns) / 1000) : 0;
 }
 
-void* low_thread(void* arg) {
-    auto& shared = *static_cast<Shared*>(arg);
+void *low_thread(void *arg) {
+    auto &shared = *static_cast<Shared *>(arg);
     pin_to_cpu0();
     for (unsigned seq = 0; shared.running.load(); ++seq) {
         mark(Marker::LockRequest, Role::Low, seq);
@@ -79,8 +95,8 @@ void* low_thread(void* arg) {
     return nullptr;
 }
 
-void* medium_thread(void* arg) {
-    auto& shared = *static_cast<Shared*>(arg);
+void *medium_thread(void *arg) {
+    auto &shared = *static_cast<Shared *>(arg);
     pin_to_cpu0();
     while (shared.running.load()) {
         sleep_us(kMediumRestUs);
@@ -89,20 +105,20 @@ void* medium_thread(void* arg) {
     return nullptr;
 }
 
-void* high_thread(void* arg) {
-    auto& shared = *static_cast<Shared*>(arg);
-    auto& stats = shared.high;
+void *high_thread(void *arg) {
+    auto &shared = *static_cast<Shared *>(arg);
+    auto &stats  = shared.high;
     pin_to_cpu0();
 
-    Channel channel;
+    Channel             channel;
     const std::uint64_t start_ns = now_ns();
-    PeriodicTimer timer(channel, kHighPriority, start_ns, kPeriodUs * 1000);
+    PeriodicTimer       timer(channel, kHighPriority, start_ns, kPeriodUs * 1000);
 
     for (unsigned seq = 1; shared.running.load(); ++seq) {
         channel.wait_pulse();
         const std::uint64_t release_ns = start_ns + seq * kPeriodUs * 1000;
-        const std::uint64_t wake_ns = now_ns();
-        const unsigned wake_us = us_between(release_ns, wake_ns);
+        const std::uint64_t wake_ns    = now_ns();
+        const unsigned      wake_us    = us_between(release_ns, wake_ns);
         mark(Marker::LoopStart, seq, wake_us);
 
         mark(Marker::LockRequest, Role::High, seq);
@@ -123,14 +139,14 @@ void* high_thread(void* arg) {
             ++stats.misses;
         }
         ++stats.loops;
-        stats.max_wake_us = std::max<std::uint64_t>(stats.max_wake_us, wake_us);
+        stats.max_wake_us      = std::max<std::uint64_t>(stats.max_wake_us, wake_us);
         stats.max_lock_wait_us = std::max<std::uint64_t>(stats.max_lock_wait_us, us_between(request_ns, acquired_ns));
-        stats.max_response_us = std::max<std::uint64_t>(stats.max_response_us, response_us);
+        stats.max_response_us  = std::max<std::uint64_t>(stats.max_response_us, response_us);
     }
     return nullptr;
 }
 
-pthread_t start_fifo_thread(void* (*body)(void*), int priority, Shared& shared) {
+pthread_t start_fifo_thread(void *(*body)(void *), int priority, Shared &shared) {
     pthread_attr_t attr;
     pthread_attr_init(&attr);
     pthread_attr_setinheritsched(&attr, PTHREAD_EXPLICIT_SCHED);
@@ -151,11 +167,11 @@ int usage() {
 
 }  // namespace
 
-int main(int argc, char** argv) {
+int main(int argc, char **argv) {
     if (argc != 3 || std::strcmp(argv[1], "--mode") != 0) return usage();
     const bool fixed = std::strcmp(argv[2], "fixed") == 0;
     if (!fixed && std::strcmp(argv[2], "bad") != 0) return usage();
-    const char* mode = fixed ? "fixed" : "bad";
+    const char *mode = fixed ? "fixed" : "bad";
 
     // Run main above the workers so thread start-up is not delayed by them.
     sched_param main_param{};
@@ -170,9 +186,9 @@ int main(int argc, char** argv) {
     mark(Marker::RunStart, line);
     std::printf("%s\n", line);
 
-    const pthread_t low = start_fifo_thread(low_thread, kLowPriority, shared);
+    const pthread_t low    = start_fifo_thread(low_thread, kLowPriority, shared);
     const pthread_t medium = start_fifo_thread(medium_thread, kMediumPriority, shared);
-    const pthread_t high = start_fifo_thread(high_thread, kHighPriority, shared);
+    const pthread_t high   = start_fifo_thread(high_thread, kHighPriority, shared);
 
     sleep_us(kRunUs);
     shared.running.store(false);
@@ -180,11 +196,12 @@ int main(int argc, char** argv) {
     pthread_join(medium, nullptr);
     pthread_join(low, nullptr);
 
-    const Stats& s = shared.high;
+    const Stats &s = shared.high;
     std::snprintf(line, sizeof line,
                   "ichnos-demo mode=%s loops=%u misses=%u max_wake_us=%llu max_lock_wait_us=%llu max_response_us=%llu",
                   mode, s.loops, s.misses, static_cast<unsigned long long>(s.max_wake_us),
-                  static_cast<unsigned long long>(s.max_lock_wait_us), static_cast<unsigned long long>(s.max_response_us));
+                  static_cast<unsigned long long>(s.max_lock_wait_us),
+                  static_cast<unsigned long long>(s.max_response_us));
     mark(Marker::RunEnd, line);
     std::printf("%s\n", line);
     return 0;
