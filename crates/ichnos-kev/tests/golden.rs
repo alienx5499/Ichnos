@@ -15,83 +15,29 @@
 //! Compares the reader with QNX `traceprinter` output for the same capture
 //! (fixtures/boot.traceprinter.txt, generated from fixtures/boot.kev).
 
+mod common;
+
+use common::{assert_same_events, fixture, our_fields, parse_int, printed, Printed};
 use ichnos_kev::{Event, EventKind, KevReader, Phase, SortedReader};
-use std::collections::BTreeMap;
 use std::fs::File;
 use std::io::BufReader;
 
-const KEV: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../fixtures/boot.kev");
-const PRINTED: &str = concat!(
-    env!("CARGO_MANIFEST_DIR"),
-    "/../../fixtures/boot.traceprinter.txt"
-);
-
-/// One `traceprinter` event record; `fields` include continuation lines.
-#[derive(Debug)]
-struct Printed {
-    lsb: u32,
-    cpu: u8,
-    label: String,
-    name: String,
-    fields: Vec<String>,
+fn kev() -> String {
+    fixture("boot.kev")
 }
 
-fn printed() -> (Vec<(String, String)>, Vec<Printed>) {
-    let text = std::fs::read_to_string(PRINTED).unwrap();
-    let mut header = Vec::new();
-    let mut records: Vec<Printed> = Vec::new();
-    let mut in_events = false;
-    for line in text.lines() {
-        if line.starts_with(" -- KERNEL EVENTS") {
-            in_events = true;
-        } else if !in_events {
-            if let Some((key, value)) = line.split_once(":: ") {
-                if let Some(key) = key.trim().strip_prefix("TRACE_") {
-                    header.push((key.to_owned(), value.to_owned()));
-                }
-            }
-        } else if let Some(rest) = line.strip_prefix("t:0x") {
-            let tokens: Vec<&str> = rest.split_whitespace().collect();
-            records.push(Printed {
-                lsb: u32::from_str_radix(tokens[0], 16).unwrap(),
-                cpu: tokens[1].trim_start_matches("CPU:").parse().unwrap(),
-                label: tokens[2].to_owned(),
-                name: tokens[3].trim_start_matches(':').to_owned(),
-                fields: tokens[4..].iter().map(|t| t.to_string()).collect(),
-            });
-        } else if line.starts_with(' ') {
-            let last = records.last_mut().unwrap();
-            last.fields
-                .extend(line.split_whitespace().map(String::from));
-        }
-    }
-    (header, records)
+fn expected() -> (Vec<(String, String)>, Vec<Printed>) {
+    printed(&fixture("boot.traceprinter.txt"))
 }
 
 fn sorted_events() -> Vec<Event> {
-    SortedReader::from_path(KEV)
-        .unwrap()
-        .map(|e| e.unwrap())
-        .collect()
-}
-
-/// `traceprinter` abbreviates some kernel call names; the number is reliable.
-fn event_key(label: &str, name: &str) -> String {
-    match name.split_once('/') {
-        Some((_, number)) if label.starts_with("KER_") => format!("{label}/{number}"),
-        _ => format!("{label}:{name}"),
-    }
-}
-
-fn our_fields(event: &Event) -> Vec<String> {
-    let line = event.to_string();
-    line.split_whitespace().skip(4).map(String::from).collect()
+    common::sorted_events(&kev())
 }
 
 #[test]
 fn header_fields_match() {
-    let (expected, _) = printed();
-    let reader = SortedReader::from_path(KEV).unwrap();
+    let (expected, _) = expected();
+    let reader = SortedReader::from_path(kev()).unwrap();
     let header = reader.header();
     for (key, value) in &expected {
         assert_eq!(header.get(key), Some(value.as_str()), "field {key}");
@@ -103,43 +49,14 @@ fn header_fields_match() {
 }
 
 #[test]
-fn counts_per_class_and_event_match() {
-    let (_, expected) = printed();
-    let events = sorted_events();
-    assert_eq!(events.len(), expected.len());
-    assert_eq!(events.len(), 44_430);
-
-    let mut want_class = BTreeMap::new();
-    let mut want_event = BTreeMap::new();
-    for p in &expected {
-        *want_class.entry(p.label.clone()).or_insert(0) += 1;
-        *want_event.entry(event_key(&p.label, &p.name)).or_insert(0) += 1;
-    }
-    let mut got_class = BTreeMap::new();
-    let mut got_event = BTreeMap::new();
-    for e in &events {
-        *got_class.entry(e.label().to_owned()).or_insert(0) += 1;
-        *got_event
-            .entry(event_key(e.label(), &e.name()))
-            .or_insert(0) += 1;
-    }
-    assert_eq!(got_class, want_class);
-    assert_eq!(got_event, want_event);
-}
-
-#[test]
-fn event_order_and_identity_match() {
-    let (_, expected) = printed();
-    for (i, (e, p)) in sorted_events().iter().zip(&expected).enumerate() {
-        let got = (e.time.lsb(), e.cpu, event_key(e.label(), &e.name()));
-        let want = (p.lsb, p.cpu, event_key(&p.label, &p.name));
-        assert_eq!(got, want, "event {i}");
-    }
+fn counts_order_and_identity_match() {
+    let (_, expected) = expected();
+    assert_eq!(assert_same_events(&sorted_events(), &expected), 44_430);
 }
 
 #[test]
 fn thread_process_and_interrupt_payloads_match() {
-    let (_, expected) = printed();
+    let (_, expected) = expected();
     let mut checked = 0;
     for (e, p) in sorted_events().iter().zip(&expected) {
         if matches!(
@@ -155,7 +72,7 @@ fn thread_process_and_interrupt_payloads_match() {
 
 #[test]
 fn kernel_call_payloads_match() {
-    let (_, expected) = printed();
+    let (_, expected) = expected();
     let (mut rets, mut errnos, mut sync_objects) = (0, 0, 0);
     for (e, p) in sorted_events().iter().zip(&expected) {
         let EventKind::KernelCall(call) = &e.kind else {
@@ -184,15 +101,6 @@ fn kernel_call_payloads_match() {
     assert!(sync_objects > 100, "{sync_objects} sync objects compared");
 }
 
-fn parse_int(value: &str) -> i32 {
-    let value = value.trim_end_matches(',');
-    match value.strip_prefix("0x") {
-        Some(hex) => u32::from_str_radix(hex, 16).unwrap() as i32,
-        // Some calls print an unsigned decimal; the word is the same either way.
-        None => value.parse::<i64>().unwrap() as u32 as i32,
-    }
-}
-
 #[test]
 fn timestamps_are_monotonic_and_converted() {
     let events = sorted_events();
@@ -206,7 +114,7 @@ fn timestamps_are_monotonic_and_converted() {
 
 #[test]
 fn file_order_reader_yields_same_events_per_cpu() {
-    let file = BufReader::new(File::open(KEV).unwrap());
+    let file = BufReader::new(File::open(kev()).unwrap());
     let file_order: Vec<Event> = KevReader::new(file).unwrap().map(|e| e.unwrap()).collect();
     let sorted = sorted_events();
     assert_eq!(file_order.len(), sorted.len());
