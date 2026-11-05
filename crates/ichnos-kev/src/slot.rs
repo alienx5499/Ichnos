@@ -15,7 +15,7 @@
 //! One 16-byte event buffer slot (`traceevent_t`) and its header bit fields.
 
 use crate::error::{KevError, Result};
-use std::io::{ErrorKind, Read};
+use std::io::{self, BufReader, ErrorKind, Read, Seek};
 
 pub const SLOT_LEN: usize = 16;
 
@@ -97,6 +97,16 @@ impl<R: Read> SlotReader<R> {
             offset,
             done: false,
         }
+    }
+}
+
+impl<R: Read + Seek> SlotReader<BufReader<R>> {
+    /// Jumps forward or back, keeping buffered data when the target is inside it.
+    pub fn seek_relative(&mut self, delta: i64) -> io::Result<()> {
+        self.inner.seek_relative(delta)?;
+        self.offset = self.offset.wrapping_add_signed(delta);
+        self.done = false;
+        Ok(())
     }
 }
 

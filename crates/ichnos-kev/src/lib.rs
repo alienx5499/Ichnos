@@ -20,10 +20,9 @@
 //! malformed input, and needs no QNX libraries.
 //!
 //! ```no_run
-//! use ichnos_kev::{EventKind, KevReader};
-//! use std::{fs::File, io::BufReader};
+//! use ichnos_kev::{EventKind, SortedReader};
 //!
-//! let reader = KevReader::new(BufReader::new(File::open("trace.kev")?))?;
+//! let reader = SortedReader::from_path("trace.kev")?;
 //! println!("{} CPUs at {} Hz", reader.header().cpu_num, reader.header().cycles_per_sec);
 //! for event in reader {
 //!     if let EventKind::Thread(t) = event?.kind {
@@ -42,6 +41,7 @@ mod header;
 mod kercall;
 mod reader;
 mod slot;
+mod sorted;
 mod thread;
 
 pub use error::{KevError, Result};
@@ -52,4 +52,5 @@ pub use event::{
 pub use header::TraceHeader;
 pub use kercall::{KernelCall, Phase};
 pub use reader::KevReader;
+pub use sorted::SortedReader;
 pub use thread::ThreadState;
