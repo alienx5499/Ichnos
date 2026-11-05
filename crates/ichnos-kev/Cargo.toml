@@ -1,0 +1,10 @@
+[package]
+name = "ichnos-kev"
+version = "0.1.0"
+description = "Streaming, memory-safe reader for QNX 8.0 tracelogger .kev files"
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+thiserror = "2"
