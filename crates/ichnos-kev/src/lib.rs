@@ -42,6 +42,7 @@ mod kercall;
 mod reader;
 mod slot;
 mod sorted;
+mod text;
 mod thread;
 
 pub use error::{KevError, Result};
