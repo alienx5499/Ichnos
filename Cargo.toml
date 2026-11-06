@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["crates/ichnos-core", "crates/ichnos-kev"]
+members = ["crates/ichnos-cli", "crates/ichnos-core", "crates/ichnos-kev"]
 
 [workspace.package]
 edition = "2021"

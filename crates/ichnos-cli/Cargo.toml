@@ -1,0 +1,19 @@
+[package]
+name = "ichnos-cli"
+version = "0.1.0"
+description = "Reports and a CI latency gate for QNX tracelogger traces"
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[[bin]]
+name = "ichnos"
+path = "src/main.rs"
+
+[dependencies]
+anyhow = "1"
+clap = { version = "4", features = ["derive"] }
+ichnos-core = { path = "../ichnos-core" }
+ichnos-kev = { path = "../ichnos-kev" }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
