@@ -3,17 +3,22 @@
 # builds ichnos-demo in the QNX container, builds a QEMU image that runs it
 # under tracelogger at boot, boots it on the host and pulls each trace off the
 # serial console as base64. Safe to re-run; everything generated goes in vm/.
+#
+# With --runs N it instead runs bad and fixed N times each in one boot, writes
+# the traces to out/ (not committed) and prints the spread of the workload's
+# own summary numbers.
 set -euo pipefail
 
 HERE=$(cd "$(dirname "$0")" && pwd)
 REPO=$(cd "$HERE/../.." && pwd)
 WORKLOAD="$REPO/qnx/workload"
 VM="$HERE/vm"
+OUT="$HERE/out"
 FIXTURES="$REPO/fixtures"
 CONSOLE="$VM/console.log"
 CONTAINER=${QNX_CONTAINER:-qnx-build}
-BOOT_TIMEOUT=${BOOT_TIMEOUT:-600}
 MODES=(bad fixed)
+RUNS=0
 
 log() { printf '==> %s\n' "$*"; }
 fail() { printf 'capture: %s\n' "$*" >&2; exit 1; }
@@ -30,6 +35,18 @@ container_path() {
 # Scripts go over stdin because the container can see stale copies of edited files.
 in_qnx() {
     { echo '. ~/qnx800/qnxsdp-env.sh >/dev/null'; cat; } | docker exec -i "$CONTAINER" bash -s
+}
+
+# Trace tags in boot order: "bad fixed", or "bad-1 fixed-1 bad-2 ..." with --runs.
+tags() {
+    if [ "$RUNS" -eq 0 ]; then
+        echo "${MODES[@]}"
+        return
+    fi
+    local i mode
+    for ((i = 1; i <= RUNS; i++)); do
+        for mode in "${MODES[@]}"; do printf '%s-%d ' "$mode" "$i"; done
+    done
 }
 
 build_workload() {
@@ -49,15 +66,16 @@ write_snippets() {
         echo 'echo "---> ichnos capture"'
         # Let boot-time services settle so both modes run on a quiet system.
         echo "sleep 10"
-        for mode in "${MODES[@]}"; do
+        for tag in $(tags); do
             # Wide mode (-w) keeps event arguments such as thread priorities.
-            echo "tracelogger -w -s 6 -f /tmp/$mode.kev &"
+            echo "tracelogger -w -s 6 -f /tmp/$tag.kev &"
             echo "sleep 1"
-            echo "/data/ichnos-demo --mode $mode"
+            echo "/data/ichnos-demo --mode ${tag%%-*}"
             echo "wait"
-            echo "echo ===ICHNOS-KEV-BEGIN-$mode==="
-            echo "base64 /tmp/$mode.kev"
-            echo "echo ===ICHNOS-KEV-END-$mode==="
+            echo "echo ===ICHNOS-KEV-BEGIN-$tag==="
+            echo "base64 /tmp/$tag.kev"
+            echo "echo ===ICHNOS-KEV-END-$tag==="
+            echo "rm /tmp/$tag.kev"
         done
         echo 'echo ===ICHNOS-DONE==='
     } >"$VM/local/snippets/post_start.custom"
@@ -96,31 +114,70 @@ boot_and_wait() {
     grep -a '^ichnos-demo mode=' "$CONSOLE" | tr -d '\r' || true
 }
 
+# Decodes the trace tagged $1 from the console into file $2.
 extract_trace() {
-    local mode=$1 tmp="$FIXTURES/inversion-$1.kev.tmp"
+    local tag=$1 dest=$2
     tr -d '\r' <"$CONSOLE" \
-        | sed -n "/^===ICHNOS-KEV-BEGIN-$mode===\$/,/^===ICHNOS-KEV-END-$mode===\$/p" \
-        | sed '1d;$d' | base64 --decode >"$tmp"
-    [ -s "$tmp" ] || fail "no trace for mode $mode in $CONSOLE"
-    mv "$tmp" "$FIXTURES/inversion-$mode.kev"
+        | sed -n "/^===ICHNOS-KEV-BEGIN-$tag===\$/,/^===ICHNOS-KEV-END-$tag===\$/p" \
+        | sed '1d;$d' | base64 --decode >"$dest.tmp"
+    [ -s "$dest.tmp" ] || fail "no trace for $tag in $CONSOLE"
+    mv "$dest.tmp" "$dest"
 }
 
-# Checks the trace parses with the SDP's host traceprinter and holds our events.
+# Checks trace $1 parses with the SDP's host traceprinter and holds mode $2's markers.
 verify_trace() {
-    local mode=$1 kev
-    kev=$(container_path "$FIXTURES/inversion-$mode.kev")
+    local kev mode=$2
+    kev=$(container_path "$1")
     in_qnx <<EOF
 set -e
 out=\$(traceprinter -f '$kev')
 lines=\$(printf '%s\n' "\$out" | wc -l)
 starts=\$(printf '%s\n' "\$out" | grep -c 'ichnos-demo mode=$mode period_us' || true)
 ends=\$(printf '%s\n' "\$out" | grep -c 'ichnos-demo mode=$mode loops=' || true)
-echo "    $mode: \$lines traceprinter lines, run start markers=\$starts, run end markers=\$ends"
+echo "    $(basename "$1"): \$lines traceprinter lines, run start markers=\$starts, run end markers=\$ends"
 [ "\$lines" -gt 100 ] && [ "\$starts" -ge 1 ] && [ "\$ends" -ge 1 ]
 EOF
 }
 
+# Prints "min / median / max" of summary field $2 over mode $1's runs.
+spread() {
+    local mode=$1 field=$2
+    grep "^ichnos-demo mode=$mode " "$OUT/summary.txt" \
+        | sed -n "s/.* $field=\([0-9]*\).*/\1/p" | sort -n \
+        | awk '{ v[NR] = $1 } END {
+            if (NR == 0) exit 1
+            m = NR % 2 ? v[(NR + 1) / 2] : (v[NR / 2] + v[NR / 2 + 1]) / 2
+            printf "%s / %s / %s\n", v[1], m, v[NR] }'
+}
+
+summarise_runs() {
+    grep -a '^ichnos-demo mode=.* loops=' "$CONSOLE" | tr -d '\r' >"$OUT/summary.txt"
+    local mode count
+    for mode in "${MODES[@]}"; do
+        count=$(grep -c "^ichnos-demo mode=$mode " "$OUT/summary.txt" || true)
+        [ "$count" -eq "$RUNS" ] || fail "expected $RUNS $mode summaries, found $count"
+    done
+    printf '\n%d runs of each mode, min / median / max\n\n' "$RUNS"
+    printf '| | bad | fixed |\n|---|---|---|\n'
+    printf '| max lock wait of high (us) | %s | %s |\n' \
+        "$(spread bad max_lock_wait_us)" "$(spread fixed max_lock_wait_us)"
+    printf '| deadline misses (of 300 loops) | %s | %s |\n' \
+        "$(spread bad misses)" "$(spread fixed misses)"
+    printf '| max response (us) | %s | %s |\n' \
+        "$(spread bad max_response_us)" "$(spread fixed max_response_us)"
+}
+
 main() {
+    case "${1:-}" in
+        --runs)
+            RUNS=${2:-}
+            [[ "$RUNS" =~ ^[1-9][0-9]*$ ]] || fail "usage: capture.sh [--runs N]"
+            ;;
+        "") ;;
+        *) fail "usage: capture.sh [--runs N]" ;;
+    esac
+    # Each bad + fixed pair takes about 10 s of workload plus the serial transfer.
+    BOOT_TIMEOUT=${BOOT_TIMEOUT:-$((600 + RUNS * 120))}
     command -v qemu-system-aarch64 >/dev/null || fail "qemu-system-aarch64 not found on the host"
     docker exec "$CONTAINER" true 2>/dev/null || fail "container $CONTAINER is not running"
     mkdir -p "$VM" "$FIXTURES"
@@ -128,9 +185,18 @@ main() {
     write_snippets
     build_image
     boot_and_wait
+    if [ "$RUNS" -gt 0 ]; then
+        mkdir -p "$OUT"
+        for tag in $(tags); do
+            extract_trace "$tag" "$OUT/$tag.kev"
+            verify_trace "$OUT/$tag.kev" "${tag%%-*}" || fail "$OUT/$tag.kev failed verification"
+        done
+        summarise_runs
+        return
+    fi
     for mode in "${MODES[@]}"; do
-        extract_trace "$mode"
-        verify_trace "$mode" || fail "inversion-$mode.kev failed verification"
+        extract_trace "$mode" "$FIXTURES/inversion-$mode.kev"
+        verify_trace "$FIXTURES/inversion-$mode.kev" "$mode" || fail "inversion-$mode.kev failed verification"
         log "fixtures/inversion-$mode.kev: $(wc -c <"$FIXTURES/inversion-$mode.kev" | tr -d ' ') bytes"
     done
 }

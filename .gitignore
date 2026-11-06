@@ -1,5 +1,6 @@
 /target
 /qnx/workload/build/
 /qnx/capture/vm/
+/qnx/capture/out/
 *.kev.tmp
 .DS_Store
