@@ -1,0 +1,172 @@
+// Copyright (c) 2026, Prabal Patra. All rights reserved.
+//
+// Licensed under the Apache License, Version 2.0 (the "License");
+// you may not use this file except in compliance with the License.
+// You may obtain a copy of the License at
+//
+//     http://www.apache.org/licenses/LICENSE-2.0
+//
+// Unless required by applicable law or agreed to in writing, software
+// distributed under the License is distributed on an "AS IS" BASIS,
+// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+// See the License for the specific language governing permissions and
+// limitations under the License.
+
+//! The result of one analysis, in a form reports and baselines can store.
+
+use crate::inversion::{Boost, Inversion};
+use crate::latency::Stats;
+use crate::sync::{Block, SyncKind};
+use crate::timeline::ThreadKey;
+use serde::{Deserialize, Serialize};
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Summary {
+    pub trace: TraceFacts,
+    /// The analysed process; `None` when all processes were analysed.
+    pub process: Option<ProcessFacts>,
+    /// Text of the run-start marker (user event 1), if the trace has one.
+    pub run_start: Option<String>,
+    /// Text of the program's own summary marker (user event 2).
+    pub run_summary: Option<String>,
+    pub inversions: Vec<Inversion>,
+    pub inversion_totals: InversionTotals,
+    pub boosts: Vec<Boost>,
+    pub markers: MarkerStats,
+    pub waits: WaitTotals,
+    pub threads: Vec<ThreadSummary>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct TraceFacts {
+    pub cpu_num: u8,
+    pub cycles_per_sec: u64,
+    pub sysname: Option<String>,
+    pub release: Option<String>,
+    pub machine: Option<String>,
+    pub nodename: Option<String>,
+    pub events: u64,
+    pub start_ns: u64,
+    pub end_ns: u64,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ProcessFacts {
+    pub pid: u32,
+    pub name: Option<String>,
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct InversionTotals {
+    pub count: u64,
+    pub total_ns: u64,
+    pub worst_ns: u64,
+}
+
+impl InversionTotals {
+    pub fn of(inversions: &[Inversion]) -> Self {
+        Self {
+            count: inversions.len() as u64,
+            total_ns: inversions.iter().map(|i| i.duration_ns).sum(),
+            worst_ns: inversions.iter().map(|i| i.duration_ns).max().unwrap_or(0),
+        }
+    }
+}
+
+/// Figures from the run's `TraceEvent()` markers.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct MarkerStats {
+    pub loops: u64,
+    pub deadline_misses: u64,
+    /// Wake time minus ideal release (marker 10).
+    pub wake_latency: Option<Stats>,
+    /// Loop end minus wake (marker 11).
+    pub response: Option<Stats>,
+    /// Lock request to acquired, trace clock (markers 20, 21).
+    pub lock_wait: Option<Stats>,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct WaitTotals {
+    pub mutex: WaitStat,
+    pub semaphore: WaitStat,
+}
+
+impl WaitTotals {
+    pub fn add(&mut self, record: WaitRecord) {
+        let stat = match record.kind {
+            SyncKind::Mutex => &mut self.mutex,
+            SyncKind::Semaphore => &mut self.semaphore,
+        };
+        stat.merge(WaitStat {
+            count: 1,
+            worst: Some(record),
+        });
+    }
+
+    pub fn merge(&mut self, other: WaitTotals) {
+        self.mutex.merge(other.mutex);
+        self.semaphore.merge(other.semaphore);
+    }
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct WaitStat {
+    pub count: u64,
+    pub worst: Option<WaitRecord>,
+}
+
+impl WaitStat {
+    fn merge(&mut self, other: WaitStat) {
+        self.count += other.count;
+        let longer = |w: &WaitRecord| {
+            self.worst
+                .as_ref()
+                .map_or(true, |m| w.duration_ns > m.duration_ns)
+        };
+        if let Some(worst) = other.worst.filter(longer) {
+            self.worst = Some(worst);
+        }
+    }
+}
+
+/// One finished wait on a sync object.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct WaitRecord {
+    pub kind: SyncKind,
+    pub sync_p: Option<u64>,
+    pub waiter: ThreadKey,
+    pub waiter_priority: Option<u32>,
+    /// `None` when the trace does not name a holder (always for semaphores).
+    pub owner: Option<ThreadKey>,
+    pub owner_priority: Option<u32>,
+    pub start_ns: u64,
+    pub duration_ns: u64,
+}
+
+impl WaitRecord {
+    pub fn new(block: &Block, end_ns: u64) -> Self {
+        Self {
+            kind: block.kind,
+            sync_p: block.sync_p,
+            waiter: block.waiter,
+            waiter_priority: block.waiter_priority,
+            owner: block.owner,
+            owner_priority: block.owner_priority,
+            start_ns: block.start_ns,
+            duration_ns: end_ns.saturating_sub(block.start_ns),
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ThreadSummary {
+    pub pid: u32,
+    pub tid: u32,
+    pub name: Option<String>,
+    /// Last priority and policy seen.
+    pub priority: Option<u32>,
+    pub policy: Option<u32>,
+    /// Ready (after a block) to running.
+    pub wakeup: Option<Stats>,
+}

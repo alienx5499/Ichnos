@@ -14,11 +14,36 @@
 
 //! Finds priority inversions and measures latency in QNX trace events.
 //!
-//! Takes the events `ichnos-kev` reads, in time order, and does no I/O.
+//! Takes the events `ichnos-kev` reads, in time order, and does no I/O:
+//!
+//! ```no_run
+//! use ichnos_core::{analyze, Config};
+//! use ichnos_kev::SortedReader;
+//!
+//! let reader = SortedReader::from_path("inversion-bad.kev")?;
+//! let header = reader.header().clone();
+//! let events = reader.collect::<Result<Vec<_>, _>>()?;
+//! let summary = analyze(&header, events, &Config::default())?;
+//! for inv in &summary.inversions {
+//!     println!("tid {} waited {} ns while tid {} ran", inv.waiter.tid, inv.duration_ns, inv.medium.tid);
+//! }
+//! # Ok::<(), Box<dyn std::error::Error>>(())
+//! ```
 #![forbid(unsafe_code)]
 
+mod analyze;
+mod inversion;
+mod latency;
+mod summary;
 mod sync;
 mod timeline;
 
+pub use analyze::{analyze, AnalysisError, Analyzer, Config, Scope};
+pub use inversion::{Boost, Inversion, InversionFinder, ThreadPrio};
+pub use latency::{Latency, Markers, Stats};
+pub use summary::{
+    InversionTotals, MarkerStats, ProcessFacts, Summary, ThreadSummary, TraceFacts, WaitRecord,
+    WaitStat, WaitTotals,
+};
 pub use sync::{Block, Change, SyncKind, SyncModel};
 pub use timeline::{ThreadInfo, ThreadKey, Timeline, Transition};
