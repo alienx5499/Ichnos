@@ -1,0 +1,16 @@
+[package]
+name = "ichnos-core"
+version = "0.1.0"
+description = "Thread, sync and latency analysis of QNX tracelogger events: finds priority inversions"
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+hdrhistogram = { version = "7.5", default-features = false }
+ichnos-kev = { path = "../ichnos-kev" }
+serde = { version = "1", features = ["derive"] }
+thiserror = "2"
+
+[dev-dependencies]
+serde_json = "1"

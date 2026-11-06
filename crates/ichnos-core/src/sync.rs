@@ -1,0 +1,153 @@
+// Copyright (c) 2026, Prabal Patra. All rights reserved.
+//
+// Licensed under the Apache License, Version 2.0 (the "License");
+// you may not use this file except in compliance with the License.
+// You may obtain a copy of the License at
+//
+//     http://www.apache.org/licenses/LICENSE-2.0
+//
+// Unless required by applicable law or agreed to in writing, software
+// distributed under the License is distributed on an "AS IS" BASIS,
+// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+// See the License for the specific language governing permissions and
+// limitations under the License.
+
+//! Who waits on which sync object, and who holds it.
+//!
+//! A QNX mutex is taken in user space; only a contended lock enters the
+//! kernel. `SYNC_MUTEX_LOCK` entry then records the mutex address and its
+//! current owner, and the calling thread (the one running on that CPU) goes
+//! into `THMUTEX`. Semaphores have no owner, so their waits name no holder.
+
+use crate::timeline::{ThreadKey, Timeline, Transition};
+use ichnos_kev::{KernelCall, ThreadState};
+use serde::{Deserialize, Serialize};
+use std::collections::HashMap;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum SyncKind {
+    Mutex,
+    Semaphore,
+}
+
+/// A thread blocked on a sync object, from the moment it blocked.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Block {
+    pub waiter: ThreadKey,
+    pub waiter_priority: Option<u32>,
+    pub kind: SyncKind,
+    pub sync_p: Option<u64>,
+    /// The holder when the waiter blocked; `None` when the trace does not say.
+    pub owner: Option<ThreadKey>,
+    pub owner_priority: Option<u32>,
+    pub start_ns: u64,
+    pub cpu: u8,
+}
+
+/// What a state transition did to the waits.
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
+pub struct Change {
+    /// A wait that ended, with its end time.
+    pub ended: Option<(Block, u64)>,
+    pub began: Option<Block>,
+}
+
+/// A contended lock call, until its caller blocks.
+#[derive(Debug, Clone, Copy)]
+struct Pending {
+    caller: ThreadKey,
+    sync_p: u64,
+    owner: Option<ThreadKey>,
+    /// Read at the call: inheritance may raise it before the caller blocks.
+    owner_priority: Option<u32>,
+}
+
+#[derive(Debug, Default)]
+pub struct SyncModel {
+    /// The last contended lock call per CPU.
+    pending: HashMap<u8, Pending>,
+    blocks: HashMap<ThreadKey, Block>,
+}
+
+impl SyncModel {
+    /// Notes a mutex lock entry made by `caller`, the thread running on `cpu`.
+    pub fn on_kernel_call(
+        &mut self,
+        cpu: u8,
+        call: &KernelCall,
+        caller: Option<ThreadKey>,
+        timeline: &Timeline,
+    ) {
+        if call.name() != Some("SYNC_MUTEX_LOCK") {
+            return;
+        }
+        let (Some(args), Some(caller)) = (call.mutex_args(), caller) else {
+            self.pending.remove(&cpu);
+            return;
+        };
+        let owner = owner_tid(args.owner).map(|tid| ThreadKey {
+            // shortcut: assumes a process-private mutex; owner words carry no pid
+            pid: caller.pid,
+            tid,
+        });
+        let pending = Pending {
+            caller,
+            sync_p: args.sync_p,
+            owner,
+            owner_priority: owner.and_then(|o| timeline.priority(o)),
+        };
+        self.pending.insert(cpu, pending);
+    }
+
+    pub fn on_transition(&mut self, t: &Transition) -> Change {
+        let ended = self.blocks.remove(&t.key).map(|b| (b, t.time_ns));
+        let kind = match t.to {
+            ThreadState::Mutex | ThreadState::MuonMutex => SyncKind::Mutex,
+            ThreadState::Sem => SyncKind::Semaphore,
+            _ => return Change { ended, began: None },
+        };
+        let lock = self
+            .pending
+            .remove(&t.cpu)
+            .filter(|p| p.caller == t.key && kind == SyncKind::Mutex);
+        let block = Block {
+            waiter: t.key,
+            waiter_priority: t.priority,
+            kind,
+            sync_p: lock.map(|p| p.sync_p),
+            owner: lock.and_then(|p| p.owner),
+            owner_priority: lock.and_then(|p| p.owner_priority),
+            start_ns: t.time_ns,
+            cpu: t.cpu,
+        };
+        self.blocks.insert(t.key, block);
+        Change {
+            ended,
+            began: Some(block),
+        }
+    }
+}
+
+/// The owner's tid from `sync_t.__owner`: low 16 bits, top bit marks waiters.
+/// The kernel's special values (`_NTO_SYNC_*`, all near `u32::MAX`) and 0 are
+/// not threads.
+fn owner_tid(owner: u32) -> Option<u32> {
+    let tid = owner & 0xffff;
+    (owner | 0x8000_0000 < 0xffff_ff00 && tid != 0).then_some(tid)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn decodes_owner_words_seen_in_fixtures() {
+        assert_eq!(owner_tid(0x3012_0002), Some(2));
+        assert_eq!(owner_tid(0xb012_0002), Some(2));
+        assert_eq!(owner_tid(0xf00c_000f), Some(15));
+        assert_eq!(owner_tid(u32::MAX), None);
+        assert_eq!(owner_tid(-5i32 as u32), None);
+        assert_eq!(owner_tid(0), None);
+    }
+}

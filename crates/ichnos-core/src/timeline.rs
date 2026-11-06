@@ -1,0 +1,143 @@
+// Copyright (c) 2026, Prabal Patra. All rights reserved.
+//
+// Licensed under the Apache License, Version 2.0 (the "License");
+// you may not use this file except in compliance with the License.
+// You may obtain a copy of the License at
+//
+//     http://www.apache.org/licenses/LICENSE-2.0
+//
+// Unless required by applicable law or agreed to in writing, software
+// distributed under the License is distributed on an "AS IS" BASIS,
+// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+// See the License for the specific language governing permissions and
+// limitations under the License.
+
+//! Each thread's state, priority and policy as the trace goes, plus which
+//! thread runs on each CPU. Kernel calls and user events carry no thread id,
+//! so they belong to whichever thread runs on their CPU.
+
+use ichnos_kev::{Event, EventKind, ProcessEvent, ThreadState};
+use serde::{Deserialize, Serialize};
+use std::collections::HashMap;
+
+/// A thread, unique within the trace.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
+pub struct ThreadKey {
+    pub pid: u32,
+    pub tid: u32,
+}
+
+/// What is known about a thread at the current point of the trace.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ThreadInfo {
+    pub state: ThreadState,
+    /// Current priority; `None` until a wide-mode event shows it.
+    pub priority: Option<u32>,
+    pub policy: Option<u32>,
+    /// The CPU it last ran on.
+    pub cpu: Option<u8>,
+    pub name: Option<String>,
+}
+
+/// One thread state event, after it was applied.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Transition {
+    pub key: ThreadKey,
+    pub cpu: u8,
+    pub time_ns: u64,
+    /// The state before; `None` for a thread seen for the first time.
+    pub from: Option<ThreadState>,
+    pub to: ThreadState,
+    pub priority: Option<u32>,
+}
+
+#[derive(Debug, Default)]
+pub struct Timeline {
+    threads: HashMap<ThreadKey, ThreadInfo>,
+    running: Vec<Option<ThreadKey>>,
+    process_names: HashMap<u32, String>,
+}
+
+impl Timeline {
+    /// Applies a thread or process event; returns the transition for thread
+    /// state events and `None` for everything else.
+    pub fn apply(&mut self, event: &Event) -> Option<Transition> {
+        match &event.kind {
+            EventKind::Thread(t) => {
+                let key = ThreadKey {
+                    pid: t.pid,
+                    tid: t.tid,
+                };
+                let from = self.threads.get(&key).map(|info| info.state);
+                let info = self.threads.entry(key).or_insert_with(|| ThreadInfo {
+                    state: t.state,
+                    priority: None,
+                    policy: None,
+                    cpu: None,
+                    name: None,
+                });
+                info.state = t.state;
+                if let Some(sched) = t.sched {
+                    info.priority = Some(sched.priority);
+                    info.policy = Some(sched.policy);
+                }
+                let priority = info.priority;
+                for slot in self.running.iter_mut().filter(|s| **s == Some(key)) {
+                    *slot = None;
+                }
+                if t.state == ThreadState::Running {
+                    info.cpu = Some(event.cpu);
+                    let cpu = usize::from(event.cpu);
+                    if self.running.len() <= cpu {
+                        self.running.resize(cpu + 1, None);
+                    }
+                    self.running[cpu] = Some(key);
+                }
+                Some(Transition {
+                    key,
+                    cpu: event.cpu,
+                    time_ns: event.time.ns,
+                    from,
+                    to: t.state,
+                    priority,
+                })
+            }
+            EventKind::Process(ProcessEvent::ThreadName { pid, tid, name }) => {
+                let key = ThreadKey {
+                    pid: *pid,
+                    tid: *tid,
+                };
+                if let Some(info) = self.threads.get_mut(&key) {
+                    info.name = Some(name.clone());
+                }
+                None
+            }
+            EventKind::Process(ProcessEvent::CreateName { pid, name, .. }) => {
+                self.process_names.insert(*pid, name.clone());
+                None
+            }
+            _ => None,
+        }
+    }
+
+    /// The thread running on `cpu`, if the trace has shown one.
+    pub fn running_on(&self, cpu: u8) -> Option<ThreadKey> {
+        self.running.get(usize::from(cpu)).copied().flatten()
+    }
+
+    pub fn thread(&self, key: ThreadKey) -> Option<&ThreadInfo> {
+        self.threads.get(&key)
+    }
+
+    pub fn priority(&self, key: ThreadKey) -> Option<u32> {
+        self.thread(key).and_then(|t| t.priority)
+    }
+
+    pub fn threads(&self) -> impl Iterator<Item = (&ThreadKey, &ThreadInfo)> {
+        self.threads.iter()
+    }
+
+    pub fn process_name(&self, pid: u32) -> Option<&str> {
+        self.process_names.get(&pid).map(String::as_str)
+    }
+}
