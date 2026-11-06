@@ -45,7 +45,15 @@ The script:
 3. Boots the image on the host with QEMU and waits up to `BOOT_TIMEOUT` seconds (default 600).
 4. Decodes `fixtures/inversion-bad.kev` and `fixtures/inversion-fixed.kev`, then checks each one with the SDP host `traceprinter`. The check passes only if the trace parses and contains this program's start and end markers.
 
-You can run it again. Each run rebuilds the image and overwrites both fixtures.
+You can run it again. Each run rebuilds the image and overwrites both fixtures. Both fixtures are wide-mode captures, and `fixtures/inversion-{bad,fixed}.traceprinter.txt` hold the `traceprinter` output that the `ichnos-kev` golden tests compare against.
+
+### Repeated runs
+
+```sh
+qnx/capture/capture.sh --runs 20
+```
+
+This runs bad and fixed 20 times each in one boot, alternating, and leaves the fixtures alone. Each trace goes to `capture/out/<mode>-<n>.kev` (git ignores it) and is checked with `traceprinter`. Then the script prints min, median and max of the numbers from the program's own summary lines (`capture/out/summary.txt`). `BOOT_TIMEOUT` defaults to 600 s plus 120 s per run.
 
 To build the program by hand inside the container, source `qnxsdp-env.sh` and run `make -C qnx/workload`.
 
@@ -60,6 +68,18 @@ To build the program by hand inside the container, source `qnxsdp-env.sh` and ru
 | low seen running at priority 30 | never | 40 times |
 
 In the bad trace, high goes into THMUTEX and then medium (priority 20) runs straight after. In the fixed trace, low runs at priority 30 straight after, releases the mutex and drops back to 10.
+
+## Run-to-run spread
+
+`capture.sh --runs 20` in one boot, 20 runs of each mode, min / median / max:
+
+| | bad | fixed |
+|---|---|---|
+| max lock wait of high | 25,038 / 25,054 / 25,396 us | 1,398 / 1,716.5 / 1,931 us |
+| deadline misses (of 300 loops) | 12 / 15.5 / 21 | 0 / 0 / 0 |
+| max response | 25,255 / 25,269.5 / 25,628 us | 1,610 / 1,939 / 2,143 us |
+
+Every bad run misses deadlines and every fixed run misses none. The worst lock wait in bad tracks medium's 25 ms burst; in fixed it stays near low's 2 ms critical section. The committed fixtures sit inside these ranges. The spread is from QEMU software emulation (see below), so only the gap between bad and fixed carries meaning.
 
 ## Caveat: timings are relative
 
