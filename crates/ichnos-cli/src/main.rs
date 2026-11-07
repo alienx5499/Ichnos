@@ -152,7 +152,7 @@ fn run(cli: Cli) -> Result<ExitCode> {
             let out = match format {
                 Format::Text => doc::text(&report::report(&trace, &summary)),
                 Format::Md => doc::markdown(&report::report(&trace, &summary)),
-                Format::Json => serde_json::to_string_pretty(&summary)? + "\n",
+                Format::Json => doc::json(&serde_json::to_string_pretty(&summary)?) + "\n",
             };
             print!("{out}");
         }

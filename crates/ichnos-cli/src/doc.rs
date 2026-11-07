@@ -50,6 +50,18 @@ fn md(s: &str) -> String {
         .collect()
 }
 
+/// JSON for a terminal: serde_json escapes only C0 controls, so DEL and the
+/// C1 range (U+009B is a CSI escape) are escaped here. They occur only inside
+/// strings, so the JSON stays valid and decodes to the same text.
+pub fn json(s: &str) -> String {
+    s.chars()
+        .map(|c| match c {
+            '\u{7f}'..='\u{9f}' => format!("\\u{:04x}", u32::from(c)),
+            _ => c.to_string(),
+        })
+        .collect()
+}
+
 pub fn text(blocks: &[Block]) -> String {
     let mut out = String::new();
     for block in blocks {
@@ -143,6 +155,17 @@ mod tests {
         assert_eq!(out.lines().count(), 3);
         assert!(out.contains(r"x\u{d}\u{a}::error::pwned"));
         assert!(!out.lines().any(|l| l.trim_start().starts_with("::")));
+    }
+
+    #[test]
+    fn json_escapes_c1_controls() {
+        let raw = serde_json::to_string("a\u{1b}\u{7f}\u{9b}b").unwrap();
+        let out = json(&raw);
+        assert_eq!(out, r#""a\u001b\u007f\u009bb""#);
+        assert_eq!(
+            serde_json::from_str::<String>(&out).unwrap(),
+            "a\u{1b}\u{7f}\u{9b}b"
+        );
     }
 
     #[test]
