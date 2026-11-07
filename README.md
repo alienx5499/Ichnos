@@ -60,6 +60,7 @@ ichnos gate fixtures/inversion-bad.kev --baseline baseline.json --fail-on-invers
 ichnos gate: 1 candidate trace(s)
   result  check                detail
   FAIL    no_inversions        1 of 1 run(s) have priority inversions; worst 25.01 ms: waiter tid 4 prio 30 blocked on mutex 0x1ecbaf8af0 held by tid 2 prio 10 while tid 3 prio 20 ran
+  pass    waits_resolved       every mutex wait judged in 1 run(s)
   FAIL    inversions           median 16 (worst 16) vs baseline median 0, limit 0
   FAIL    worst_inversion_ns   median 25.01 ms (worst 25.01 ms) vs baseline median 0 ns, limit 0 ns
   FAIL    deadline_misses      median 16 (worst 16) vs baseline median 0, limit 0

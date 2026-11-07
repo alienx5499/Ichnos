@@ -154,8 +154,8 @@ fn junit_and_annotations_report_each_check() {
 
     let xml = std::fs::read_to_string(junit).unwrap();
     assert!(xml.starts_with("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n"));
-    assert!(xml.contains("tests=\"9\" failures=\"9\" skipped=\"0\""));
-    assert_eq!(xml.matches("<testcase ").count(), 9);
+    assert!(xml.contains("tests=\"10\" failures=\"9\" skipped=\"0\""));
+    assert_eq!(xml.matches("<testcase ").count(), 10);
     assert_balanced(&xml);
 }
 

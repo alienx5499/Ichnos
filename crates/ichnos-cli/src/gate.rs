@@ -50,6 +50,12 @@ pub fn checks(base: &Baseline, runs: &[Summary], options: &Options) -> Vec<Check
     let mut out = Vec::new();
     if options.fail_on_inversion {
         out.push(no_inversions(runs));
+        out.push(waits_resolved(
+            &runs
+                .iter()
+                .map(|s| s.unresolved_mutex_waits)
+                .collect::<Vec<_>>(),
+        ));
     }
     for metric in METRICS {
         let show = |v: u64| match metric.unit {
@@ -112,6 +118,32 @@ fn no_inversions(runs: &[Summary]) -> Check {
     };
     Check {
         name: "no_inversions",
+        status,
+        message,
+    }
+}
+
+/// A mutex wait ichnos could not judge may hide an inversion, so
+/// "no inversion" only holds when every wait was resolved.
+fn waits_resolved(unresolved: &[u64]) -> Check {
+    let with = unresolved.iter().filter(|&&n| n > 0).count();
+    let total: u64 = unresolved.iter().sum();
+    let (status, message) = if total == 0 {
+        (
+            Status::Pass,
+            format!("every mutex wait judged in {} run(s)", unresolved.len()),
+        )
+    } else {
+        (
+            Status::Fail,
+            format!(
+                "{with} of {} run(s) have {total} mutex wait(s) ichnos could not judge for inversion; record with tracelogger -w so waits carry the mutex, owner and priorities",
+                unresolved.len()
+            ),
+        )
+    };
+    Check {
+        name: "waits_resolved",
         status,
         message,
     }
@@ -232,6 +264,14 @@ mod tests {
             status,
             message: message.into(),
         }
+    }
+
+    #[test]
+    fn unjudged_waits_fail_the_gate() {
+        assert_eq!(waits_resolved(&[0, 0]).status, Status::Pass);
+        let c = waits_resolved(&[0, 2, 1]);
+        assert!(c.failed());
+        assert!(c.message.starts_with("2 of 3 run(s) have 3 mutex wait(s)"));
     }
 
     #[test]
