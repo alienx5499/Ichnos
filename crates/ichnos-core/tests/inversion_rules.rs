@@ -191,3 +191,15 @@ fn boosts_come_out_in_a_fixed_order() {
         assert_eq!(waiters, [4, 5]);
     }
 }
+
+#[test]
+fn a_timestamp_going_back_does_not_count_time_twice() {
+    let mut ev = with_medium(PID, 3, 20);
+    // an unrelated thread's events, the second stamped before the first
+    ev.insert(6, thread(4000, 1, 99, 1, Ready, 5));
+    ev.insert(7, thread(3000, 1, 99, 1, NanoSleep, 5));
+    let s = run(ev, 0);
+    assert_eq!(s.inversions.len(), 1, "{:?}", s.inversions);
+    let inv = &s.inversions[0];
+    assert_eq!((inv.duration_ns, inv.medium_ns), (5_000_000, 5_000_000));
+}

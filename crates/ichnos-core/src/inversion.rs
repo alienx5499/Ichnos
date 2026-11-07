@@ -175,7 +175,9 @@ impl InversionFinder {
             .collect();
         for (cpu, seg) in self.segments.iter_mut().enumerate() {
             let Some(seg) = seg.as_mut() else { continue };
-            let start_ns = std::mem::replace(&mut seg.start_ns, now_ns);
+            let start_ns = seg.start_ns;
+            // a timestamp going back must not reopen time already judged
+            seg.start_ns = start_ns.max(now_ns);
             let Some(priority) = seg.priority.filter(|_| now_ns > start_ns) else {
                 continue;
             };
