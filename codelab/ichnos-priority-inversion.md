@@ -42,7 +42,16 @@ The capture setup has two halves: the QNX SDP runs inside a Linux container, and
 
 Follow the official QNX installation guide in the QNX SDP 8.0 documentation at [qnx.com/developers/docs/8.0](https://www.qnx.com/developers/docs/8.0/) to install QNX SDP 8.0 with the QNX Software Center, using your myQNX licence. I run the SDP in a Docker container with an Ubuntu 22.04 base, installed at `~/qnx800`.
 
-<!-- TODO(author): name the exact QNX Docker image for macOS and how to start it. -->
+On a Mac I use QNX's own Docker setup from [gitlab.com/qnx/projects/docker-mac](https://gitlab.com/qnx/projects/docker-mac). Clone it, then from its `docker-mac` folder build the image and create the container (the container mounts your Mac's home folder):
+
+```sh
+git clone https://gitlab.com/qnx/projects/docker-mac.git
+cd docker-mac/docker-mac
+./docker-build-qnx-image.sh
+./docker-create-container.sh
+```
+
+I changed the Dockerfile's base image to Ubuntu 22.04, because the Ubuntu 20.04 base failed to build on my machine.
 
 The repository's capture script expects:
 
@@ -63,8 +72,15 @@ The target image needs the QEMU virt board support and the virtio startup driver
 
 * `com.qnx.qnx800.target.qemuvirt`
 * `com.qnx.qnx800.target.driver.virtio.startup`
+* `com.qnx.qnx800.quickstart.qemu`
 
-<!-- TODO(author): confirm the full package id of the virtio startup driver and add the Software Center command you used. -->
+From the command-line Software Center inside the container (it asks for your myQNX login):
+
+```sh
+qnxsoftwarecenter_clt -myqnx.user <your myQNX email> -myqnx.password <your password> \
+  -destination ~/qnx800 \
+  -installPackage com.qnx.qnx800.target.qemuvirt,com.qnx.qnx800.target.driver.virtio.startup,com.qnx.qnx800.quickstart.qemu
+```
 
 ### Install QEMU on the host
 
@@ -237,7 +253,6 @@ tr -d '\r' <console.log \
     | sed '1d;$d' | base64 --decode >inversion-bad.kev
 ```
 
-<!-- TODO(author): if you also copy traces over the network (for example scp to the QEMU user-mode network), add the command here. -->
 
 ### Or let the script do steps 3 and 4
 
