@@ -1,0 +1,32 @@
+[package]
+name = "ichnos-fuzz"
+version = "0.0.0"
+publish = false
+edition = "2021"
+license = "Apache-2.0"
+
+[package.metadata]
+cargo-fuzz = true
+
+[dependencies]
+libfuzzer-sys = "0.4"
+ichnos-core = { path = "../crates/ichnos-core" }
+ichnos-kev = { path = "../crates/ichnos-kev" }
+
+# Its own workspace: built on nightly by cargo-fuzz, never by the root `cargo test`.
+[workspace]
+members = ["."]
+
+[[bin]]
+name = "kev_reader"
+path = "fuzz_targets/kev_reader.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "analyze"
+path = "fuzz_targets/analyze.rs"
+test = false
+doc = false
+bench = false
