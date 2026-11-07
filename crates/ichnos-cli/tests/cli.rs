@@ -174,3 +174,11 @@ fn assert_balanced(xml: &str) {
     }
     assert!(open.is_empty(), "unclosed: {open:?}");
 }
+
+#[cfg(feature = "tui")]
+#[test]
+fn tui_refuses_piped_stdout() {
+    let out = ichnos(&["tui", &fixture("inversion-bad.kev")]);
+    assert_eq!(out.status.code(), Some(2), "{out:?}");
+    assert!(String::from_utf8_lossy(&out.stderr).contains("tui needs a terminal"));
+}

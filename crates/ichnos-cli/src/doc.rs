@@ -27,7 +27,7 @@ pub enum Block {
 }
 
 /// Control characters (CR, LF, ESC, ...) as `\u{..}` escapes.
-fn clean(s: &str) -> String {
+pub fn clean(s: &str) -> String {
     s.chars()
         .map(|c| {
             if c.is_control() {

@@ -23,6 +23,8 @@ mod export;
 mod gate;
 mod load;
 mod report;
+#[cfg(feature = "tui")]
+mod tui;
 mod units;
 
 use anyhow::{Context, Result};
@@ -92,6 +94,19 @@ enum Command {
         format: ExportFormat,
         #[arg(short, long)]
         output: PathBuf,
+        #[command(flatten)]
+        analysis: AnalysisArgs,
+    },
+    /// Browse one trace in the terminal: inversions, latency, threads, gate.
+    #[cfg(feature = "tui")]
+    Tui {
+        trace: PathBuf,
+        /// Gate the trace against a baseline built from this trace.
+        #[arg(long, conflicts_with = "baseline")]
+        compare: Option<PathBuf>,
+        /// Gate the trace against this baseline JSON file.
+        #[arg(long)]
+        baseline: Option<PathBuf>,
         #[command(flatten)]
         analysis: AnalysisArgs,
     },
@@ -235,6 +250,18 @@ fn run(cli: Cli) -> Result<ExitCode> {
             let n = export::chrome(&trace, &output, &analysis.config())?;
             eprintln!("ichnos: {n} records written to {}", output.display());
         }
+        #[cfg(feature = "tui")]
+        Command::Tui {
+            trace,
+            compare,
+            baseline,
+            analysis,
+        } => tui::run(
+            &trace,
+            compare.as_deref(),
+            baseline.as_deref(),
+            &analysis.config(),
+        )?,
     }
     Ok(ExitCode::SUCCESS)
 }
