@@ -16,8 +16,10 @@
 //! Exit codes: 0 pass, 1 regression or inversion found (gate), 2 usage or read error.
 #![forbid(unsafe_code)]
 
+mod chrome;
 mod ci;
 mod doc;
+mod export;
 mod gate;
 mod load;
 mod report;
@@ -83,6 +85,21 @@ enum Command {
         #[command(flatten)]
         analysis: AnalysisArgs,
     },
+    /// Write a trace as Chrome trace JSON, for ui.perfetto.dev.
+    Export {
+        trace: PathBuf,
+        #[arg(long, value_enum, default_value_t = ExportFormat::Chrome)]
+        format: ExportFormat,
+        #[arg(short, long)]
+        output: PathBuf,
+        #[command(flatten)]
+        analysis: AnalysisArgs,
+    },
+}
+
+#[derive(Clone, Copy, ValueEnum)]
+enum ExportFormat {
+    Chrome,
 }
 
 #[derive(Clone, Copy, ValueEnum)]
@@ -208,6 +225,15 @@ fn run(cli: Cli) -> Result<ExitCode> {
             if checks.iter().any(gate::Line::failed) {
                 return Ok(ExitCode::from(1));
             }
+        }
+        Command::Export {
+            trace,
+            format: ExportFormat::Chrome,
+            output,
+            analysis,
+        } => {
+            let n = export::chrome(&trace, &output, &analysis.config())?;
+            eprintln!("ichnos: {n} records written to {}", output.display());
         }
     }
     Ok(ExitCode::SUCCESS)
