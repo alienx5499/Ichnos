@@ -12,10 +12,10 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-//! Reads a trace file and streams it through the analyser.
+//! Reads trace files through the analyser, and baseline files.
 
 use anyhow::{Context, Result};
-use ichnos_core::{Analyzer, Config, Summary};
+use ichnos_core::{Analyzer, Baseline, Config, Summary};
 use ichnos_kev::SortedReader;
 use std::path::{Path, PathBuf};
 
@@ -36,4 +36,12 @@ pub fn summarize(path: &Path, config: &Config) -> Result<Summary> {
 
 pub fn summarize_all(paths: &[PathBuf], config: &Config) -> Result<Vec<Summary>> {
     paths.iter().map(|p| summarize(p, config)).collect()
+}
+
+pub fn baseline(path: &Path) -> Result<Baseline> {
+    let shown = path.display();
+    let text = std::fs::read_to_string(path).with_context(|| format!("{shown}: cannot read"))?;
+    let baseline: Baseline =
+        serde_json::from_str(&text).with_context(|| format!("{shown}: not an ichnos baseline"))?;
+    baseline.supported().with_context(|| shown.to_string())
 }

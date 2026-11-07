@@ -13,17 +13,17 @@
 // limitations under the License.
 
 //! The gated metrics, their median and worst over several runs, and the
-//! baseline file that stores them.
+//! baseline that stores them.
 
-use anyhow::{bail, Context, Result};
-use ichnos_core::{Stats, Summary};
+use crate::latency::Stats;
+use crate::summary::Summary;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
-use std::path::{Path, PathBuf};
+use thiserror::Error;
 
 pub const BASELINE_VERSION: u32 = 1;
 
-#[derive(Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Unit {
     Count,
     Nanos,
@@ -123,7 +123,7 @@ pub fn spreads(summaries: &[Summary]) -> BTreeMap<String, Spread> {
         .collect()
 }
 
-#[derive(Debug, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Baseline {
     pub version: u32,
     pub tool: String,
@@ -131,29 +131,29 @@ pub struct Baseline {
     pub metrics: BTreeMap<String, Spread>,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq, Error)]
+pub enum BaselineError {
+    #[error("baseline version {0} is not supported (expected {BASELINE_VERSION})")]
+    Version(u32),
+}
+
 impl Baseline {
-    pub fn new(paths: &[PathBuf], summaries: &[Summary]) -> Self {
+    /// `tool` names the writer; `traces` names the runs in `summaries`.
+    pub fn new(tool: String, traces: Vec<String>, summaries: &[Summary]) -> Self {
         Self {
             version: BASELINE_VERSION,
-            tool: format!("ichnos {}", env!("CARGO_PKG_VERSION")),
-            traces: paths.iter().map(|p| p.display().to_string()).collect(),
+            tool,
+            traces,
             metrics: spreads(summaries),
         }
     }
 
-    pub fn read(path: &Path) -> Result<Self> {
-        let shown = path.display();
-        let text =
-            std::fs::read_to_string(path).with_context(|| format!("{shown}: cannot read"))?;
-        let baseline: Self = serde_json::from_str(&text)
-            .with_context(|| format!("{shown}: not an ichnos baseline"))?;
-        if baseline.version != BASELINE_VERSION {
-            bail!(
-                "{shown}: baseline version {} is not supported (expected {BASELINE_VERSION})",
-                baseline.version
-            );
+    /// A parsed baseline, refused when another version wrote it.
+    pub fn supported(self) -> Result<Self, BaselineError> {
+        match self.version {
+            BASELINE_VERSION => Ok(self),
+            other => Err(BaselineError::Version(other)),
         }
-        Ok(baseline)
     }
 }
 
@@ -169,5 +169,16 @@ mod tests {
         assert_eq!(Spread::of([Some(5)]), s(5, 5));
         assert_eq!(Spread::of([Some(9), None, Some(1), Some(4)]), s(4, 9));
         assert_eq!(Spread::of([Some(9), Some(1), Some(4), Some(6)]), s(5, 9));
+    }
+
+    #[test]
+    fn other_versions_are_refused() {
+        let base = Baseline::new("ichnos 0.1.0".into(), vec![], &[]);
+        assert_eq!(base.clone().supported(), Ok(base.clone()));
+        let old = Baseline { version: 2, ..base };
+        assert_eq!(
+            old.supported().unwrap_err().to_string(),
+            "baseline version 2 is not supported (expected 1)"
+        );
     }
 }

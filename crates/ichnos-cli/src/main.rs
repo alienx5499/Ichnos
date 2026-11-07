@@ -20,13 +20,12 @@ mod ci;
 mod doc;
 mod gate;
 mod load;
-mod metrics;
 mod report;
 mod units;
 
 use anyhow::{Context, Result};
 use clap::{Args, Parser, Subcommand, ValueEnum};
-use ichnos_core::{Config, Scope};
+use ichnos_core::{Baseline, Config, GateOptions, Scope};
 use std::path::PathBuf;
 use std::process::ExitCode;
 
@@ -169,7 +168,11 @@ fn run(cli: Cli) -> Result<ExitCode> {
             analysis,
         } => {
             let summaries = load::summarize_all(&traces, &analysis.config())?;
-            let baseline = metrics::Baseline::new(&traces, &summaries);
+            let baseline = Baseline::new(
+                format!("ichnos {}", env!("CARGO_PKG_VERSION")),
+                traces.iter().map(|p| p.display().to_string()).collect(),
+                &summaries,
+            );
             let json = serde_json::to_string_pretty(&baseline)? + "\n";
             std::fs::write(&output, json)
                 .with_context(|| format!("{}: cannot write baseline", output.display()))?;
@@ -187,13 +190,13 @@ fn run(cli: Cli) -> Result<ExitCode> {
             junit,
             analysis,
         } => {
-            let base = metrics::Baseline::read(&baseline)?;
+            let base = load::baseline(&baseline)?;
             let summaries = load::summarize_all(&traces, &analysis.config())?;
-            let options = gate::Options {
+            let options = GateOptions {
                 max_regress,
                 fail_on_inversion,
             };
-            let checks = gate::checks(&base, &summaries, &options);
+            let checks = gate::lines(&ichnos_core::gate(&base, &summaries, &options));
             print!("{}", gate::text(&checks, traces.len()));
             if std::env::var("GITHUB_ACTIONS").is_ok_and(|v| v == "true") {
                 print!("{}", ci::annotations(&checks));
@@ -202,7 +205,7 @@ fn run(cli: Cli) -> Result<ExitCode> {
                 std::fs::write(&path, ci::junit(&checks))
                     .with_context(|| format!("{}: cannot write JUnit report", path.display()))?;
             }
-            if checks.iter().any(gate::Check::failed) {
+            if checks.iter().any(gate::Line::failed) {
                 return Ok(ExitCode::from(1));
             }
         }

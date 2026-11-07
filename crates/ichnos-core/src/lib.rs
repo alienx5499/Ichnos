@@ -33,15 +33,21 @@
 
 mod analyze;
 mod episode;
+mod gate;
 mod inversion;
 mod latency;
+mod metrics;
 mod summary;
 mod sync;
 mod timeline;
 
 pub use analyze::{analyze, AnalysisError, Analyzer, Config, Scope};
+pub use gate::{gate, Check, Detail, GateOptions, Status};
 pub use inversion::{Boost, Inversion, InversionFinder, ThreadPrio};
 pub use latency::{Latency, Markers, Stats};
+pub use metrics::{
+    spreads, Baseline, BaselineError, Metric, Spread, Unit, BASELINE_VERSION, METRICS,
+};
 pub use summary::{
     InversionTotals, MarkerStats, ProcessFacts, Summary, ThreadSummary, TraceFacts, WaitRecord,
     WaitStat, WaitTotals, SCHEMA_VERSION,

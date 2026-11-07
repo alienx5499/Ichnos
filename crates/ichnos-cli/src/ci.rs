@@ -14,10 +14,11 @@
 
 //! Gate checks for CI: GitHub workflow annotations and JUnit XML.
 
-use crate::gate::{Check, Status};
+use crate::gate::Line;
+use ichnos_core::Status;
 
 /// GitHub workflow commands; their properties and data use `%` escapes.
-pub fn annotations(checks: &[Check]) -> String {
+pub fn annotations(checks: &[Line]) -> String {
     let escape = |s: &str, property: bool| {
         let s = s
             .replace('%', "%25")
@@ -43,7 +44,7 @@ pub fn annotations(checks: &[Check]) -> String {
         .collect()
 }
 
-pub fn junit(checks: &[Check]) -> String {
+pub fn junit(checks: &[Line]) -> String {
     let count = |s: Status| checks.iter().filter(|c| c.status == s).count();
     let mut out = format!(
         "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<testsuites>\n  <testsuite name=\"ichnos gate\" tests=\"{}\" failures=\"{}\" skipped=\"{}\">\n",
@@ -97,8 +98,8 @@ fn xml(s: &str) -> String {
 mod tests {
     use super::*;
 
-    fn check(status: Status, message: &str) -> Check {
-        Check {
+    fn check(status: Status, message: &str) -> Line {
+        Line {
             name: "lock_wait_max_ns",
             status,
             message: message.into(),
