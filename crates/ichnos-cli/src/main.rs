@@ -16,6 +16,7 @@
 //! Exit codes: 0 pass, 1 regression or inversion found (gate), 2 usage or read error.
 #![forbid(unsafe_code)]
 
+mod ci;
 mod doc;
 mod gate;
 mod load;
@@ -195,10 +196,10 @@ fn run(cli: Cli) -> Result<ExitCode> {
             let checks = gate::checks(&base, &summaries, &options);
             print!("{}", gate::text(&checks, traces.len()));
             if std::env::var("GITHUB_ACTIONS").is_ok_and(|v| v == "true") {
-                print!("{}", gate::annotations(&checks));
+                print!("{}", ci::annotations(&checks));
             }
             if let Some(path) = junit {
-                std::fs::write(&path, gate::junit(&checks))
+                std::fs::write(&path, ci::junit(&checks))
                     .with_context(|| format!("{}: cannot write JUnit report", path.display()))?;
             }
             if checks.iter().any(gate::Check::failed) {
