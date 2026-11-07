@@ -91,7 +91,7 @@ fn text_and_markdown_reports_name_the_threads() {
     ]));
     assert!(md.contains("#### Priority inversions: 0"));
     assert!(md.contains("#### Priority inheritance boosts: 40"));
-    assert!(md.contains("| tid 2 prio 10 -> 30 |"));
+    assert!(md.contains(r"| tid 2 prio 10 -\> 30 |"));
 }
 
 #[test]

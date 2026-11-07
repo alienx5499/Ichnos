@@ -203,12 +203,23 @@ pub fn junit(checks: &[Check]) -> String {
     out + "  </testsuite>\n</testsuites>\n"
 }
 
+/// Text safe in XML 1.0 content and attributes: specials and line breaks as
+/// references, characters XML 1.0 forbids dropped.
 fn xml(s: &str) -> String {
-    s.replace('&', "&amp;")
-        .replace('<', "&lt;")
-        .replace('>', "&gt;")
-        .replace('"', "&quot;")
-        .replace('\'', "&apos;")
+    let mut out = String::with_capacity(s.len());
+    for c in s.chars() {
+        match c {
+            '&' => out += "&amp;",
+            '<' => out += "&lt;",
+            '>' => out += "&gt;",
+            '"' => out += "&quot;",
+            '\'' => out += "&apos;",
+            '\t' | '\n' | '\r' => out += &format!("&#{};", u32::from(c)),
+            '\u{0}'..='\u{1f}' | '\u{fffe}' | '\u{ffff}' => {}
+            _ => out.push(c),
+        }
+    }
+    out
 }
 
 #[cfg(test)]
@@ -240,5 +251,17 @@ mod tests {
         let xml = junit(&[check(Status::Fail, "a<b & \"c\"")]);
         assert!(xml.contains("failures=\"1\""));
         assert!(xml.contains("message=\"a&lt;b &amp; &quot;c&quot;\""));
+        let xml = junit(&[check(Status::Pass, "x\r\n\u{1b}\u{0}'y'</system-out>")]);
+        assert!(
+            xml.contains("<system-out>x&#13;&#10;&apos;y&apos;&lt;/system-out&gt;</system-out>")
+        );
+    }
+
+    #[test]
+    fn annotation_text_cannot_start_a_command() {
+        let checks = [check(Status::Fail, "x\r\n::error::pwned")];
+        let out = annotations(&checks);
+        assert_eq!(out.lines().count(), 1);
+        assert!(out.ends_with("::x%0D%0A::error::pwned\n"));
     }
 }

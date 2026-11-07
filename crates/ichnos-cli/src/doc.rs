@@ -13,6 +13,8 @@
 // limitations under the License.
 
 //! A report as headings, lines and tables, printed as plain text or Markdown.
+//! Cells can hold text from the trace (process names, marker strings), so
+//! both renderers escape it: one record never spans or forges extra lines.
 
 pub enum Block {
     Title(String),
@@ -24,16 +26,43 @@ pub enum Block {
     },
 }
 
+/// Control characters (CR, LF, ESC, ...) as `\u{..}` escapes.
+fn clean(s: &str) -> String {
+    s.chars()
+        .map(|c| {
+            if c.is_control() {
+                c.escape_unicode().to_string()
+            } else {
+                c.to_string()
+            }
+        })
+        .collect()
+}
+
+/// `clean`, then a backslash before every character Markdown treats as syntax.
+fn md(s: &str) -> String {
+    clean(s)
+        .chars()
+        .flat_map(|c| {
+            let syntax = "\\`*_[]<>#|~!&".contains(c);
+            syntax.then_some('\\').into_iter().chain([c])
+        })
+        .collect()
+}
+
 pub fn text(blocks: &[Block]) -> String {
     let mut out = String::new();
     for block in blocks {
         match block {
-            Block::Title(t) => out += &format!("{t}\n"),
-            Block::Heading(h) => out += &format!("\n{h}\n"),
-            Block::Line(l) => out += &format!("  {l}\n"),
+            Block::Title(t) => out += &format!("{}\n", clean(t)),
+            Block::Heading(h) => out += &format!("\n{}\n", clean(h)),
+            Block::Line(l) => out += &format!("  {}\n", clean(l)),
             Block::Table { header, rows } => {
                 let head: Vec<String> = header.iter().map(|h| h.to_string()).collect();
-                let all: Vec<&Vec<String>> = std::iter::once(&head).chain(rows).collect();
+                let all: Vec<Vec<String>> = std::iter::once(&head)
+                    .chain(rows)
+                    .map(|r| r.iter().map(|c| clean(c)).collect())
+                    .collect();
                 let widths: Vec<usize> = (0..head.len())
                     .map(|c| all.iter().map(|r| r[c].chars().count()).max().unwrap_or(0))
                     .collect();
@@ -55,14 +84,14 @@ pub fn markdown(blocks: &[Block]) -> String {
     let mut out = String::new();
     for block in blocks {
         match block {
-            Block::Title(t) => out += &format!("### {t}\n\n"),
-            Block::Heading(h) => out += &format!("\n#### {h}\n\n"),
-            Block::Line(l) => out += &format!("- {l}\n"),
+            Block::Title(t) => out += &format!("### {}\n\n", md(t)),
+            Block::Heading(h) => out += &format!("\n#### {}\n\n", md(h)),
+            Block::Line(l) => out += &format!("- {}\n", md(l)),
             Block::Table { header, rows } => {
                 out += &format!("| {} |\n", header.join(" | "));
                 out += &format!("|{}\n", "---|".repeat(header.len()));
                 for row in rows {
-                    let cells: Vec<String> = row.iter().map(|c| c.replace('|', "\\|")).collect();
+                    let cells: Vec<String> = row.iter().map(|c| md(c)).collect();
                     out += &format!("| {} |\n", cells.join(" | "));
                 }
                 out += "\n";
@@ -96,6 +125,37 @@ mod tests {
         assert_eq!(
             markdown(&sample()),
             "### t\n\n| a | bb |\n|---|---|\n| xyz | 1\\|2 |\n\n"
+        );
+    }
+
+    const EVIL: &str = "x\r\n::error::pwned | `y` <b>&";
+
+    #[test]
+    fn trace_text_stays_on_its_line() {
+        let blocks = [
+            Block::Line(EVIL.into()),
+            Block::Table {
+                header: vec!["a"],
+                rows: vec![vec![EVIL.into()]],
+            },
+        ];
+        let out = text(&blocks);
+        assert_eq!(out.lines().count(), 3);
+        assert!(out.contains(r"x\u{d}\u{a}::error::pwned"));
+        assert!(!out.lines().any(|l| l.trim_start().starts_with("::")));
+    }
+
+    #[test]
+    fn trace_text_cannot_add_markdown() {
+        let out = markdown(&[Block::Table {
+            header: vec!["a"],
+            rows: vec![vec![EVIL.into()]],
+        }]);
+        // header, separator, the one row, the blank line ending the table
+        assert_eq!(out.lines().count(), 4);
+        assert_eq!(
+            out.lines().nth(2),
+            Some(r"| x\\u{d}\\u{a}::error::pwned \| \`y\` \<b\>\& |")
         );
     }
 }
