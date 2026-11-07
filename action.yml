@@ -1,0 +1,128 @@
+name: ichnos gate
+description: Gate QNX tracelogger traces against an ichnos baseline and fail on latency regressions or priority inversions.
+
+inputs:
+  traces:
+    description: Candidate .kev traces, space-separated paths or globs (each glob must match at least one file).
+    required: true
+  baseline:
+    description: Baseline JSON written by `ichnos baseline`.
+    required: true
+  max-regress:
+    description: Allowed growth of each metric's median over the baseline median.
+    default: "20%"
+  fail-on-inversion:
+    description: Fail when any candidate trace has a priority inversion (true or false).
+    default: "true"
+  junit:
+    description: JUnit XML report path, uploaded as an artifact. Empty skips the report.
+    default: ichnos-gate.xml
+  ref:
+    description: Git ref of ichnos to build. Empty builds the copy of the action that `uses:` pinned.
+    default: ""
+
+outputs:
+  exit-code:
+    description: Exit code of `ichnos gate` (0 pass, 1 regression, 2 usage or read error).
+    value: ${{ steps.gate.outputs.exit-code }}
+
+runs:
+  using: composite
+  steps:
+    # Same toolchain as ci.yml; the cache step below keys on the action's own Cargo.lock.
+    - uses: actions-rust-lang/setup-rust-toolchain@v1
+      with:
+        toolchain: stable
+        cache: false
+        rustflags: ""
+    # hashFiles() only sees the caller's workspace, so hash the action's lock file here.
+    - id: key
+      shell: bash
+      env:
+        ICHNOS_REF: ${{ inputs.ref }}
+      run: |
+        lock_hash=$(shasum -a 256 "$GITHUB_ACTION_PATH/Cargo.lock" | cut -d' ' -f1)
+        ref_hash=$(printf '%s' "$ICHNOS_REF" | shasum -a 256 | cut -d' ' -f1)
+        echo "key=ichnos-${RUNNER_OS}-${lock_hash}-${ref_hash}" >> "$GITHUB_OUTPUT"
+    - uses: actions/cache@v4
+      with:
+        path: |
+          ~/.cargo/registry
+          ~/.cargo/git
+          ${{ runner.temp }}/ichnos-target
+        key: ${{ steps.key.outputs.key }}
+    - name: Install ichnos
+      shell: bash
+      env:
+        ICHNOS_REF: ${{ inputs.ref }}
+        ICHNOS_REPO: ${{ github.action_repository }}
+      run: |
+        target_dir="$RUNNER_TEMP/ichnos-target"
+        if [ -z "$ICHNOS_REF" ]; then
+          cargo install --locked --force --target-dir "$target_dir" --path "$GITHUB_ACTION_PATH/crates/ichnos-cli"
+        elif [ -n "$ICHNOS_REPO" ]; then
+          cargo install --locked --force --target-dir "$target_dir" --git "https://github.com/$ICHNOS_REPO" --rev "$ICHNOS_REF" ichnos-cli
+        else
+          echo "::error::ichnos gate: input 'ref' needs the action used from a repository, not a local path"
+          exit 2
+        fi
+    - id: gate
+      name: Run ichnos gate
+      shell: bash
+      env:
+        ICHNOS_TRACES: ${{ inputs.traces }}
+        ICHNOS_BASELINE: ${{ inputs.baseline }}
+        ICHNOS_MAX_REGRESS: ${{ inputs.max-regress }}
+        ICHNOS_FAIL_ON_INVERSION: ${{ inputs.fail-on-inversion }}
+        ICHNOS_JUNIT: ${{ inputs.junit }}
+      run: |
+        fail() {
+          echo "::error::ichnos gate: $1"
+          echo "exit-code=2" >> "$GITHUB_OUTPUT"
+          exit 2
+        }
+
+        shopt -s nullglob globstar
+        read -ra patterns <<< "$ICHNOS_TRACES"
+        traces=()
+        for pattern in "${patterns[@]}"; do
+          # Unquoted on purpose: bash expands the glob, and nullglob drops a pattern that matches nothing.
+          # shellcheck disable=SC2206
+          matches=($pattern)
+          [ "${#matches[@]}" -gt 0 ] || fail "no trace matches '$pattern'"
+          traces+=("${matches[@]}")
+        done
+        [ "${#traces[@]}" -gt 0 ] || fail "input 'traces' is empty"
+
+        args=(gate "${traces[@]}" --baseline "$ICHNOS_BASELINE" --max-regress "$ICHNOS_MAX_REGRESS")
+        case "$ICHNOS_FAIL_ON_INVERSION" in
+          true) args+=(--fail-on-inversion) ;;
+          false) ;;
+          *) fail "input 'fail-on-inversion' must be true or false, got '$ICHNOS_FAIL_ON_INVERSION'" ;;
+        esac
+        if [ -n "$ICHNOS_JUNIT" ]; then
+          args+=(--junit "$ICHNOS_JUNIT")
+        fi
+
+        out="$RUNNER_TEMP/ichnos-gate.txt"
+        set +e
+        ichnos "${args[@]}" 2>&1 | tee "$out"
+        rc=${PIPESTATUS[0]}
+        set -e
+
+        {
+          echo "### ichnos gate"
+          echo
+          echo '```text'
+          cat "$out"
+          echo '```'
+        } >> "$GITHUB_STEP_SUMMARY"
+        echo "exit-code=$rc" >> "$GITHUB_OUTPUT"
+        exit "$rc"
+    # shortcut: the artifact name is unique per job only, so a matrix job calling this action twice collides; add a name input if that comes up.
+    - if: always() && inputs.junit != ''
+      uses: actions/upload-artifact@v4
+      with:
+        name: ichnos-gate-${{ github.job }}
+        path: ${{ inputs.junit }}
+        if-no-files-found: warn
