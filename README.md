@@ -69,7 +69,7 @@ ichnos gate: 1 candidate trace(s)
   FAIL    wake_latency_p99_ns  median 16.18 ms (worst 16.18 ms) vs baseline median 6.81 ms, limit 8.17 ms
   FAIL    lock_wait_max_ns     median 25.07 ms (worst 25.07 ms) vs baseline median 1.87 ms, limit 2.25 ms
   FAIL    mutex_wait_max_ns    median 25.03 ms (worst 25.03 ms) vs baseline median 1.84 ms, limit 2.21 ms
-gate: FAIL, 9 of 9 checks failed
+gate: FAIL, 9 of 10 checks failed
 ```
 
 Exit code 1. Gating `inversion-fixed.kev` against the same baseline passes every check (exit 0).
