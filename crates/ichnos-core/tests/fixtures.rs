@@ -69,7 +69,8 @@ fn bad_run_names_the_inversion() {
     let s = summary("bad");
     assert!(s.run_start.as_deref().unwrap().contains("mode=bad"));
     assert!(s.process.is_some());
-    assert!(!s.inversions.is_empty());
+    assert_eq!(s.inversions.len(), 16);
+    assert_eq!(s.unresolved_mutex_waits, 0);
     let pid = s.process.as_ref().unwrap().pid;
     let t = |tid, priority| ThreadPrio { pid, tid, priority };
     for inv in &s.inversions {
@@ -102,7 +103,8 @@ fn fixed_run_has_no_inversion_and_shows_the_boost() {
     let s = summary("fixed");
     assert!(s.run_start.as_deref().unwrap().contains("mode=fixed"));
     assert!(s.inversions.is_empty(), "{:?}", s.inversions);
-    assert!(!s.boosts.is_empty());
+    assert_eq!(s.boosts.len(), 40);
+    assert_eq!(s.unresolved_mutex_waits, 0);
     for boost in &s.boosts {
         assert_eq!((boost.owner.tid, boost.owner.priority), (2, 30));
         assert_eq!((boost.waiter.tid, boost.from_priority), (4, 10));
