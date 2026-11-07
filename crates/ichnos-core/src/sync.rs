@@ -43,17 +43,21 @@ pub struct Block {
     pub owner_priority: Option<u32>,
     pub start_ns: u64,
     pub cpu: u8,
+    /// A condvar waiter the kernel moved onto its mutex when signalled: no
+    /// lock call names the mutex, yet nothing is missing from the trace.
+    pub requeued: bool,
 }
 
 impl Block {
     /// A mutex wait the trace does not say enough about to judge for
-    /// inversion: no address, no owner, or an unknown priority.
+    /// inversion: no address, no owner, or an unknown priority. A condvar
+    /// requeue is not one: the kernel makes no lock call for it.
     pub fn is_unresolved_mutex(&self) -> bool {
         let known = self.sync_p.is_some()
             && self.owner.is_some()
             && self.owner_priority.is_some()
             && self.waiter_priority.is_some();
-        self.kind == SyncKind::Mutex && !known
+        self.kind == SyncKind::Mutex && !known && !self.requeued
     }
 }
 
@@ -146,6 +150,11 @@ impl SyncModel {
             owner_priority: lock.and_then(|p| p.owner_priority),
             start_ns: t.time_ns,
             cpu: t.cpu,
+            // shortcut: SYNC_CONDVAR_WAIT's mutex argument is not decoded, so
+            // a requeue stays unjudged; decode it to judge these waits too
+            requeued: lock.is_none()
+                && kind == SyncKind::Mutex
+                && t.from == Some(ThreadState::Condvar),
         };
         self.blocks.insert(t.key, block);
         Change {

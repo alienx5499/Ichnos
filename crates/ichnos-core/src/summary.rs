@@ -44,6 +44,10 @@ pub struct Summary {
     /// the mutex address, its owner, or the owner's or waiter's priority.
     #[serde(default)]
     pub unresolved_mutex_waits: u64,
+    /// Mutex waits a condvar waiter entered when signalled while the mutex
+    /// was held; no lock call names the mutex, so they are not judged.
+    #[serde(default)]
+    pub condvar_requeues: u64,
     pub threads: Vec<ThreadSummary>,
 }
 

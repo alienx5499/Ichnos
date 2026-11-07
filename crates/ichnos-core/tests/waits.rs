@@ -20,7 +20,7 @@ mod common;
 use common::{lock, lock_exit, run, thread, PID};
 use ichnos_core::{Summary, SCHEMA_VERSION};
 use ichnos_kev::{Event, ThreadState};
-use ThreadState::{Mutex, NanoSleep, Ready, Running};
+use ThreadState::{Condvar, Mutex, NanoSleep, Ready, Running};
 
 /// High tid 4 blocks at 5000 with no lock call of its own; `between` runs
 /// after its earlier lock call at 110 (owner tid 2, Ready, prio 10).
@@ -113,6 +113,22 @@ fn owner_never_seen_is_unresolved() {
     assert_eq!(s.unresolved_mutex_waits, 1);
 }
 
+/// Signalled while the mutex is held, the kernel moves the condvar waiter
+/// onto the mutex itself: no lock call, yet nothing is missing from the trace.
+#[test]
+fn condvar_requeue_is_counted_apart_from_unresolved_waits() {
+    let ev = vec![
+        thread(0, 0, PID, 2, Running, 10),
+        thread(5, 1, PID, 4, Condvar, 30),
+        thread(10, 0, PID, 4, Mutex, 30),
+        thread(20, 0, PID, 4, Ready, 30),
+    ];
+    let s = run(ev, 0);
+    assert_eq!((s.unresolved_mutex_waits, s.condvar_requeues), (0, 1));
+    assert_eq!(s.waits.mutex.count, 1);
+    assert!(s.inversions.is_empty(), "{:?}", s.inversions);
+}
+
 #[test]
 fn summaries_without_new_fields_still_load() {
     let s = late_block(&[]);
@@ -121,10 +137,12 @@ fn summaries_without_new_fields_still_load() {
     let map = json.as_object_mut().unwrap();
     map.remove("unresolved_mutex_waits");
     map.remove("schema_version");
+    map.remove("condvar_requeues");
     for inv in map["inversions"].as_array_mut().unwrap() {
         inv.as_object_mut().unwrap().remove("medium_ns");
     }
     let old: Summary = serde_json::from_value(json).unwrap();
     assert_eq!((old.unresolved_mutex_waits, old.schema_version), (0, 0));
+    assert_eq!(old.condvar_requeues, 0);
     assert_eq!(old.inversions.len(), s.inversions.len());
 }

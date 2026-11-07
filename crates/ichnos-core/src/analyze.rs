@@ -84,6 +84,7 @@ pub struct Analyzer {
     latency: Latency,
     waits: HashMap<u32, WaitTotals>,
     unresolved: HashMap<u32, u64>,
+    requeues: HashMap<u32, u64>,
     run_pid: Option<u32>,
     events: u64,
     start_ns: Option<u64>,
@@ -100,6 +101,7 @@ impl Analyzer {
             latency: Latency::default(),
             waits: HashMap::new(),
             unresolved: HashMap::new(),
+            requeues: HashMap::new(),
             run_pid: None,
             events: 0,
             start_ns: None,
@@ -137,6 +139,9 @@ impl Analyzer {
                 if let Some(block) = change.began.filter(|b| b.is_unresolved_mutex()) {
                     *self.unresolved.entry(block.waiter.pid).or_default() += 1;
                 }
+                if let Some(block) = change.began.filter(|b| b.requeued) {
+                    *self.requeues.entry(block.waiter.pid).or_default() += 1;
+                }
                 self.finder.on_transition(&t, &change, &self.timeline);
                 self.latency.on_transition(&t);
             }
@@ -164,7 +169,13 @@ impl Analyzer {
                 waits.add(WaitRecord::new(&block, self.end_ns));
             }
         }
-        let unresolved = self.unresolved.iter().filter(|(p, _)| in_scope(**p));
+        let in_scope_sum = |counts: &HashMap<u32, u64>| -> u64 {
+            counts
+                .iter()
+                .filter(|(p, _)| in_scope(**p))
+                .map(|(_, n)| n)
+                .sum()
+        };
 
         let mut threads: Vec<ThreadSummary> = self
             .timeline
@@ -185,7 +196,8 @@ impl Analyzer {
         let markers = markers_pid.and_then(|p| self.latency.markers(p));
         Ok(Summary {
             schema_version: SCHEMA_VERSION,
-            unresolved_mutex_waits: unresolved.map(|(_, n)| n).sum(),
+            unresolved_mutex_waits: in_scope_sum(&self.unresolved),
+            condvar_requeues: in_scope_sum(&self.requeues),
             trace: trace_facts(header, self.events, self.start_ns, self.end_ns),
             process: pid.map(|pid| ProcessFacts {
                 pid,
