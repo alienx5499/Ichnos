@@ -92,6 +92,15 @@ impl Episode {
         }
     }
 
+    /// Whether `key` showing `priority` is the owner's first rise to the
+    /// waiter's current priority.
+    pub(crate) fn raised_to(&self, key: ThreadKey, priority: u32) -> bool {
+        key == self.owner
+            && !self.boosted
+            && self.owner_priority < self.waiter_now
+            && priority >= self.waiter_now
+    }
+
     /// Whether `key` running at `priority` inverts this wait, given the
     /// priority of the thread running on each CPU.
     pub(crate) fn inverted_by(

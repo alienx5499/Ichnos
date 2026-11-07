@@ -196,8 +196,7 @@ impl InversionFinder {
             return;
         };
         for e in self.episodes.values_mut() {
-            let raised = priority >= e.waiter.priority && e.owner_priority < e.waiter.priority;
-            if e.owner == key && raised && !e.boosted {
+            if e.raised_to(key, priority) {
                 e.boosted = true;
                 self.boosts.push(Boost {
                     sync_p: e.sync_p,

@@ -192,6 +192,26 @@ fn boosts_come_out_in_a_fixed_order() {
     }
 }
 
+/// The waiter's priority changes while blocked; the owner then runs at
+/// `owner_prio`.
+fn boosts_after_waiter_change(waiter_prio: u32, owner_prio: u32) -> Vec<ichnos_core::Boost> {
+    let mut ev = blocked_high();
+    ev.extend([
+        thread(200, 0, PID, 4, Mutex, waiter_prio),
+        thread(300, 0, PID, 2, Running, owner_prio),
+    ]);
+    run(ev, 0).boosts
+}
+
+#[test]
+fn boost_is_judged_against_the_waiters_current_priority() {
+    let boosts = boosts_after_waiter_change(20, 20);
+    assert_eq!(boosts.len(), 1, "{boosts:?}");
+    assert_eq!((boosts[0].owner, boosts[0].time_ns), (prio(2, 20), 300_000));
+    let boosts = boosts_after_waiter_change(40, 30);
+    assert!(boosts.is_empty(), "{boosts:?}");
+}
+
 #[test]
 fn a_timestamp_going_back_does_not_count_time_twice() {
     let mut ev = with_medium(PID, 3, 20);
