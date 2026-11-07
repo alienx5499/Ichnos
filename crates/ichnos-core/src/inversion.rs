@@ -12,16 +12,33 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-//! Priority inversion: a waiter blocked on a mutex whose owner has a lower
-//! priority, while a thread with a priority strictly between them runs on the
-//! owner's CPU. Each run of such a thread is a slice; all slices within one
-//! wait form one episode, from the first slice's start to the last's end.
+//! Priority inversion: a waiter is blocked on a mutex while
+//!
+//! 1. its owner is Ready (runnable, but not running),
+//! 2. the CPU the owner last ran on is taken by a thread above the owner's
+//!    priority (a free or lower CPU means the owner is only waiting to be
+//!    dispatched), and
+//! 3. a third thread, the medium, runs on any CPU with
+//!    `owner priority < medium priority < waiter priority`.
+//!
+//! - The inequalities are strict: a medium tied with the waiter would share
+//!   the CPU with it anyway, and one tied with the owner does not displace it
+//!   by priority, so neither tie is an inversion.
+//! - Any CPU counts for the medium because CPU affinity (runmask) is not in
+//!   the trace; the reported CPU is the one the named medium ran on.
+//! - Every open run is cut at each thread state event, and each piece is
+//!   judged against the owner's state, CPU and priority and the waiter's
+//!   priority as they held during it, so a change mid-run splits the run.
+//!
+//! Each piece that inverts a wait is a slice; all slices within one wait form
+//! one episode, from the first slice's start to the last's end.
 
-use crate::sync::{Block, Change};
+use crate::episode::Episode;
+use crate::sync::Change;
 use crate::timeline::{ThreadKey, Timeline, Transition};
 use ichnos_kev::ThreadState;
 use serde::{Deserialize, Serialize};
-use std::collections::{BTreeMap, HashMap};
+use std::collections::HashMap;
 
 /// A thread with the priority it had in a finding.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -35,14 +52,19 @@ pub struct ThreadPrio {
 pub struct Inversion {
     /// Address of the mutex in the owner's process.
     pub sync_p: u64,
+    /// The owner at the priority it had when the waiter called lock.
     pub owner: ThreadPrio,
     pub waiter: ThreadPrio,
     /// The in-between thread that ran longest during the episode.
     pub medium: ThreadPrio,
     pub start_ns: u64,
     pub duration_ns: u64,
-    /// The CPU the medium thread ran on, which the owner needed.
+    /// The CPU the named medium thread ran on.
     pub cpu: u8,
+    /// Run time of all medium threads in the episode; above `duration_ns`
+    /// when mediums ran on several CPUs at once.
+    #[serde(default)]
+    pub medium_ns: u64,
 }
 
 /// The owner ran at (at least) the waiter's priority while the waiter was
@@ -57,25 +79,12 @@ pub struct Boost {
     pub time_ns: u64,
 }
 
+/// The part of a thread's run on one CPU not yet judged.
 #[derive(Debug, Clone, Copy)]
 struct Segment {
     key: ThreadKey,
     priority: Option<u32>,
     start_ns: u64,
-}
-
-#[derive(Debug)]
-struct Episode {
-    sync_p: u64,
-    waiter: ThreadPrio,
-    owner: ThreadKey,
-    owner_priority: u32,
-    fallback_cpu: u8,
-    start_ns: u64,
-    /// First slice start, last slice end and the slices' CPU.
-    span: Option<(u64, u64, u8)>,
-    medium_run: BTreeMap<ThreadKey, (u64, u32)>,
-    boosted: bool,
 }
 
 #[derive(Debug, Default)]
@@ -98,17 +107,15 @@ impl InversionFinder {
     /// Feeds a transition already applied to `timeline` and `change` from
     /// the sync model for the same event.
     pub fn on_transition(&mut self, t: &Transition, change: &Change, timeline: &Timeline) {
-        for cpu in 0..self.segments.len() {
-            let ends = self.segments[cpu].is_some_and(|s| {
-                s.key == t.key || (t.to == ThreadState::Running && cpu == usize::from(t.cpu))
-            });
-            if ends {
-                let seg = self.segments[cpu].take();
-                self.credit(seg, cpu as u8, t.time_ns, timeline, None);
+        // judge what ran up to now against the state that held until now
+        self.credit_open_runs(t.time_ns);
+        for seg in &mut self.segments {
+            if seg.is_some_and(|s| s.key == t.key) {
+                *seg = None;
             }
         }
-        if let Some((block, end_ns)) = change.ended {
-            self.finish_episode(block.waiter, end_ns, timeline);
+        if let Some((block, _)) = change.ended {
+            self.finish_episode(block.waiter);
         }
         if t.to == ThreadState::Running {
             let cpu = usize::from(t.cpu);
@@ -121,8 +128,13 @@ impl InversionFinder {
                 start_ns: t.time_ns,
             });
         }
+        for e in self.episodes.values_mut() {
+            e.observe(t);
+        }
         if let Some(block) = change.began {
-            self.start_episode(&block);
+            if let Some(episode) = Episode::new(&block, timeline) {
+                self.episodes.insert(block.waiter, episode);
+            }
             // inheritance can raise the owner between the lock call and the block
             if let Some(owner) = block.owner {
                 self.note_boost(owner, timeline.priority(owner), t.time_ns);
@@ -132,121 +144,46 @@ impl InversionFinder {
     }
 
     /// Closes the episodes still open at the end of the trace.
-    pub fn finish(mut self, end_ns: u64, timeline: &Timeline) -> (Vec<Inversion>, Vec<Boost>) {
+    pub fn finish(mut self, end_ns: u64, _timeline: &Timeline) -> (Vec<Inversion>, Vec<Boost>) {
+        self.credit_open_runs(end_ns);
         let mut waiters: Vec<ThreadKey> = self.episodes.keys().copied().collect();
         waiters.sort();
         for waiter in waiters {
-            self.finish_episode(waiter, end_ns, timeline);
+            self.finish_episode(waiter);
         }
-        self.found.sort_by_key(|i| (i.start_ns, i.waiter.tid));
+        self.found
+            .sort_by_key(|i| (i.start_ns, i.waiter.pid, i.waiter.tid));
+        self.boosts
+            .sort_by_key(|b| (b.time_ns, b.waiter.pid, b.waiter.tid));
         (self.found, self.boosts)
     }
 
-    fn start_episode(&mut self, block: &Block) {
-        let (Some(owner), Some(owner_priority), Some(sync_p), Some(priority)) = (
-            block.owner,
-            block.owner_priority,
-            block.sync_p,
-            block.waiter_priority,
-        ) else {
-            return;
-        };
-        let waiter = ThreadPrio {
-            pid: block.waiter.pid,
-            tid: block.waiter.tid,
-            priority,
-        };
-        let episode = Episode {
-            sync_p,
-            waiter,
-            owner,
-            owner_priority,
-            fallback_cpu: block.cpu,
-            start_ns: block.start_ns,
-            span: None,
-            medium_run: BTreeMap::new(),
-            boosted: false,
-        };
-        self.episodes.insert(block.waiter, episode);
-    }
-
-    fn finish_episode(&mut self, waiter: ThreadKey, end_ns: u64, timeline: &Timeline) {
-        for cpu in 0..self.segments.len() {
-            self.credit(
-                self.segments[cpu],
-                cpu as u8,
-                end_ns,
-                timeline,
-                Some(waiter),
-            );
+    fn finish_episode(&mut self, waiter: ThreadKey) {
+        let episode = self.episodes.remove(&waiter);
+        if let Some(found) = episode.and_then(|e| e.into_inversion(self.min_duration_ns)) {
+            self.found.push(found);
         }
-        let Some(e) = self.episodes.remove(&waiter) else {
-            return;
-        };
-        let Some((first, last, cpu)) = e.span else {
-            return;
-        };
-        let longest = e
-            .medium_run
-            .iter()
-            .max_by_key(|(key, (run, _))| (*run, *key));
-        let (Some((key, &(_, priority))), true) = (longest, last - first >= self.min_duration_ns)
-        else {
-            return;
-        };
-        self.found.push(Inversion {
-            sync_p: e.sync_p,
-            owner: ThreadPrio {
-                pid: e.owner.pid,
-                tid: e.owner.tid,
-                priority: e.owner_priority,
-            },
-            waiter: e.waiter,
-            medium: ThreadPrio {
-                pid: key.pid,
-                tid: key.tid,
-                priority,
-            },
-            start_ns: first,
-            duration_ns: last - first,
-            cpu,
-        });
     }
 
-    /// Credits a run of `seg` on `cpu` up to `end_ns` to every open episode
-    /// it inverts (or only `waiter`'s).
-    fn credit(
-        &mut self,
-        seg: Option<Segment>,
-        cpu: u8,
-        end_ns: u64,
-        timeline: &Timeline,
-        only: Option<ThreadKey>,
-    ) {
-        let Some(Segment {
-            key,
-            priority: Some(medium),
-            start_ns,
-        }) = seg
-        else {
-            return;
-        };
-        for (waiter, e) in &mut self.episodes {
-            if only.is_some_and(|w| w != *waiter) || key == *waiter || key == e.owner {
+    /// Credits every run's unjudged part up to `now_ns` to the episodes it
+    /// inverts, then restarts it at `now_ns`.
+    fn credit_open_runs(&mut self, now_ns: u64) {
+        let running: Vec<Option<u32>> = self
+            .segments
+            .iter()
+            .map(|s| s.and_then(|s| s.priority))
+            .collect();
+        for (cpu, seg) in self.segments.iter_mut().enumerate() {
+            let Some(seg) = seg.as_mut() else { continue };
+            let start_ns = std::mem::replace(&mut seg.start_ns, now_ns);
+            let Some(priority) = seg.priority.filter(|_| now_ns > start_ns) else {
                 continue;
+            };
+            for e in self.episodes.values_mut() {
+                if e.inverted_by(seg.key, priority, &running) {
+                    e.credit(seg.key, priority, cpu as u8, start_ns, now_ns);
+                }
             }
-            let owner = timeline.thread(e.owner);
-            let owner_cpu = owner.and_then(|o| o.cpu).unwrap_or(e.fallback_cpu);
-            let owner_priority = owner.and_then(|o| o.priority).unwrap_or(e.owner_priority);
-            let start = start_ns.max(e.start_ns);
-            let between = owner_priority < medium && medium < e.waiter.priority;
-            if cpu != owner_cpu || !between || end_ns <= start {
-                continue;
-            }
-            let (first, last, cpu) = e.span.unwrap_or((start, end_ns, cpu));
-            e.span = Some((first.min(start), last.max(end_ns), cpu));
-            let run = e.medium_run.entry(key).or_insert((0, medium));
-            run.0 += end_ns - start;
         }
     }
 

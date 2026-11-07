@@ -45,6 +45,18 @@ pub struct Block {
     pub cpu: u8,
 }
 
+impl Block {
+    /// A mutex wait the trace does not say enough about to judge for
+    /// inversion: no address, no owner, or an unknown priority.
+    pub fn is_unresolved_mutex(&self) -> bool {
+        let known = self.sync_p.is_some()
+            && self.owner.is_some()
+            && self.owner_priority.is_some()
+            && self.waiter_priority.is_some();
+        self.kind == SyncKind::Mutex && !known
+    }
+}
+
 /// What a state transition did to the waits.
 #[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
 pub struct Change {
@@ -101,16 +113,30 @@ impl SyncModel {
     }
 
     pub fn on_transition(&mut self, t: &Transition) -> Change {
-        let ended = self.blocks.remove(&t.key).map(|b| (b, t.time_ns));
         let kind = match t.to {
-            ThreadState::Mutex | ThreadState::MuonMutex => SyncKind::Mutex,
-            ThreadState::Sem => SyncKind::Semaphore,
-            _ => return Change { ended, began: None },
+            ThreadState::Mutex | ThreadState::MuonMutex => Some(SyncKind::Mutex),
+            ThreadState::Sem => Some(SyncKind::Semaphore),
+            _ => None,
         };
-        let lock = self
-            .pending
-            .remove(&t.cpu)
-            .filter(|p| p.caller == t.key && kind == SyncKind::Mutex);
+        // a lock call is its caller's until the caller blocks or stops
+        // running, or another thread runs on that CPU
+        let pending = self.pending.get(&t.cpu).copied();
+        let stale = |p: &Pending| (p.caller == t.key) != (t.to == ThreadState::Running);
+        if pending.is_some_and(|p| stale(&p)) {
+            self.pending.remove(&t.cpu);
+        }
+        if let Some(block) = self.blocks.get_mut(&t.key) {
+            if Some(block.kind) == kind {
+                // the same wait logged again, e.g. on a priority change
+                block.waiter_priority = t.priority.or(block.waiter_priority);
+                return Change::default();
+            }
+        }
+        let ended = self.blocks.remove(&t.key).map(|b| (b, t.time_ns));
+        let Some(kind) = kind else {
+            return Change { ended, began: None };
+        };
+        let lock = pending.filter(|p| p.caller == t.key && kind == SyncKind::Mutex);
         let block = Block {
             waiter: t.key,
             waiter_priority: t.priority,
@@ -126,6 +152,13 @@ impl SyncModel {
             ended,
             began: Some(block),
         }
+    }
+
+    /// The waits not yet ended, by waiter.
+    pub fn open_blocks(&self) -> Vec<Block> {
+        let mut blocks: Vec<Block> = self.blocks.values().copied().collect();
+        blocks.sort_by_key(|b| b.waiter);
+        blocks
     }
 }
 

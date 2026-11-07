@@ -32,6 +32,7 @@
 #![forbid(unsafe_code)]
 
 mod analyze;
+mod episode;
 mod inversion;
 mod latency;
 mod summary;
@@ -43,7 +44,7 @@ pub use inversion::{Boost, Inversion, InversionFinder, ThreadPrio};
 pub use latency::{Latency, Markers, Stats};
 pub use summary::{
     InversionTotals, MarkerStats, ProcessFacts, Summary, ThreadSummary, TraceFacts, WaitRecord,
-    WaitStat, WaitTotals,
+    WaitStat, WaitTotals, SCHEMA_VERSION,
 };
 pub use sync::{Block, Change, SyncKind, SyncModel};
 pub use timeline::{ThreadInfo, ThreadKey, Timeline, Transition};

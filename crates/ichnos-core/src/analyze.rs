@@ -21,7 +21,7 @@ use crate::inversion::InversionFinder;
 use crate::latency::{stats, Latency, Markers, RUN_START};
 use crate::summary::{
     InversionTotals, MarkerStats, ProcessFacts, Summary, ThreadSummary, TraceFacts, WaitRecord,
-    WaitTotals,
+    WaitTotals, SCHEMA_VERSION,
 };
 use crate::sync::SyncModel;
 use crate::timeline::Timeline;
@@ -44,6 +44,15 @@ pub struct Config {
     pub scope: Scope,
     /// Inversion episodes shorter than this are not reported.
     pub min_inversion_ns: u64,
+}
+
+impl Config {
+    pub const fn new(scope: Scope, min_inversion_ns: u64) -> Self {
+        Self {
+            scope,
+            min_inversion_ns,
+        }
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Error)]
@@ -74,6 +83,7 @@ pub struct Analyzer {
     finder: InversionFinder,
     latency: Latency,
     waits: HashMap<u32, WaitTotals>,
+    unresolved: HashMap<u32, u64>,
     run_pid: Option<u32>,
     events: u64,
     start_ns: Option<u64>,
@@ -89,6 +99,7 @@ impl Analyzer {
             finder: InversionFinder::new(config.min_inversion_ns),
             latency: Latency::default(),
             waits: HashMap::new(),
+            unresolved: HashMap::new(),
             run_pid: None,
             events: 0,
             start_ns: None,
@@ -123,6 +134,9 @@ impl Analyzer {
                     let waits = self.waits.entry(block.waiter.pid).or_default();
                     waits.add(WaitRecord::new(&block, end_ns));
                 }
+                if let Some(block) = change.began.filter(|b| b.is_unresolved_mutex()) {
+                    *self.unresolved.entry(block.waiter.pid).or_default() += 1;
+                }
                 self.finder.on_transition(&t, &change, &self.timeline);
                 self.latency.on_transition(&t);
             }
@@ -144,6 +158,13 @@ impl Analyzer {
         for (_, totals) in self.waits.into_iter().filter(|(p, _)| in_scope(*p)) {
             waits.merge(totals);
         }
+        // still blocked when the trace ends: the wait lasted at least this long
+        for block in self.sync.open_blocks() {
+            if in_scope(block.waiter.pid) {
+                waits.add(WaitRecord::new(&block, self.end_ns));
+            }
+        }
+        let unresolved = self.unresolved.iter().filter(|(p, _)| in_scope(**p));
 
         let mut threads: Vec<ThreadSummary> = self
             .timeline
@@ -163,6 +184,8 @@ impl Analyzer {
         let markers_pid = pid.or(self.run_pid);
         let markers = markers_pid.and_then(|p| self.latency.markers(p));
         Ok(Summary {
+            schema_version: SCHEMA_VERSION,
+            unresolved_mutex_waits: unresolved.map(|(_, n)| n).sum(),
             trace: trace_facts(header, self.events, self.start_ns, self.end_ns),
             process: pid.map(|pid| ProcessFacts {
                 pid,

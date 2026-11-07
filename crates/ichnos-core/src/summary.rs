@@ -20,8 +20,14 @@ use crate::sync::{Block, SyncKind};
 use crate::timeline::ThreadKey;
 use serde::{Deserialize, Serialize};
 
+/// Bumped when a field changes meaning; added fields keep the version.
+pub const SCHEMA_VERSION: u32 = 1;
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Summary {
+    /// [`SCHEMA_VERSION`] when written; 0 for summaries from before it.
+    #[serde(default)]
+    pub schema_version: u32,
     pub trace: TraceFacts,
     /// The analysed process; `None` when all processes were analysed.
     pub process: Option<ProcessFacts>,
@@ -34,6 +40,10 @@ pub struct Summary {
     pub boosts: Vec<Boost>,
     pub markers: MarkerStats,
     pub waits: WaitTotals,
+    /// Mutex waits that could not be judged for inversion: the trace lacks
+    /// the mutex address, its owner, or the owner's or waiter's priority.
+    #[serde(default)]
+    pub unresolved_mutex_waits: u64,
     pub threads: Vec<ThreadSummary>,
 }
 

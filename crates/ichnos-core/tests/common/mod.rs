@@ -67,6 +67,18 @@ pub fn lock(us: u64, cpu: u8, owner_tid: u32) -> Event {
     at(us, cpu, Class::KernelCall, 80, EventKind::KernelCall(call))
 }
 
+/// `SYNC_MUTEX_LOCK` exit: the call returned without (or after) blocking.
+pub fn lock_exit(us: u64, cpu: u8) -> Event {
+    let call = KernelCall::from_code(0x200 | 0x80 | 80, vec![0, 0]).unwrap();
+    at(
+        us,
+        cpu,
+        Class::KernelCall,
+        0x80 | 80,
+        EventKind::KernelCall(call),
+    )
+}
+
 pub fn user(us: u64, cpu: u8, code: u16, data: UserData) -> Event {
     at(us, cpu, Class::User, code, EventKind::User(data))
 }
