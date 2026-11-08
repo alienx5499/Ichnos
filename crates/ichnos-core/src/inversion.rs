@@ -102,6 +102,10 @@ pub struct InversionFinder {
     episodes: HashMap<ThreadKey, Episode>,
     /// The CPUs each thread has run on so far.
     cpus: HashMap<ThreadKey, CpuSet>,
+    /// Reused per event: the priority running on each CPU, and what each
+    /// open wait depends on.
+    running: Vec<Option<u32>>,
+    holders: Vec<(ThreadKey, Holder)>,
     found: Vec<Inversion>,
     boosts: Vec<Boost>,
 }
@@ -188,20 +192,19 @@ impl InversionFinder {
     /// Credits every run's unjudged part up to `now_ns` to the episodes it
     /// inverts, then restarts it at `now_ns`.
     fn credit_open_runs(&mut self, now_ns: u64) {
-        let running: Vec<Option<u32>> = self
-            .segments
-            .iter()
-            .map(|s| s.and_then(|s| s.priority))
-            .collect();
-        let holders: Vec<(ThreadKey, Holder)> = self
-            .episodes
-            .iter()
-            .map(|(waiter, e)| {
-                let end = chain_end(&self.episodes, e);
-                let cpus = self.cpus.get(&end.owner).copied().unwrap_or(0);
-                (*waiter, end.owner_holder(cpus, &running))
-            })
-            .collect();
+        // most events come with no wait open: then only the starts move
+        self.holders.clear();
+        if !self.episodes.is_empty() {
+            self.running.clear();
+            let priorities = self.segments.iter().map(|s| s.and_then(|s| s.priority));
+            self.running.extend(priorities);
+            let (episodes, cpus, running) = (&self.episodes, &self.cpus, &self.running);
+            self.holders.extend(episodes.iter().map(|(waiter, e)| {
+                let end = chain_end(episodes, e);
+                let owner_cpus = cpus.get(&end.owner).copied().unwrap_or(0);
+                (*waiter, end.owner_holder(owner_cpus, running))
+            }));
+        }
         for (cpu, seg) in self.segments.iter_mut().enumerate() {
             let Some(seg) = seg.as_mut() else { continue };
             let start_ns = seg.start_ns;
@@ -210,7 +213,7 @@ impl InversionFinder {
             let Some(priority) = seg.priority.filter(|_| now_ns > start_ns) else {
                 continue;
             };
-            for (waiter, holder) in &holders {
+            for (waiter, holder) in &self.holders {
                 let Some(e) = self.episodes.get_mut(waiter) else {
                     continue;
                 };
@@ -224,7 +227,7 @@ impl InversionFinder {
     /// Records a boost the first time an episode's owner shows `priority` at
     /// or above its waiter's.
     fn note_boost(&mut self, key: ThreadKey, priority: Option<u32>, time_ns: u64) {
-        let Some(priority) = priority else {
+        let Some(priority) = priority.filter(|_| !self.episodes.is_empty()) else {
             return;
         };
         for e in self.episodes.values_mut() {
