@@ -111,3 +111,22 @@ fn deadlocked_owners_are_not_an_inversion() {
     assert!(s.inversions.is_empty(), "{:?}", s.inversions);
     assert_eq!(s.unresolved_mutex_waits, 0);
 }
+
+/// The owner word names a tid only, so the owner is looked up in the
+/// waiter's process: a mutex shared with another process whose holder has
+/// no namesake there stays unresolved rather than blaming a stranger.
+#[test]
+fn owner_in_another_process_is_unresolved() {
+    let ev = vec![
+        thread(0, 0, 99, 2, Running, 10),
+        thread(100, 0, 99, 2, Ready, 10),
+        thread(100, 0, PID, 4, Running, 30),
+        lock(110, 0, 2),
+        thread(120, 0, PID, 4, Mutex, 30),
+        thread(120, 0, PID, 3, Running, 20),
+        thread(5120, 0, PID, 3, NanoSleep, 20),
+    ];
+    let s = run(ev, 0);
+    assert!(s.inversions.is_empty(), "{:?}", s.inversions);
+    assert_eq!(s.unresolved_mutex_waits, 1);
+}
