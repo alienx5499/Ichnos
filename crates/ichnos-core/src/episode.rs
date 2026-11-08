@@ -46,9 +46,20 @@ pub(crate) struct Episode {
     owner_state: Option<ThreadState>,
     owner_now: u32,
     waiter_now: u32,
+    /// The end of the owner's chain of mutex waits at the first slice it
+    /// held up; `None` while the owner itself did.
+    chain_end: Option<ThreadPrio>,
     span: Option<Span>,
     mediums: BTreeMap<ThreadKey, MediumRun>,
     pub(crate) boosted: bool,
+}
+
+/// The thread a wait depends on during one piece of time.
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct Holder {
+    thread: ThreadPrio,
+    /// Runnable, yet every CPU it may run on is busy above its priority.
+    kept_off: bool,
 }
 
 impl Episode {
@@ -70,6 +81,7 @@ impl Episode {
             owner_state: known.map(|o| o.state),
             owner_now: known.and_then(|o| o.priority).unwrap_or(owner_priority),
             waiter_now: priority,
+            chain_end: None,
             span: None,
             mediums: BTreeMap::new(),
             boosted: false,
@@ -106,25 +118,31 @@ impl Episode {
             && priority >= self.waiter_now
     }
 
-    /// Whether `key` running at `priority` inverts this wait, given the
-    /// priority of the thread running on each CPU and the CPUs the owner has
-    /// run on.
-    pub(crate) fn inverted_by(
-        &self,
-        key: ThreadKey,
-        priority: u32,
-        running: &[Option<u32>],
-        owner_cpus: CpuSet,
-    ) -> bool {
+    /// The owner as it is now, given the priority of the thread running on
+    /// each CPU and the CPUs the owner has run on.
+    pub(crate) fn owner_holder(&self, cpus: CpuSet, running: &[Option<u32>]) -> Holder {
+        let ready = self.owner_state == Some(ThreadState::Ready);
+        Holder {
+            thread: ThreadPrio {
+                pid: self.owner.pid,
+                tid: self.owner.tid,
+                priority: self.owner_now,
+            },
+            kept_off: ready && kept_off(self.owner_now, cpus, running),
+        }
+    }
+
+    /// Whether `key` running at `priority` inverts this wait while it
+    /// depends on `holder`.
+    pub(crate) fn inverted_by(&self, key: ThreadKey, priority: u32, holder: &Holder) -> bool {
         let waiter = ThreadKey {
             pid: self.waiter.pid,
             tid: self.waiter.tid,
         };
         key != waiter
             && key != self.owner
-            && self.owner_state == Some(ThreadState::Ready)
-            && kept_off(self.owner_now, owner_cpus, running)
-            && self.owner_now < priority
+            && holder.kept_off
+            && holder.thread.priority < priority
             && priority < self.waiter_now
     }
 
@@ -133,9 +151,13 @@ impl Episode {
         key: ThreadKey,
         priority: u32,
         cpu: u8,
-        start_ns: u64,
-        end_ns: u64,
+        (start_ns, end_ns): (u64, u64),
+        holder: &Holder,
     ) {
+        let direct = holder.thread.pid == self.owner.pid && holder.thread.tid == self.owner.tid;
+        if !direct {
+            self.chain_end.get_or_insert(holder.thread);
+        }
         let span = self.span.get_or_insert(Span {
             first_ns: start_ns,
             last_ns: end_ns,
@@ -161,13 +183,15 @@ impl Episode {
             .mediums
             .iter()
             .max_by_key(|(key, r)| (r.run_ns, **key))?;
+        let owner = ThreadPrio {
+            pid: self.owner.pid,
+            tid: self.owner.tid,
+            priority: self.owner_priority,
+        };
         Some(Inversion {
             sync_p: self.sync_p,
-            owner: ThreadPrio {
-                pid: self.owner.pid,
-                tid: self.owner.tid,
-                priority: self.owner_priority,
-            },
+            owner: self.chain_end.unwrap_or(owner),
+            via: self.chain_end.map(|_| owner),
             waiter: self.waiter,
             medium: ThreadPrio {
                 pid: key.pid,

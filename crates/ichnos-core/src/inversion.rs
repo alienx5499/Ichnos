@@ -35,7 +35,7 @@
 //! Each piece that inverts a wait is a slice; all slices within one wait form
 //! one episode, from the first slice's start to the last's end.
 
-use crate::episode::{cpu_bit, CpuSet, Episode};
+use crate::episode::{cpu_bit, CpuSet, Episode, Holder};
 use crate::sync::Change;
 use crate::timeline::{ThreadKey, Timeline, Transition};
 use ichnos_kev::ThreadState;
@@ -54,8 +54,14 @@ pub struct ThreadPrio {
 pub struct Inversion {
     /// Address of the mutex in the owner's process.
     pub sync_p: u64,
-    /// The owner at the priority it had when the waiter called lock.
+    /// The thread the wait depended on: the owner at the priority it had
+    /// when the waiter called lock or the mutex passed to it, or, while the
+    /// owner was itself blocked on a mutex, the end of that chain of waits
+    /// at its priority in the first slice.
     pub owner: ThreadPrio,
+    /// The mutex's own owner, when `owner` is the end of a chain.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub via: Option<ThreadPrio>,
     pub waiter: ThreadPrio,
     /// The in-between thread that ran longest during the episode.
     pub medium: ThreadPrio,
@@ -187,6 +193,15 @@ impl InversionFinder {
             .iter()
             .map(|s| s.and_then(|s| s.priority))
             .collect();
+        let holders: Vec<(ThreadKey, Holder)> = self
+            .episodes
+            .iter()
+            .map(|(waiter, e)| {
+                let end = chain_end(&self.episodes, e);
+                let cpus = self.cpus.get(&end.owner).copied().unwrap_or(0);
+                (*waiter, end.owner_holder(cpus, &running))
+            })
+            .collect();
         for (cpu, seg) in self.segments.iter_mut().enumerate() {
             let Some(seg) = seg.as_mut() else { continue };
             let start_ns = seg.start_ns;
@@ -195,10 +210,12 @@ impl InversionFinder {
             let Some(priority) = seg.priority.filter(|_| now_ns > start_ns) else {
                 continue;
             };
-            for e in self.episodes.values_mut() {
-                let owner_cpus = self.cpus.get(&e.owner).copied().unwrap_or(0);
-                if e.inverted_by(seg.key, priority, &running, owner_cpus) {
-                    e.credit(seg.key, priority, cpu as u8, start_ns, now_ns);
+            for (waiter, holder) in &holders {
+                let Some(e) = self.episodes.get_mut(waiter) else {
+                    continue;
+                };
+                if e.inverted_by(seg.key, priority, holder) {
+                    e.credit(seg.key, priority, cpu as u8, (start_ns, now_ns), holder);
                 }
             }
         }
@@ -227,4 +244,21 @@ impl InversionFinder {
             }
         }
     }
+}
+
+/// How many owners blocked on further mutexes are followed.
+const MAX_CHAIN: usize = 8;
+
+/// The episode whose owner `e`'s wait depends on: `e` itself, or, while its
+/// owner is blocked on another mutex, the last episode of that chain.
+fn chain_end<'a>(episodes: &'a HashMap<ThreadKey, Episode>, mut e: &'a Episode) -> &'a Episode {
+    // an owner with an open episode is blocked; the cap also ends a cycle
+    // (a deadlock), on a blocked owner, so it is never an inversion
+    for _ in 0..MAX_CHAIN {
+        match episodes.get(&e.owner) {
+            Some(next) => e = next,
+            None => break,
+        }
+    }
+    e
 }

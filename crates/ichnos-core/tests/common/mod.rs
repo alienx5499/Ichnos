@@ -57,9 +57,14 @@ pub fn thread(us: u64, cpu: u8, pid: u32, tid: u32, state: ThreadState, priority
 
 /// `SYNC_MUTEX_LOCK` entry as the kernel records it: owner has the waiting bit.
 pub fn lock(us: u64, cpu: u8, owner_tid: u32) -> Event {
+    lock_on(us, cpu, MUTEX, owner_tid)
+}
+
+/// [`lock`] on the mutex at `sync_p`.
+pub fn lock_on(us: u64, cpu: u8, sync_p: u64, owner_tid: u32) -> Event {
     let words = vec![
-        MUTEX as u32,
-        (MUTEX >> 32) as u32,
+        sync_p as u32,
+        (sync_p >> 32) as u32,
         0,
         0xb012_0000 | owner_tid,
     ];
