@@ -115,6 +115,40 @@ fn owner_awaiting_dispatch_on_a_free_cpu_is_not_inverted() {
     assert!(s.inversions.is_empty(), "{:?}", s.inversions);
 }
 
+/// 3 CPUs: the owner's last CPU 0 is taken by a thread above it, CPU 1 runs
+/// the idle thread and the medium runs on CPU 2.
+fn idle_cpu_1(owner_ran_on_1: bool) -> Vec<Event> {
+    let mut ev = blocked_high();
+    if owner_ran_on_1 {
+        ev.insert(0, thread(0, 1, PID, 2, Running, 10));
+    }
+    ev.extend([
+        thread(120, 0, PID, 9, Running, 40),
+        thread(120, 1, 1, 1, Running, 0),
+        thread(120, 2, PID, 3, Running, 20),
+        thread(5120, 2, PID, 3, NanoSleep, 20),
+    ]);
+    ev
+}
+
+#[test]
+fn idle_cpu_the_owner_has_run_on_is_not_inverted() {
+    let s = run(idle_cpu_1(true), 0);
+    assert!(s.inversions.is_empty(), "{:?}", s.inversions);
+}
+
+/// No runmask in the trace: an owner never seen on the idle CPU is taken as
+/// kept off it, as a workload pinned to one CPU is.
+#[test]
+fn idle_cpu_the_owner_never_ran_on_does_not_clear_it() {
+    let s = run(idle_cpu_1(false), 0);
+    assert_eq!(s.inversions.len(), 1, "{:?}", s.inversions);
+    assert_eq!(
+        (s.inversions[0].medium, s.inversions[0].cpu),
+        (prio(3, 20), 2)
+    );
+}
+
 #[test]
 fn owner_raised_mid_slice_ends_the_inversion() {
     let mut ev = with_medium(PID, 3, 20);

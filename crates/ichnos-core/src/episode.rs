@@ -45,7 +45,6 @@ pub(crate) struct Episode {
     /// As they are now, for judging the next piece of time.
     owner_state: Option<ThreadState>,
     owner_now: u32,
-    owner_cpu: u8,
     waiter_now: u32,
     span: Option<Span>,
     mediums: BTreeMap<ThreadKey, MediumRun>,
@@ -70,7 +69,6 @@ impl Episode {
             owner_priority,
             owner_state: known.map(|o| o.state),
             owner_now: known.and_then(|o| o.priority).unwrap_or(owner_priority),
-            owner_cpu: known.and_then(|o| o.cpu).unwrap_or(block.cpu),
             waiter_now: priority,
             span: None,
             mediums: BTreeMap::new(),
@@ -83,9 +81,6 @@ impl Episode {
         if t.key == self.owner {
             self.owner_state = Some(t.to);
             self.owner_now = t.priority.unwrap_or(self.owner_now);
-            if t.to == ThreadState::Running {
-                self.owner_cpu = t.cpu;
-            }
         }
         if t.key.pid == self.waiter.pid && t.key.tid == self.waiter.tid {
             self.waiter_now = t.priority.unwrap_or(self.waiter_now);
@@ -99,7 +94,6 @@ impl Episode {
         self.owner_state = known.map(|o| o.state);
         self.owner_now = known.and_then(|o| o.priority).unwrap_or(self.owner_now);
         self.owner_priority = self.owner_now;
-        self.owner_cpu = known.and_then(|o| o.cpu).unwrap_or(self.owner_cpu);
         self.boosted = false;
     }
 
@@ -113,23 +107,23 @@ impl Episode {
     }
 
     /// Whether `key` running at `priority` inverts this wait, given the
-    /// priority of the thread running on each CPU.
+    /// priority of the thread running on each CPU and the CPUs the owner has
+    /// run on.
     pub(crate) fn inverted_by(
         &self,
         key: ThreadKey,
         priority: u32,
         running: &[Option<u32>],
+        owner_cpus: CpuSet,
     ) -> bool {
         let waiter = ThreadKey {
             pid: self.waiter.pid,
             tid: self.waiter.tid,
         };
-        // a free owner CPU means the owner is only waiting to be dispatched
-        let owner_cpu = running.get(usize::from(self.owner_cpu)).copied().flatten();
         key != waiter
             && key != self.owner
             && self.owner_state == Some(ThreadState::Ready)
-            && owner_cpu.is_some_and(|p| p > self.owner_now)
+            && kept_off(self.owner_now, owner_cpus, running)
             && self.owner_now < priority
             && priority < self.waiter_now
     }
@@ -186,4 +180,29 @@ impl Episode {
             medium_ns: self.mediums.values().map(|r| r.run_ns).sum(),
         })
     }
+}
+
+/// CPUs as bits, CPU 0 lowest.
+pub(crate) type CpuSet = u64;
+
+/// `cpu` as a [`CpuSet`]; shortcut: CPUs from 64 up are left out (empty
+/// set), widen the set if QNX ever runs on more.
+pub(crate) fn cpu_bit(cpu: u8) -> CpuSet {
+    1u64.checked_shl(u32::from(cpu)).unwrap_or(0)
+}
+
+/// Whether every CPU in `cpus` (any CPU when the set is empty) runs a thread
+/// above `priority`. A free CPU counts as priority 0: the thread is only
+/// waiting to be dispatched there. The trace has no runmask, so the CPUs a
+/// thread has run on stand in for those it may run on.
+fn kept_off(priority: u32, cpus: CpuSet, running: &[Option<u32>]) -> bool {
+    let allowed =
+        |cpu: usize| cpus == 0 || cpus.checked_shr(cpu as u32).is_some_and(|s| s & 1 == 1);
+    running
+        .iter()
+        .enumerate()
+        .filter(|(cpu, _)| allowed(*cpu))
+        .map(|(_, p)| p.unwrap_or(0))
+        .min()
+        .is_some_and(|p| p > priority)
 }

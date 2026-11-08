@@ -15,9 +15,9 @@
 //! Priority inversion: a waiter is blocked on a mutex while
 //!
 //! 1. its owner is Ready (runnable, but not running),
-//! 2. the CPU the owner last ran on is taken by a thread above the owner's
-//!    priority (a free or lower CPU means the owner is only waiting to be
-//!    dispatched), and
+//! 2. every CPU the owner has run on so far is taken by a thread above the
+//!    owner's priority (a free, idle or lower CPU means the owner is only
+//!    waiting to be dispatched), and
 //! 3. a third thread, the medium, runs on any CPU with
 //!    `owner priority < medium priority < waiter priority`.
 //!
@@ -25,7 +25,9 @@
 //!   the CPU with it anyway, and one tied with the owner does not displace it
 //!   by priority, so neither tie is an inversion.
 //! - Any CPU counts for the medium because CPU affinity (runmask) is not in
-//!   the trace; the reported CPU is the one the named medium ran on.
+//!   the trace; the reported CPU is the one the named medium ran on. For the
+//!   owner, the CPUs it was seen on stand in for its runmask: a workload
+//!   pinned to one CPU next to an idle one is still inverted.
 //! - Every open run is cut at each thread state event, and each piece is
 //!   judged against the owner's state, CPU and priority and the waiter's
 //!   priority as they held during it, so a change mid-run splits the run.
@@ -33,7 +35,7 @@
 //! Each piece that inverts a wait is a slice; all slices within one wait form
 //! one episode, from the first slice's start to the last's end.
 
-use crate::episode::Episode;
+use crate::episode::{cpu_bit, CpuSet, Episode};
 use crate::sync::Change;
 use crate::timeline::{ThreadKey, Timeline, Transition};
 use ichnos_kev::ThreadState;
@@ -92,6 +94,8 @@ pub struct InversionFinder {
     min_duration_ns: u64,
     segments: Vec<Option<Segment>>,
     episodes: HashMap<ThreadKey, Episode>,
+    /// The CPUs each thread has run on so far.
+    cpus: HashMap<ThreadKey, CpuSet>,
     found: Vec<Inversion>,
     boosts: Vec<Boost>,
 }
@@ -136,6 +140,7 @@ impl InversionFinder {
                 priority: t.priority,
                 start_ns: t.time_ns,
             });
+            *self.cpus.entry(t.key).or_default() |= cpu_bit(t.cpu);
         }
         for e in self.episodes.values_mut() {
             e.observe(t);
@@ -191,7 +196,8 @@ impl InversionFinder {
                 continue;
             };
             for e in self.episodes.values_mut() {
-                if e.inverted_by(seg.key, priority, &running) {
+                let owner_cpus = self.cpus.get(&e.owner).copied().unwrap_or(0);
+                if e.inverted_by(seg.key, priority, &running, owner_cpus) {
                     e.credit(seg.key, priority, cpu as u8, start_ns, now_ns);
                 }
             }
