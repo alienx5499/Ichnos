@@ -79,3 +79,20 @@ Exit code 1. Gating `inversion-fixed.kev` against the same baseline passes every
 - `--junit` writes one testcase per check. With `GITHUB_ACTIONS=true` each failed check is also printed as a `::error` annotation.
 
 The fixture timings come from QEMU software emulation, so compare bad against fixed from the same setup; they are not hardware latencies.
+
+### Look closer
+
+- `ichnos tui <trace>` browses inversions, latency, threads and gate results in the terminal; `--compare <trace>` gates against a second trace. See [docs/tui.md](docs/tui.md).
+- `ichnos export <trace> --format chrome -o trace.json` writes every thread state, marker and inversion as Chrome trace JSON for [ui.perfetto.dev](https://ui.perfetto.dev). See [docs/perfetto.md](docs/perfetto.md).
+
+## In CI
+
+The repository is also a GitHub Action that runs the gate on your traces and uploads the JUnit report. See [docs/github-action.md](docs/github-action.md).
+
+## Learn it step by step
+
+[codelab/ichnos-priority-inversion.md](codelab/ichnos-priority-inversion.md) walks through building the demo on QNX 8.0 in QEMU, recording traces with tracelogger, finding the inversion with traceprinter and ichnos, fixing it, and gating it in CI.
+
+## Recording your own traces
+
+[qnx/README.md](qnx/README.md) describes the demo workload, its trace markers and the capture script.
