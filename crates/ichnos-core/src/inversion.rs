@@ -116,6 +116,15 @@ impl InversionFinder {
         }
         if let Some((block, _)) = change.ended {
             self.finish_episode(block.waiter);
+            // a mutex waiter that wakes now owns the mutex; shortcut: a lock
+            // that timed out looks the same, needs the lock call's exit value
+            let woke = matches!(t.to, ThreadState::Ready | ThreadState::Running);
+            if let Some(sync_p) = block.sync_p.filter(|_| woke) {
+                let same = |e: &Episode| e.sync_p == sync_p && e.waiter.pid == t.key.pid;
+                for e in self.episodes.values_mut().filter(|e| same(e)) {
+                    e.hand_off(t.key, timeline);
+                }
+            }
         }
         if t.to == ThreadState::Running {
             let cpu = usize::from(t.cpu);

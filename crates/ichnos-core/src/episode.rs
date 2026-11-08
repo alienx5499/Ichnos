@@ -92,6 +92,17 @@ impl Episode {
         }
     }
 
+    /// The mutex passed to `owner`, another waiter whose wait just ended.
+    pub(crate) fn hand_off(&mut self, owner: ThreadKey, timeline: &Timeline) {
+        let known = timeline.thread(owner);
+        self.owner = owner;
+        self.owner_state = known.map(|o| o.state);
+        self.owner_now = known.and_then(|o| o.priority).unwrap_or(self.owner_now);
+        self.owner_priority = self.owner_now;
+        self.owner_cpu = known.and_then(|o| o.cpu).unwrap_or(self.owner_cpu);
+        self.boosted = false;
+    }
+
     /// Whether `key` showing `priority` is the owner's first rise to the
     /// waiter's current priority.
     pub(crate) fn raised_to(&self, key: ThreadKey, priority: u32) -> bool {
