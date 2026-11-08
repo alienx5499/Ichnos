@@ -228,6 +228,7 @@ mod tests {
         let inv = |duration_ns| Inversion {
             sync_p: 0x10,
             owner: prio(2, 10),
+            via: None,
             waiter: prio(3, 20),
             medium: prio(4, 15),
             start_ns: 0,
