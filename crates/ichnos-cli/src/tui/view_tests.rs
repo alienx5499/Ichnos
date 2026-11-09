@@ -56,15 +56,11 @@ fn inversions_screen_names_the_threads() {
 fn gate_screen_fails_bad_against_fixed() {
     let mut app = bad().key(KeyCode::Char('4'));
     assert!(screen(&app).contains("no gate: run with --compare"));
-    let path = concat!(
-        env!("CARGO_MANIFEST_DIR"),
-        "/../../fixtures/inversion-fixed.kev"
-    );
-    let fixed = crate::load::summarize(path.as_ref(), &Default::default()).unwrap();
-    let base = ichnos_core::Baseline::new("test".into(), vec![], &[fixed]);
-    let runs = std::slice::from_ref(&app.summary);
-    let checks = ichnos_core::gate(&base, runs, &crate::tui::OPTIONS);
-    app.gate = Some(crate::gate::lines(&checks));
+    let options = ichnos_core::GateOptions {
+        max_regress: 0.2,
+        fail_on_inversion: true,
+    };
+    app.gate = Some(crate::tui::tests::gated(&app.summary, &options));
     let out = screen(&app);
     assert!(out.contains("Gate: FAIL, 9 of 10 checks failed"), "{out}");
     assert!(out.contains("FAIL   inversions"), "{out}");

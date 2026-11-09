@@ -20,7 +20,13 @@ Or against a baseline file written by `ichnos baseline`:
 ichnos tui candidate.kev --baseline baseline.json
 ```
 
-The gate uses the `ichnos gate` default of 20% allowed growth and fails on any priority inversion. `--pid`, `--all` and `--min-inversion` work as they do for `ichnos report`.
+The gate takes the same rules as `ichnos gate`: `--max-regress` sets the allowed growth (default 20%) and `--fail-on-inversion` fails on any priority inversion (off by default):
+
+```sh
+ichnos tui fixtures/inversion-bad.kev --compare fixtures/inversion-fixed.kev --max-regress 50% --fail-on-inversion
+```
+
+`--pid`, `--all` and `--min-inversion` work as they do for `ichnos report`.
 
 The viewer needs a terminal on stdout. With piped or redirected output it exits with code 2; use `ichnos report` there.
 

@@ -75,12 +75,8 @@ enum Command {
         traces: Vec<PathBuf>,
         #[arg(long)]
         baseline: PathBuf,
-        /// Allowed growth of each metric's median over the baseline median.
-        #[arg(long, default_value = "20%", value_parser = units::parse_percent)]
-        max_regress: f64,
-        /// Fail when any candidate trace has a priority inversion.
-        #[arg(long)]
-        fail_on_inversion: bool,
+        #[command(flatten)]
+        rules: GateArgs,
         /// Write a JUnit XML report, one testcase per check.
         #[arg(long)]
         junit: Option<PathBuf>,
@@ -108,8 +104,29 @@ enum Command {
         #[arg(long)]
         baseline: Option<PathBuf>,
         #[command(flatten)]
+        rules: GateArgs,
+        #[command(flatten)]
         analysis: AnalysisArgs,
     },
+}
+
+#[derive(Args)]
+struct GateArgs {
+    /// Allowed growth of each metric's median over the baseline median.
+    #[arg(long, default_value = "20%", value_parser = units::parse_percent)]
+    max_regress: f64,
+    /// Fail when any candidate trace has a priority inversion.
+    #[arg(long)]
+    fail_on_inversion: bool,
+}
+
+impl GateArgs {
+    fn options(&self) -> GateOptions {
+        GateOptions {
+            max_regress: self.max_regress,
+            fail_on_inversion: self.fail_on_inversion,
+        }
+    }
 }
 
 #[derive(Clone, Copy, ValueEnum)]
@@ -217,18 +234,13 @@ fn run(cli: Cli) -> Result<ExitCode> {
         Command::Gate {
             traces,
             baseline,
-            max_regress,
-            fail_on_inversion,
+            rules,
             junit,
             analysis,
         } => {
             let base = load::baseline(&baseline)?;
             let summaries = load::summarize_all(&traces, &analysis.config())?;
-            let options = GateOptions {
-                max_regress,
-                fail_on_inversion,
-            };
-            let checks = gate::lines(&ichnos_core::gate(&base, &summaries, &options));
+            let checks = gate::lines(&ichnos_core::gate(&base, &summaries, &rules.options()));
             print!("{}", gate::text(&checks, traces.len()));
             if std::env::var("GITHUB_ACTIONS").is_ok_and(|v| v == "true") {
                 print!("{}", ci::annotations(&checks));
@@ -255,11 +267,13 @@ fn run(cli: Cli) -> Result<ExitCode> {
             trace,
             compare,
             baseline,
+            rules,
             analysis,
         } => tui::run(
             &trace,
             compare.as_deref(),
             baseline.as_deref(),
+            &rules.options(),
             &analysis.config(),
         )?,
     }
