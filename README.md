@@ -1,8 +1,12 @@
 # ichnos
 
+![ichnos: a tracker reads footprints in the snow while a messenger waits at a one-lane bridge](docs/img/hero.webp)
+
 Trace analyser for QNX 8.0: reads `tracelogger` captures, measures per-thread wakeup latency and jitter, finds priority inversions, and gates CI on worst-case latency.
 
 Work in progress.
+
+![Record with tracelogger, carry the .kev to the host, ichnos reads it, names the inversion, and the gate fails the build](docs/img/how-it-works.webp)
 
 ## Quickstart
 
@@ -84,6 +88,12 @@ The fixture timings come from QEMU software emulation, so compare bad against fi
 
 - `ichnos tui <trace>` browses inversions, latency, threads and gate results in the terminal; `--compare <trace>` gates against a second trace. See [docs/tui.md](docs/tui.md).
 - `ichnos export <trace> --format chrome -o trace.json` writes every thread state, marker and inversion as Chrome trace JSON for [ui.perfetto.dev](https://ui.perfetto.dev). See [docs/perfetto.md](docs/perfetto.md).
+
+## How it is built
+
+![ichnos-cli depends on ichnos-core, which depends on ichnos-kev; the trace comes from tracelogger on a QNX 8.0 target in QEMU](docs/img/architecture.webp)
+
+`ichnos-kev` reads the `.kev` file as a stream, `ichnos-core` turns events into inversions, boosts and latency statistics without any I/O, and `ichnos-cli` handles files, output formats and exit codes.
 
 ## In CI
 

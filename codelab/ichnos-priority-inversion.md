@@ -14,6 +14,8 @@ In this codelab you run a small QNX program that causes a priority inversion on 
 
 ### What priority inversion is
 
+![A messenger with a flag waits at a one-lane bridge while an ox caravan blocks the traveller on it](../docs/img/problem.webp)
+
 Three threads share one CPU. A low-priority thread takes a mutex. A high-priority thread wakes up and needs the same mutex, so it blocks and waits for the low thread to release it. Before the low thread can finish, a medium-priority thread becomes ready. It does not need the mutex, but it outranks the low thread, so it runs. Now the high thread is waiting on the medium thread, which it should always beat. That is a priority inversion, and it lasts as long as the medium thread keeps the CPU.
 
 ### What you will learn
@@ -402,6 +404,8 @@ Negative
 
 ## Fix it with priority inheritance
 Duration: 06:00
+
+![The traveller on the bridge walks on stilts as tall as the messenger, so the caravan no longer blocks him](../docs/img/fixed.webp)
 
 The fix is one argument: create the mutex with `PTHREAD_PRIO_INHERIT`, which is also the QNX default. In the demo that is `--mode fixed`. In your own code, either remove the `pthread_mutexattr_setprotocol(&attr, PTHREAD_PRIO_NONE)` call or set `PTHREAD_PRIO_INHERIT` explicitly.
 
