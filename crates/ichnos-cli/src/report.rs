@@ -16,7 +16,7 @@
 
 use crate::doc::Block;
 use crate::units::ns;
-use ichnos_core::{Stats, Summary, ThreadPrio, WaitStat};
+use ichnos_core::{Inversion, Stats, Summary, ThreadPrio, WaitStat};
 use std::path::Path;
 
 /// Longer lists are cut so a PR comment stays readable; JSON has them all.
@@ -41,7 +41,7 @@ pub fn inversion_lines(s: &Summary) -> Vec<String> {
                 ns(i.start_ns.saturating_sub(s.trace.start_ns)),
                 ns(i.duration_ns),
                 i.sync_p,
-                thread(&i.owner),
+                owner(i),
                 thread(&i.waiter),
                 thread(&i.medium),
                 i.cpu
@@ -52,6 +52,14 @@ pub fn inversion_lines(s: &Summary) -> Vec<String> {
 
 fn thread(t: &ThreadPrio) -> String {
     format!("tid {} prio {}", t.tid, t.priority)
+}
+
+/// The thread that held things up, and the mutex holder it was reached through.
+fn owner(i: &Inversion) -> String {
+    match &i.via {
+        Some(via) => format!("{} via {}", thread(&i.owner), thread(via)),
+        None => thread(&i.owner),
+    }
 }
 
 fn facts(s: &Summary) -> Vec<Block> {
@@ -106,7 +114,7 @@ fn inversions(s: &Summary) -> Vec<Block> {
     let rows = s.inversions.iter().take(MAX_ROWS).map(|i| {
         vec![
             format!("{:#x}", i.sync_p),
-            thread(&i.owner),
+            owner(i),
             thread(&i.waiter),
             thread(&i.medium),
             ns(i.start_ns.saturating_sub(s.trace.start_ns)),
@@ -233,6 +241,29 @@ fn wait_row(kind: &str, stat: &WaitStat, start_ns: u64) -> Vec<String> {
 mod tests {
     use super::*;
     use crate::doc;
+
+    #[test]
+    fn chained_owner_names_the_direct_holder() {
+        let prio = |tid, priority| ThreadPrio {
+            pid: 1,
+            tid,
+            priority,
+        };
+        let mut i = Inversion {
+            sync_p: 0x10,
+            owner: prio(6, 5),
+            via: None,
+            waiter: prio(4, 30),
+            medium: prio(3, 20),
+            start_ns: 0,
+            duration_ns: 1,
+            cpu: 0,
+            medium_ns: 1,
+        };
+        assert_eq!(owner(&i), "tid 6 prio 5");
+        i.via = Some(prio(2, 10));
+        assert_eq!(owner(&i), "tid 6 prio 5 via tid 2 prio 10");
+    }
 
     #[test]
     fn hostile_trace_text_keeps_one_line_per_record() {
