@@ -1,0 +1,14 @@
+[package]
+name = "kev-synth"
+version = "0.1.0"
+description = "Writes large synthetic .kev traces by repeating a real one, for streaming benchmarks"
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+publish = false
+
+[dependencies]
+ichnos-kev = { path = "../../crates/ichnos-kev" }
+
+[dev-dependencies]
+ichnos-core = { path = "../../crates/ichnos-core" }
