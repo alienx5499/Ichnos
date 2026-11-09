@@ -19,9 +19,11 @@ use crate::chrome::{ChromeMapper, Record};
 use anyhow::{Context, Result};
 use ichnos_core::{Analyzer, Config};
 use ichnos_kev::SortedReader;
-use std::fs::File;
-use std::io::{BufWriter, Write};
+use std::ffi::OsString;
+use std::fs::{File, OpenOptions};
+use std::io::{BufWriter, ErrorKind, Write};
 use std::path::Path;
+use std::time::{SystemTime, UNIX_EPOCH};
 
 /// Returns the number of records written. The JSON goes to a temporary file
 /// beside `output` and is renamed into place only once complete, so a failed
@@ -29,10 +31,8 @@ use std::path::Path;
 pub fn chrome(trace: &Path, output: &Path, config: &Config) -> Result<u64> {
     let shown = trace.display();
     let reader = SortedReader::from_path(trace).with_context(|| format!("{shown}: cannot read"))?;
-    let mut tmp = output.as_os_str().to_owned();
-    tmp.push(format!(".{}.tmp", std::process::id()));
-    let file =
-        File::create(&tmp).with_context(|| format!("{}: cannot create", output.display()))?;
+    let (tmp, file) =
+        create_temp(output).with_context(|| format!("{}: cannot create", output.display()))?;
     let result = write(reader, file, trace, output, config).and_then(|n| {
         std::fs::rename(&tmp, output)
             .with_context(|| format!("{}: cannot write", output.display()))?;
@@ -43,6 +43,26 @@ pub fn chrome(trace: &Path, output: &Path, config: &Config) -> Result<u64> {
         let _ = std::fs::remove_file(&tmp);
     }
     result
+}
+
+/// A new file beside `output` that did not exist before: `create_new` refuses
+/// any existing path, symlinks included, and the name carries the clock so
+/// it is not guessable from the pid alone.
+fn create_temp(output: &Path) -> std::io::Result<(OsString, File)> {
+    let mut last = None;
+    for attempt in 0..8u32 {
+        let nanos = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .map_or(0, |d| d.subsec_nanos());
+        let mut tmp = output.as_os_str().to_owned();
+        tmp.push(format!(".{}-{nanos:x}-{attempt}.tmp", std::process::id()));
+        match OpenOptions::new().write(true).create_new(true).open(&tmp) {
+            Ok(file) => return Ok((tmp, file)),
+            Err(e) if e.kind() == ErrorKind::AlreadyExists => last = Some(e),
+            Err(e) => return Err(e),
+        }
+    }
+    Err(last.unwrap_or_else(|| ErrorKind::AlreadyExists.into()))
 }
 
 fn write(
@@ -98,5 +118,22 @@ impl Records {
             self.count += 1;
         }
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn temp_files_are_new_and_distinct() {
+        let dir = std::env::temp_dir().join(format!("ichnos-temp-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let output = dir.join("out.json");
+        let (a, _) = create_temp(&output).unwrap();
+        let (b, _) = create_temp(&output).unwrap();
+        assert_ne!(a, b);
+        assert!(!output.exists());
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 }
