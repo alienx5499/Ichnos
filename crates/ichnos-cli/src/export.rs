@@ -23,13 +23,37 @@ use std::fs::File;
 use std::io::{BufWriter, Write};
 use std::path::Path;
 
-/// Returns the number of records written.
+/// Returns the number of records written. The JSON goes to a temporary file
+/// beside `output` and is renamed into place only once complete, so a failed
+/// export leaves no half-written file and any earlier output untouched.
 pub fn chrome(trace: &Path, output: &Path, config: &Config) -> Result<u64> {
     let shown = trace.display();
     let reader = SortedReader::from_path(trace).with_context(|| format!("{shown}: cannot read"))?;
-    let header = reader.header().clone();
+    let mut tmp = output.as_os_str().to_owned();
+    tmp.push(format!(".{}.tmp", std::process::id()));
     let file =
-        File::create(output).with_context(|| format!("{}: cannot create", output.display()))?;
+        File::create(&tmp).with_context(|| format!("{}: cannot create", output.display()))?;
+    let result = write(reader, file, trace, output, config).and_then(|n| {
+        std::fs::rename(&tmp, output)
+            .with_context(|| format!("{}: cannot write", output.display()))?;
+        Ok(n)
+    });
+    if result.is_err() {
+        // best effort: the export error is the one worth reporting
+        let _ = std::fs::remove_file(&tmp);
+    }
+    result
+}
+
+fn write(
+    reader: SortedReader<File>,
+    file: File,
+    trace: &Path,
+    output: &Path,
+    config: &Config,
+) -> Result<u64> {
+    let shown = trace.display();
+    let header = reader.header().clone();
     let mut out = Records {
         writer: BufWriter::new(file),
         count: 0,

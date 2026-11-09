@@ -75,3 +75,46 @@ fn chrome_export_holds_slices_markers_and_every_inversion() {
     let track = |r: &&Value| r["args"]["name"] == "ichnos: inversions";
     assert_eq!(records.iter().filter(track).count(), 1);
 }
+
+#[test]
+fn failed_export_leaves_no_partial_file_and_keeps_old_output() {
+    let dir = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("export-truncated");
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let good_trace = fixture("inversion-bad.kev");
+    let bytes = std::fs::read(&good_trace).unwrap();
+    // the header survives; the events stop part way through a slot
+    let truncated = dir.join("truncated.kev");
+    std::fs::write(&truncated, &bytes[..bytes.len() / 2 + 3]).unwrap();
+    let truncated = truncated.to_str().unwrap();
+    let out = dir.join("out.json");
+    let run = |trace: &str| ichnos(&["export", trace, "-o", out.to_str().unwrap()]);
+    let listing = || {
+        let mut names: Vec<String> = std::fs::read_dir(&dir)
+            .unwrap()
+            .map(|e| e.unwrap().file_name().into_string().unwrap())
+            .collect();
+        names.sort();
+        names
+    };
+
+    let failed = run(truncated);
+    assert_eq!(failed.status.code(), Some(2), "{failed:?}");
+    let stderr = String::from_utf8(failed.stderr).unwrap();
+    assert!(stderr.contains("corrupt trace"), "{stderr}");
+    assert_eq!(listing(), ["truncated.kev"], "no output, no temp file");
+
+    let ok = run(&good_trace);
+    assert_eq!(ok.status.code(), Some(0), "{ok:?}");
+    let good = std::fs::read(&out).unwrap();
+    serde_json::from_slice::<Value>(&good).unwrap();
+
+    let failed = run(truncated);
+    assert_eq!(failed.status.code(), Some(2), "{failed:?}");
+    assert_eq!(
+        std::fs::read(&out).unwrap(),
+        good,
+        "earlier output untouched"
+    );
+    assert_eq!(listing(), ["out.json", "truncated.kev"]);
+}
