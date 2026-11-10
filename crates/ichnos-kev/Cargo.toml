@@ -5,6 +5,11 @@ description = "Streaming, memory-safe reader for QNX 8.0 tracelogger .kev files"
 edition.workspace = true
 license.workspace = true
 rust-version.workspace = true
+readme.workspace = true
+keywords.workspace = true
+categories.workspace = true
+# Tests and examples read fixtures/ at the repository root, which is not packaged.
+exclude = ["tests/", "examples/"]
 
 [dependencies]
 thiserror = "2"

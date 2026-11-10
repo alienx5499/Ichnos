@@ -7,3 +7,6 @@ exclude = ["fuzz"]
 edition = "2021"
 license = "Apache-2.0"
 rust-version = "1.75"
+readme = "README.md"
+keywords = ["qnx", "tracing", "latency", "priority-inversion", "rtos"]
+categories = ["development-tools::profiling", "command-line-utilities"]

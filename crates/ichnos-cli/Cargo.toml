@@ -5,6 +5,11 @@ description = "Reports and a CI latency gate for QNX tracelogger traces"
 edition.workspace = true
 license.workspace = true
 rust-version.workspace = true
+readme.workspace = true
+keywords.workspace = true
+categories.workspace = true
+# Tests read fixtures/ at the repository root, which is not packaged.
+exclude = ["tests/"]
 
 [[bin]]
 name = "ichnos"
@@ -13,8 +18,8 @@ path = "src/main.rs"
 [dependencies]
 anyhow = "1"
 clap = { version = "4", features = ["derive"] }
-ichnos-core = { path = "../ichnos-core" }
-ichnos-kev = { path = "../ichnos-kev" }
+ichnos-core = { path = "../ichnos-core", version = "0.1.0" }
+ichnos-kev = { path = "../ichnos-kev", version = "0.1.0" }
 # 0.29 keeps the workspace's rust-version; 0.30 needs Rust 1.88.
 ratatui = { version = "0.29", optional = true }
 serde = { version = "1", features = ["derive"] }

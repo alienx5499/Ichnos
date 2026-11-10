@@ -5,10 +5,15 @@ description = "Thread, sync and latency analysis of QNX tracelogger events: find
 edition.workspace = true
 license.workspace = true
 rust-version.workspace = true
+readme.workspace = true
+keywords.workspace = true
+categories.workspace = true
+# Tests read fixtures/ at the repository root, which is not packaged.
+exclude = ["tests/"]
 
 [dependencies]
 hdrhistogram = { version = "7.5", default-features = false }
-ichnos-kev = { path = "../ichnos-kev" }
+ichnos-kev = { path = "../ichnos-kev", version = "0.1.0" }
 serde = { version = "1", features = ["derive"] }
 thiserror = "2"
 
