@@ -30,6 +30,8 @@ jobs:
       TARGET: ${{ matrix.target }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       # rustup ships on every hosted runner; no third-party action and no
       # shared cache feed the release binaries.
       - name: Install the toolchain
