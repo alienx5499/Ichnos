@@ -22,6 +22,7 @@ mod doc;
 mod export;
 mod gate;
 mod load;
+mod mcp;
 mod report;
 #[cfg(feature = "tui")]
 mod tui;
@@ -93,6 +94,8 @@ enum Command {
         #[command(flatten)]
         analysis: AnalysisArgs,
     },
+    /// Serve the analysis as Model Context Protocol tools on stdin and stdout.
+    Mcp,
     /// Browse one trace in the terminal: inversions, latency, threads, gate.
     #[cfg(feature = "tui")]
     Tui {
@@ -262,6 +265,7 @@ fn run(cli: Cli) -> Result<ExitCode> {
             let n = export::chrome(&trace, &output, &analysis.config())?;
             eprintln!("ichnos: {n} records written to {}", output.display());
         }
+        Command::Mcp => mcp::serve(std::io::stdin().lock(), std::io::stdout().lock())?,
         #[cfg(feature = "tui")]
         Command::Tui {
             trace,
