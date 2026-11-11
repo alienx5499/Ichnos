@@ -30,11 +30,13 @@ jobs:
       TARGET: ${{ matrix.target }}
     steps:
       - uses: actions/checkout@v4
-      # Same toolchain action as ci.yml; caches ~/.cargo and target/.
-      - uses: actions-rust-lang/setup-rust-toolchain@v1
-        with:
-          toolchain: stable
-          target: ${{ matrix.target }}
+      # rustup ships on every hosted runner; no third-party action and no
+      # shared cache feed the release binaries.
+      - name: Install the toolchain
+        run: |
+          rustup toolchain install stable --profile minimal
+          rustup default stable
+          rustup target add "$TARGET"
       - name: Read the version
         id: version
         run: |
