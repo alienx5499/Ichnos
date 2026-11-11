@@ -19,6 +19,7 @@
 #pragma once
 
 #include <pthread.h>
+#include <semaphore.h>
 #include <sys/neutrino.h>
 #include <sys/siginfo.h>
 #include <time.h>
@@ -128,6 +129,28 @@ class Mutex {
 
    private:
     pthread_mutex_t mutex_;
+};
+
+// Binary POSIX semaphore used as a lock. It has no owner, so the kernel has
+// no thread to boost while another thread waits in sem_wait.
+class Semaphore {
+   public:
+    Semaphore() {
+        if (sem_init(&sem_, 0, 1) == -1) die("sem_init", errno);
+    }
+    ~Semaphore() { sem_destroy(&sem_); }
+    Semaphore(const Semaphore &)            = delete;
+    Semaphore &operator=(const Semaphore &) = delete;
+
+    void wait() {
+        if (sem_wait(&sem_) == -1) die("sem_wait", errno);
+    }
+    void post() {
+        if (sem_post(&sem_) == -1) die("sem_post", errno);
+    }
+
+   private:
+    sem_t sem_;
 };
 
 }  // namespace ichnos

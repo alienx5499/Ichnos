@@ -25,6 +25,8 @@
 // mutex has no priority inheritance: when medium preempts low while low holds
 // the mutex, high waits for medium's whole burst. With --mode fixed low is
 // boosted to high's priority and the wait shrinks to low's critical section.
+// With --lock sem a binary semaphore replaces the mutex. A semaphore has no
+// owner, so there is nobody to boost and --mode changes nothing.
 
 #include <pthread.h>
 #include <sched.h>
@@ -66,8 +68,24 @@ struct Stats {
 };
 
 struct Shared {
-    explicit Shared(int protocol) : mutex(protocol) {}
+    Shared(int protocol, bool use_sem) : mutex(protocol), use_sem(use_sem) {}
+    void lock() {
+        if (use_sem) {
+            sem.wait();
+        } else {
+            mutex.lock();
+        }
+    }
+    void unlock() {
+        if (use_sem) {
+            sem.post();
+        } else {
+            mutex.unlock();
+        }
+    }
     Mutex             mutex;
+    Semaphore         sem;
+    const bool        use_sem;
     std::atomic<bool> running{true};
     Stats             high;
 };
@@ -85,11 +103,11 @@ void *low_thread(void *arg) {
     pin_to_cpu0();
     for (unsigned seq = 0; shared.running.load(); ++seq) {
         mark(Marker::LockRequest, Role::Low, seq);
-        shared.mutex.lock();
+        shared.lock();
         mark(Marker::LockAcquired, Role::Low, seq);
         spin_for_us(kLowHoldUs);
         mark(Marker::LockReleased, Role::Low, seq);
-        shared.mutex.unlock();
+        shared.unlock();
         sleep_us(kLowRestUs);
     }
     return nullptr;
@@ -123,12 +141,12 @@ void *high_thread(void *arg) {
 
         mark(Marker::LockRequest, Role::High, seq);
         const std::uint64_t request_ns = now_ns();
-        shared.mutex.lock();
+        shared.lock();
         const std::uint64_t acquired_ns = now_ns();
         mark(Marker::LockAcquired, Role::High, seq);
         spin_for_us(kHighWorkUs);
         mark(Marker::LockReleased, Role::High, seq);
-        shared.mutex.unlock();
+        shared.unlock();
 
         // Deadline counts from wake-up, not ideal release: under QEMU the timer
         // pulse itself jitters by milliseconds, which the app cannot control.
@@ -161,27 +179,41 @@ pthread_t start_fifo_thread(void *(*body)(void *), int priority, Shared &shared)
 }
 
 int usage() {
-    std::fprintf(stderr, "usage: ichnos-demo --mode bad|fixed\n");
+    std::fprintf(stderr, "usage: ichnos-demo --mode bad|fixed [--lock mutex] | --lock sem\n");
     return 2;
 }
 
 }  // namespace
 
 int main(int argc, char **argv) {
-    if (argc != 3 || std::strcmp(argv[1], "--mode") != 0) return usage();
-    const bool fixed = std::strcmp(argv[2], "fixed") == 0;
-    if (!fixed && std::strcmp(argv[2], "bad") != 0) return usage();
-    const char *mode = fixed ? "fixed" : "bad";
+    const char *mode = nullptr;
+    const char *lock = "mutex";
+    if (argc % 2 == 0) return usage();
+    for (int i = 1; i < argc; i += 2) {
+        if (std::strcmp(argv[i], "--mode") == 0) {
+            mode = argv[i + 1];
+        } else if (std::strcmp(argv[i], "--lock") == 0) {
+            lock = argv[i + 1];
+        } else {
+            return usage();
+        }
+    }
+    const bool use_sem = std::strcmp(lock, "sem") == 0;
+    if (!use_sem && std::strcmp(lock, "mutex") != 0) return usage();
+    // --mode is required for the mutex and optional (and ignored) for sem.
+    const bool fixed = mode != nullptr && std::strcmp(mode, "fixed") == 0;
+    if (mode == nullptr ? !use_sem : (!fixed && std::strcmp(mode, "bad") != 0)) return usage();
+    const char *label = use_sem ? "lock=sem" : fixed ? "mode=fixed" : "mode=bad";
 
     // Run main above the workers so thread start-up is not delayed by them.
     sched_param main_param{};
     main_param.sched_priority = kMainPriority;
     if (int err = pthread_setschedparam(pthread_self(), SCHED_FIFO, &main_param)) die("pthread_setschedparam", err);
 
-    Shared shared(fixed ? PTHREAD_PRIO_INHERIT : PTHREAD_PRIO_NONE);
+    Shared shared(fixed ? PTHREAD_PRIO_INHERIT : PTHREAD_PRIO_NONE, use_sem);
 
     char line[160];
-    std::snprintf(line, sizeof line, "ichnos-demo mode=%s period_us=%llu deadline_us=%llu", mode,
+    std::snprintf(line, sizeof line, "ichnos-demo %s period_us=%llu deadline_us=%llu", label,
                   static_cast<unsigned long long>(kPeriodUs), static_cast<unsigned long long>(kDeadlineUs));
     mark(Marker::RunStart, line);
     std::printf("%s\n", line);
@@ -198,8 +230,8 @@ int main(int argc, char **argv) {
 
     const Stats &s = shared.high;
     std::snprintf(line, sizeof line,
-                  "ichnos-demo mode=%s loops=%u misses=%u max_wake_us=%llu max_lock_wait_us=%llu max_response_us=%llu",
-                  mode, s.loops, s.misses, static_cast<unsigned long long>(s.max_wake_us),
+                  "ichnos-demo %s loops=%u misses=%u max_wake_us=%llu max_lock_wait_us=%llu max_response_us=%llu",
+                  label, s.loops, s.misses, static_cast<unsigned long long>(s.max_wake_us),
                   static_cast<unsigned long long>(s.max_lock_wait_us),
                   static_cast<unsigned long long>(s.max_response_us));
     mark(Marker::RunEnd, line);

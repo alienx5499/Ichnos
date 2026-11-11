@@ -26,7 +26,7 @@
 namespace ichnos {
 
 enum class Marker : int {
-    RunStart     = 1,   // string: "ichnos-demo mode=<bad|fixed> period_us=.. deadline_us=.."
+    RunStart     = 1,   // string: "ichnos-demo <mode=bad|mode=fixed|lock=sem> period_us=.."
     RunEnd       = 2,   // string: summary line
     LoopStart    = 10,  // ints: seq, wake latency in us (wake time minus ideal release)
     LoopEnd      = 11,  // ints: seq, response in us (end time minus wake time)
