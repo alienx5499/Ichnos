@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Captures fixtures/inversion-bad.kev and fixtures/inversion-fixed.kev:
+# Captures fixtures/inversion-{bad,fixed,sem}.kev:
 # builds ichnos-demo in the QNX container, builds a QEMU image that runs it
 # under tracelogger at boot, boots it on the host and pulls each trace off the
 # serial console as base64. Safe to re-run; everything generated goes in vm/.
@@ -37,10 +37,10 @@ in_qnx() {
     { echo '. ~/qnx800/qnxsdp-env.sh >/dev/null'; cat; } | docker exec -i "$CONTAINER" bash -s
 }
 
-# Trace tags in boot order: "bad fixed", or "bad-1 fixed-1 bad-2 ..." with --runs.
+# Trace tags in boot order: "bad fixed sem" (or $CAPTURE_TAGS), or "bad-1 fixed-1 bad-2 ..." with --runs.
 tags() {
     if [ "$RUNS" -eq 0 ]; then
-        echo "${MODES[@]}"
+        echo "${CAPTURE_TAGS:-${MODES[*]} sem}"
         return
     fi
     local i mode
@@ -48,6 +48,10 @@ tags() {
         for mode in "${MODES[@]}"; do printf '%s-%d ' "$mode" "$i"; done
     done
 }
+
+# The demo's arguments and its marker label for tag $1 (sem runs --lock sem).
+demo_args() { case "$1" in sem) echo "--lock sem" ;; *) echo "--mode ${1%%-*}" ;; esac; }
+run_label() { case "$1" in sem) echo "lock=sem" ;; *) echo "mode=${1%%-*}" ;; esac; }
 
 build_workload() {
     log "building ichnos-demo"
@@ -70,7 +74,7 @@ write_snippets() {
             # Wide mode (-w) keeps event arguments such as thread priorities.
             echo "tracelogger -w -s 6 -f /tmp/$tag.kev &"
             echo "sleep 1"
-            echo "/data/ichnos-demo --mode ${tag%%-*}"
+            echo "/data/ichnos-demo $(demo_args "$tag")"
             echo "wait"
             echo "echo ===ICHNOS-KEV-BEGIN-$tag==="
             echo "base64 /tmp/$tag.kev"
@@ -111,7 +115,7 @@ boot_and_wait() {
     kill "$qemu_pid" 2>/dev/null || true
     wait "$qemu_pid" 2>/dev/null || true
     trap - EXIT
-    grep -a '^ichnos-demo mode=' "$CONSOLE" | tr -d '\r' || true
+    grep -a '^ichnos-demo ' "$CONSOLE" | tr -d '\r' || true
 }
 
 # Decodes the trace tagged $1 from the console into file $2.
@@ -124,16 +128,17 @@ extract_trace() {
     mv "$dest.tmp" "$dest"
 }
 
-# Checks trace $1 parses with the SDP's host traceprinter and holds mode $2's markers.
+# Checks trace $1 parses with the SDP's host traceprinter and holds tag $2's markers.
 verify_trace() {
-    local kev mode=$2
+    local kev label
     kev=$(container_path "$1")
+    label=$(run_label "$2")
     in_qnx <<EOF
 set -e
 out=\$(traceprinter -f '$kev')
 lines=\$(printf '%s\n' "\$out" | wc -l)
-starts=\$(printf '%s\n' "\$out" | grep -c 'ichnos-demo mode=$mode period_us' || true)
-ends=\$(printf '%s\n' "\$out" | grep -c 'ichnos-demo mode=$mode loops=' || true)
+starts=\$(printf '%s\n' "\$out" | grep -c 'ichnos-demo $label period_us' || true)
+ends=\$(printf '%s\n' "\$out" | grep -c 'ichnos-demo $label loops=' || true)
 echo "    $(basename "$1"): \$lines traceprinter lines, run start markers=\$starts, run end markers=\$ends"
 [ "\$lines" -gt 100 ] && [ "\$starts" -ge 1 ] && [ "\$ends" -ge 1 ]
 EOF
@@ -189,12 +194,12 @@ main() {
         mkdir -p "$OUT"
         for tag in $(tags); do
             extract_trace "$tag" "$OUT/$tag.kev"
-            verify_trace "$OUT/$tag.kev" "${tag%%-*}" || fail "$OUT/$tag.kev failed verification"
+            verify_trace "$OUT/$tag.kev" "$tag" || fail "$OUT/$tag.kev failed verification"
         done
         summarise_runs
         return
     fi
-    for mode in "${MODES[@]}"; do
+    for mode in $(tags); do
         extract_trace "$mode" "$FIXTURES/inversion-$mode.kev"
         verify_trace "$FIXTURES/inversion-$mode.kev" "$mode" || fail "inversion-$mode.kev failed verification"
         log "fixtures/inversion-$mode.kev: $(wc -c <"$FIXTURES/inversion-$mode.kev" | tr -d ' ') bytes"
