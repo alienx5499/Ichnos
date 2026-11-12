@@ -20,7 +20,7 @@ mod common;
 use common::{lock, lock_exit, run, thread, PID};
 use ichnos_core::{Summary, SCHEMA_VERSION};
 use ichnos_kev::{Event, ThreadState};
-use ThreadState::{Condvar, Mutex, NanoSleep, Ready, Running};
+use ThreadState::{Condvar, MuonMutex, Mutex, NanoSleep, Ready, Running};
 
 /// High tid 4 blocks at 5000 with no lock call of its own; `between` runs
 /// after its earlier lock call at 110 (owner tid 2, Ready, prio 10).
@@ -145,4 +145,22 @@ fn summaries_without_new_fields_still_load() {
     assert_eq!((old.unresolved_mutex_waits, old.schema_version), (0, 0));
     assert_eq!(old.condvar_requeues, 0);
     assert_eq!(old.inversions.len(), s.inversions.len());
+}
+
+/// A kernel-internal mutex (MUON_MUTEX, entered inside calls such as
+/// MsgReceive) has no address or owner in any capture mode: it is a mutex
+/// wait, but not one the gate should call unresolved.
+#[test]
+fn kernel_internal_mutex_wait_is_not_unresolved() {
+    let s = run(
+        vec![
+            thread(0, 0, PID, 4, Running, 21),
+            thread(1000, 0, PID, 4, MuonMutex, 21),
+            thread(1000, 0, PID, 3, Running, 21),
+            thread(2000, 0, PID, 4, Ready, 21),
+        ],
+        0,
+    );
+    assert_eq!(s.waits.mutex.count, 1);
+    assert_eq!(s.unresolved_mutex_waits, 0);
 }

@@ -47,18 +47,21 @@ pub struct Block {
     /// A condvar waiter the kernel moved onto its mutex when signalled: no
     /// lock call names the mutex, yet nothing is missing from the trace.
     pub requeued: bool,
+    /// A kernel-internal mutex (MUON_MUTEX), entered inside calls such as
+    /// MsgReceive: no capture mode records its address or owner.
+    pub kernel: bool,
 }
 
 impl Block {
     /// A mutex wait the trace does not say enough about to judge for
     /// inversion: no address, no owner, or an unknown priority. A condvar
-    /// requeue is not one: the kernel makes no lock call for it.
+    /// requeue and a kernel-internal mutex are not: no lock call exists for them.
     pub fn is_unresolved_mutex(&self) -> bool {
         let known = self.sync_p.is_some()
             && self.owner.is_some()
             && self.owner_priority.is_some()
             && self.waiter_priority.is_some();
-        self.kind == SyncKind::Mutex && !known && !self.requeued
+        self.kind == SyncKind::Mutex && !known && !self.requeued && !self.kernel
     }
 }
 
@@ -171,6 +174,7 @@ impl SyncModel {
             requeued: lock.is_none()
                 && kind == SyncKind::Mutex
                 && t.from == Some(ThreadState::Condvar),
+            kernel: t.to == ThreadState::MuonMutex,
         };
         self.blocks.insert(t.key, block);
         Change {
