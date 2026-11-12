@@ -17,7 +17,8 @@
 //! A QNX mutex is taken in user space; only a contended lock enters the
 //! kernel. `SYNC_MUTEX_LOCK` entry then records the mutex address and its
 //! current owner, and the calling thread (the one running on that CPU) goes
-//! into `THMUTEX`. Semaphores have no owner, so their waits name no holder.
+//! into `THMUTEX`. Semaphores have no owner, so their waits name no holder;
+//! `SYNC_SEM_WAIT` entry records the semaphore address before `THSEM`.
 
 use crate::timeline::{ThreadKey, Timeline, Transition};
 use ichnos_kev::{KernelCall, ThreadState};
@@ -69,10 +70,11 @@ pub struct Change {
     pub began: Option<Block>,
 }
 
-/// A contended lock call, until its caller blocks.
+/// A contended lock or semaphore wait call, until its caller blocks.
 #[derive(Debug, Clone, Copy)]
 struct Pending {
     caller: ThreadKey,
+    kind: SyncKind,
     sync_p: u64,
     owner: Option<ThreadKey>,
     /// Read at the call: inheritance may raise it before the caller blocks.
@@ -87,7 +89,8 @@ pub struct SyncModel {
 }
 
 impl SyncModel {
-    /// Notes a mutex lock entry made by `caller`, the thread running on `cpu`.
+    /// Notes a mutex lock or semaphore wait entry made by `caller`, the
+    /// thread running on `cpu`.
     pub fn on_kernel_call(
         &mut self,
         cpu: u8,
@@ -95,25 +98,38 @@ impl SyncModel {
         caller: Option<ThreadKey>,
         timeline: &Timeline,
     ) {
-        if call.name() != Some("SYNC_MUTEX_LOCK") {
-            return;
-        }
-        let (Some(args), Some(caller)) = (call.mutex_args(), caller) else {
-            self.pending.remove(&cpu);
-            return;
+        let pending = match call.name() {
+            Some("SYNC_MUTEX_LOCK") => caller.zip(call.mutex_args()).map(|(caller, args)| {
+                let owner = owner_tid(args.owner).map(|tid| ThreadKey {
+                    // shortcut: assumes a process-private mutex; owner words carry no pid
+                    pid: caller.pid,
+                    tid,
+                });
+                Pending {
+                    caller,
+                    kind: SyncKind::Mutex,
+                    sync_p: args.sync_p,
+                    owner,
+                    owner_priority: owner.and_then(|o| timeline.priority(o)),
+                }
+            }),
+            Some("SYNC_SEM_WAIT") => {
+                caller
+                    .zip(call.sem_wait_sync_p())
+                    .map(|(caller, sync_p)| Pending {
+                        caller,
+                        kind: SyncKind::Semaphore,
+                        sync_p,
+                        owner: None,
+                        owner_priority: None,
+                    })
+            }
+            _ => return,
         };
-        let owner = owner_tid(args.owner).map(|tid| ThreadKey {
-            // shortcut: assumes a process-private mutex; owner words carry no pid
-            pid: caller.pid,
-            tid,
-        });
-        let pending = Pending {
-            caller,
-            sync_p: args.sync_p,
-            owner,
-            owner_priority: owner.and_then(|o| timeline.priority(o)),
+        match pending {
+            Some(p) => self.pending.insert(cpu, p),
+            None => self.pending.remove(&cpu),
         };
-        self.pending.insert(cpu, pending);
     }
 
     pub fn on_transition(&mut self, t: &Transition) -> Change {
@@ -140,7 +156,7 @@ impl SyncModel {
         let Some(kind) = kind else {
             return Change { ended, began: None };
         };
-        let lock = pending.filter(|p| p.caller == t.key && kind == SyncKind::Mutex);
+        let lock = pending.filter(|p| p.caller == t.key && p.kind == kind);
         let block = Block {
             waiter: t.key,
             waiter_priority: t.priority,
