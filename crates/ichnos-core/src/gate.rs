@@ -17,6 +17,7 @@
 
 use crate::inversion::Inversion;
 use crate::metrics::{Baseline, Spread, Unit, METRICS};
+use crate::sem::SemStall;
 use crate::summary::Summary;
 
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -54,6 +55,11 @@ pub enum Detail {
         runs_with: usize,
         unresolved: u64,
     },
+    SemStalls {
+        runs: usize,
+        runs_with: usize,
+        worst: Option<SemStall>,
+    },
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -86,6 +92,15 @@ pub fn gate(base: &Baseline, runs: &[Summary], options: &GateOptions) -> Vec<Che
                 .map(|s| s.unresolved_mutex_waits)
                 .collect::<Vec<_>>(),
         ));
+        // only runs that wait on semaphores at all get this row
+        if runs.iter().any(|s| s.waits.semaphore.count > 0) {
+            out.push(no_sem_stalls(
+                &runs
+                    .iter()
+                    .map(|s| s.sem_stalls.as_slice())
+                    .collect::<Vec<_>>(),
+            ));
+        }
     }
     for metric in METRICS {
         let cand = Spread::of(runs.iter().map(metric.of));
@@ -167,6 +182,28 @@ fn waits_resolved(unresolved: &[u64]) -> Check {
             runs: unresolved.len(),
             runs_with: unresolved.iter().filter(|&&n| n > 0).count(),
             unresolved: total,
+        },
+    }
+}
+
+/// `runs` holds each run's semaphore stalls. A semaphore has no owner, so
+/// inheritance cannot fix these; the usual fix is a mutex.
+fn no_sem_stalls(runs: &[&[SemStall]]) -> Check {
+    let worst = runs
+        .iter()
+        .flat_map(|r| r.iter())
+        .max_by_key(|s| s.duration_ns);
+    Check {
+        name: "no_sem_stalls",
+        status: if worst.is_some() {
+            Status::Fail
+        } else {
+            Status::Pass
+        },
+        detail: Detail::SemStalls {
+            runs: runs.len(),
+            runs_with: runs.iter().filter(|r| !r.is_empty()).count(),
+            worst: worst.cloned(),
         },
     }
 }

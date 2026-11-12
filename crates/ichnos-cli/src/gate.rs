@@ -94,6 +94,26 @@ fn message(detail: &Detail) -> String {
         } => format!(
             "{runs_with} of {runs} run(s) have {unresolved} mutex wait(s) ichnos could not judge for inversion; record with tracelogger -w so waits carry the mutex, owner and priorities"
         ),
+        Detail::SemStalls {
+            runs, worst: None, ..
+        } => format!("no semaphore stall in {runs} run(s)"),
+        Detail::SemStalls {
+            runs,
+            runs_with,
+            worst: Some(s),
+        } => format!(
+            "{runs_with} of {runs} run(s) have semaphore stalls; worst {}: waiter tid {} prio {} on semaphore {} while tid {} prio {} ran{}; a semaphore has no owner, so no inheritance applies (a mutex with PTHREAD_PRIO_INHERIT would)",
+            ns(s.duration_ns),
+            s.waiter.tid,
+            s.waiter.priority,
+            s.sync_p.map_or("(unknown)".into(), |p| format!("{p:#x}")),
+            s.ran.tid,
+            s.ran.priority,
+            s.likely_holder.map_or(String::new(), |h| format!(
+                ", likely holder tid {} prio {} Ready",
+                h.tid, h.priority
+            ))
+        ),
     }
 }
 
@@ -143,5 +163,34 @@ mod tests {
             unresolved: 0,
         };
         assert_eq!(message(&detail), "every mutex wait judged in 2 run(s)");
+    }
+
+    #[test]
+    fn sem_stall_message_says_no_inheritance_applies() {
+        let prio = |tid, priority| ichnos_core::ThreadPrio {
+            pid: 1,
+            tid,
+            priority,
+        };
+        let stall = ichnos_core::SemStall {
+            sync_p: None,
+            waiter: prio(4, 30),
+            ran: prio(3, 20),
+            likely_holder: None,
+            start_ns: 0,
+            duration_ns: 2_000_000,
+            cpu: 0,
+        };
+        let detail = Detail::SemStalls {
+            runs: 1,
+            runs_with: 1,
+            worst: Some(stall),
+        };
+        let text = message(&detail);
+        assert!(text.contains("worst 2.00 ms: waiter tid 4 prio 30 on semaphore (unknown) while tid 3 prio 20 ran;"), "{text}");
+        assert!(
+            text.contains("no owner, so no inheritance applies"),
+            "{text}"
+        );
     }
 }

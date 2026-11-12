@@ -111,3 +111,32 @@ fn unjudged_waits_fail_the_gate() {
         }
     );
 }
+
+#[test]
+fn worst_sem_stall_fails_the_gate() {
+    let prio = |tid, priority| ThreadPrio {
+        pid: 1,
+        tid,
+        priority,
+    };
+    let stall = |duration_ns| SemStall {
+        sync_p: None,
+        waiter: prio(4, 30),
+        ran: prio(3, 20),
+        likely_holder: Some(prio(2, 10)),
+        start_ns: 0,
+        duration_ns,
+        cpu: 0,
+    };
+    assert_eq!(no_sem_stalls(&[&[], &[]]).status, Status::Pass);
+    let c = no_sem_stalls(&[&[stall(5)], &[], &[stall(9), stall(7)]]);
+    assert!(c.failed());
+    assert_eq!(
+        c.detail,
+        Detail::SemStalls {
+            runs: 3,
+            runs_with: 2,
+            worst: Some(stall(9))
+        }
+    );
+}
