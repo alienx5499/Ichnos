@@ -38,6 +38,7 @@ mod inversion;
 mod lanes;
 mod latency;
 mod metrics;
+mod runs;
 mod sem;
 mod summary;
 mod sync;

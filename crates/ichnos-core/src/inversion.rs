@@ -35,7 +35,8 @@
 //! Each piece that inverts a wait is a slice; all slices within one wait form
 //! one episode, from the first slice's start to the last's end.
 
-use crate::episode::{cpu_bit, CpuSet, Episode, Holder};
+use crate::episode::{Episode, Holder};
+use crate::runs::{cpu_bit, CpuSet, OpenRuns};
 use crate::sync::Change;
 use crate::timeline::{ThreadKey, Timeline, Transition};
 use ichnos_kev::ThreadState;
@@ -87,18 +88,10 @@ pub struct Boost {
     pub time_ns: u64,
 }
 
-/// The part of a thread's run on one CPU not yet judged.
-#[derive(Debug, Clone, Copy)]
-struct Segment {
-    key: ThreadKey,
-    priority: Option<u32>,
-    start_ns: u64,
-}
-
 #[derive(Debug, Default)]
 pub struct InversionFinder {
     min_duration_ns: u64,
-    segments: Vec<Option<Segment>>,
+    runs: OpenRuns,
     episodes: HashMap<ThreadKey, Episode>,
     /// The CPUs each thread has run on so far.
     cpus: HashMap<ThreadKey, CpuSet>,
@@ -123,11 +116,7 @@ impl InversionFinder {
     pub fn on_transition(&mut self, t: &Transition, change: &Change, timeline: &Timeline) {
         // judge what ran up to now against the state that held until now
         self.credit_open_runs(t.time_ns);
-        for seg in &mut self.segments {
-            if seg.is_some_and(|s| s.key == t.key) {
-                *seg = None;
-            }
-        }
+        self.runs.on_transition(t);
         if let Some((block, _)) = change.ended {
             self.finish_episode(block.waiter);
             // a mutex waiter that wakes now owns the mutex; shortcut: a lock
@@ -141,15 +130,6 @@ impl InversionFinder {
             }
         }
         if t.to == ThreadState::Running {
-            let cpu = usize::from(t.cpu);
-            if self.segments.len() <= cpu {
-                self.segments.resize(cpu + 1, None);
-            }
-            self.segments[cpu] = Some(Segment {
-                key: t.key,
-                priority: t.priority,
-                start_ns: t.time_ns,
-            });
             *self.cpus.entry(t.key).or_default() |= cpu_bit(t.cpu);
         }
         for e in self.episodes.values_mut() {
@@ -196,8 +176,7 @@ impl InversionFinder {
         self.holders.clear();
         if !self.episodes.is_empty() {
             self.running.clear();
-            let priorities = self.segments.iter().map(|s| s.and_then(|s| s.priority));
-            self.running.extend(priorities);
+            self.running.extend(self.runs.priorities());
             let (episodes, cpus, running) = (&self.episodes, &self.cpus, &self.running);
             self.holders.extend(episodes.iter().map(|(waiter, e)| {
                 let end = chain_end(episodes, e);
@@ -205,20 +184,13 @@ impl InversionFinder {
                 (*waiter, end.owner_holder(owner_cpus, running))
             }));
         }
-        for (cpu, seg) in self.segments.iter_mut().enumerate() {
-            let Some(seg) = seg.as_mut() else { continue };
-            let start_ns = seg.start_ns;
-            // a timestamp going back must not reopen time already judged
-            seg.start_ns = start_ns.max(now_ns);
-            let Some(priority) = seg.priority.filter(|_| now_ns > start_ns) else {
-                continue;
-            };
+        for p in self.runs.cut(now_ns) {
             for (waiter, holder) in &self.holders {
                 let Some(e) = self.episodes.get_mut(waiter) else {
                     continue;
                 };
-                if e.inverted_by(seg.key, priority, holder) {
-                    e.credit(seg.key, priority, cpu as u8, (start_ns, now_ns), holder);
+                if e.inverted_by(p.key, p.priority, holder) {
+                    e.credit(p.key, p.priority, p.cpu, (p.start_ns, p.end_ns), holder);
                 }
             }
         }

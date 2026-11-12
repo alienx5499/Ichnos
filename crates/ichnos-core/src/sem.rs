@@ -27,8 +27,8 @@
 //! thread that ran longest is reported; a Ready thread below it is named the
 //! likely holder only when it was the only one seen while that thread ran.
 
-use crate::episode::{cpu_bit, CpuSet};
 use crate::inversion::ThreadPrio;
+use crate::runs::{cpu_bit, CpuSet, OpenRuns, Piece};
 use crate::sync::{Block, Change, SyncKind};
 use crate::timeline::{ThreadKey, Transition};
 use ichnos_kev::ThreadState;
@@ -53,14 +53,6 @@ pub struct SemStall {
     pub cpu: u8,
 }
 
-/// The part of a thread's run on one CPU not yet judged.
-#[derive(Debug, Clone, Copy)]
-struct Segment {
-    key: ThreadKey,
-    priority: Option<u32>,
-    start_ns: u64,
-}
-
 /// A semaphore wait and what stalled it so far.
 #[derive(Debug)]
 struct Open {
@@ -83,7 +75,7 @@ struct Run {
 #[derive(Debug, Default)]
 pub struct SemStallFinder {
     min_duration_ns: u64,
-    segments: Vec<Option<Segment>>,
+    runs: OpenRuns,
     ready: HashMap<ThreadKey, u32>,
     /// The CPUs each process has run on so far.
     cpus: HashMap<u32, CpuSet>,
@@ -102,21 +94,8 @@ impl SemStallFinder {
     /// Feeds a transition and the sync model's change for the same event.
     pub fn on_transition(&mut self, t: &Transition, change: &Change) {
         self.credit(t.time_ns);
-        for seg in &mut self.segments {
-            if seg.is_some_and(|s| s.key == t.key) {
-                *seg = None;
-            }
-        }
+        self.runs.on_transition(t);
         if t.to == ThreadState::Running {
-            let cpu = usize::from(t.cpu);
-            if self.segments.len() <= cpu {
-                self.segments.resize(cpu + 1, None);
-            }
-            self.segments[cpu] = Some(Segment {
-                key: t.key,
-                priority: t.priority,
-                start_ns: t.time_ns,
-            });
             *self.cpus.entry(t.key.pid).or_default() |= cpu_bit(t.cpu);
         }
         match t.priority.filter(|_| t.to == ThreadState::Ready) {
@@ -188,17 +167,17 @@ impl SemStallFinder {
     /// Credits every run's unjudged part up to `now_ns` to the stalls it
     /// causes, then restarts it at `now_ns`.
     fn credit(&mut self, now_ns: u64) {
-        for (cpu, seg) in self.segments.iter_mut().enumerate() {
-            let Some(seg) = seg.as_mut() else { continue };
-            let start_ns = seg.start_ns;
-            // a timestamp going back must not reopen time already judged
-            seg.start_ns = start_ns.max(now_ns);
-            let Some(priority) = seg.priority.filter(|_| now_ns > start_ns) else {
-                continue;
-            };
+        for &Piece {
+            key,
+            priority,
+            cpu,
+            start_ns,
+            ..
+        } in self.runs.cut(now_ns)
+        {
             for open in self.open.values_mut() {
                 let pid = open.block.waiter.pid;
-                let on_cpu = self.cpus.get(&pid).copied().unwrap_or(0) & cpu_bit(cpu as u8);
+                let on_cpu = self.cpus.get(&pid).copied().unwrap_or(0) & cpu_bit(cpu);
                 if priority >= open.waiter_priority || on_cpu == 0 {
                     continue;
                 }
@@ -212,9 +191,9 @@ impl SemStallFinder {
                 }
                 let span = open.span.get_or_insert((start_ns, now_ns));
                 span.1 = now_ns;
-                let run = open.ran.entry(seg.key).or_insert_with(|| Run {
+                let run = open.ran.entry(key).or_insert_with(|| Run {
                     priority,
-                    cpu: cpu as u8,
+                    cpu,
                     ns: 0,
                     holders: BTreeMap::new(),
                 });

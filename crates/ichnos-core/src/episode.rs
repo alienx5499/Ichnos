@@ -16,6 +16,7 @@
 //! waiter was blocked, and which medium threads ran meanwhile.
 
 use crate::inversion::{Inversion, ThreadPrio};
+use crate::runs::CpuSet;
 use crate::sync::Block;
 use crate::timeline::{ThreadKey, Timeline, Transition};
 use ichnos_kev::ThreadState;
@@ -204,15 +205,6 @@ impl Episode {
             medium_ns: self.mediums.values().map(|r| r.run_ns).sum(),
         })
     }
-}
-
-/// CPUs as bits, CPU 0 lowest.
-pub(crate) type CpuSet = u64;
-
-/// `cpu` as a [`CpuSet`]; shortcut: CPUs from 64 up are left out (empty
-/// set), widen the set if QNX ever runs on more.
-pub(crate) fn cpu_bit(cpu: u8) -> CpuSet {
-    1u64.checked_shl(u32::from(cpu)).unwrap_or(0)
 }
 
 /// Whether every CPU in `cpus` (any CPU when the set is empty) runs a thread
