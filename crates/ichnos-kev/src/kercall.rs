@@ -95,10 +95,20 @@ impl KernelCall {
             _ => None,
         }
     }
+
+    /// The semaphore's `sync_t` address on entry to `SYNC_SEM_WAIT`.
+    pub fn sem_wait_sync_p(&self) -> Option<u64> {
+        let is_wait = self.number == SYNC_SEM_WAIT && self.args_64 && self.phase == Phase::Enter;
+        match self.args[..] {
+            [lo, hi, ..] if is_wait => Some(u64::from(hi) << 32 | u64::from(lo)),
+            _ => None,
+        }
+    }
 }
 
 const SYNC_MUTEX_LOCK: u8 = 80;
 const SYNC_MUTEX_UNLOCK: u8 = 81;
+const SYNC_SEM_WAIT: u8 = 85;
 
 /// A mutex's state as the kernel saw it when the call came in.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -261,5 +271,16 @@ mod tests {
         assert_eq!(sem.mutex_args(), None);
         let short = KernelCall::from_code(WIDE_ARGS_64 | 81, vec![1, 2]).unwrap();
         assert_eq!(short.mutex_args(), None);
+    }
+
+    #[test]
+    fn reads_sem_address_on_wait_entry_only() {
+        let words = vec![0x7c7c_ef58, 0x4d, 0, 0, 0xffff_fffc, 0];
+        let wait = KernelCall::from_code(WIDE_ARGS_64 | 85, words.clone()).unwrap();
+        assert_eq!(wait.sem_wait_sync_p(), Some(0x4d_7c7c_ef58));
+        let exit = KernelCall::from_code(WIDE_ARGS_64 | 0x80 | 85, words.clone()).unwrap();
+        assert_eq!(exit.sem_wait_sync_p(), None);
+        let lock = KernelCall::from_code(WIDE_ARGS_64 | 80, words).unwrap();
+        assert_eq!(lock.sem_wait_sync_p(), None);
     }
 }

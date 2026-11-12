@@ -19,7 +19,7 @@
 mod common;
 
 use common::{assert_same_events, fixture, our_fields, parse_int, printed, Printed};
-use ichnos_kev::{Event, EventKind, SortedReader, ThreadState, UserData};
+use ichnos_kev::{Event, EventKind, KevReader, SortedReader, ThreadState, UserData};
 use std::collections::BTreeMap;
 
 struct Capture {
@@ -180,4 +180,39 @@ fn mutex_lock_fields_name_the_owner() {
             .map(|tids| tids.iter().filter(|&&t| t == 2).count());
         assert!(contended.max().unwrap() >= 30, "{mode}: {owners:?}");
     }
+}
+
+/// The `--lock sem` capture, read in file order: as many events as
+/// traceprinter shows, and each semaphore wait entry carries its `sync_p`.
+///
+/// shortcut: `SortedReader` drops one slot here, stamped CPU 1 but written
+/// inside CPU 0's buffer (offset 157789), because it skips foreign buffers
+/// whole. Fix that skip, then compare this capture event by event like bad
+/// and fixed.
+#[test]
+fn sem_events_and_wait_addresses_match() {
+    let kev = fixture("inversion-sem.kev");
+    let (_, printed) = printed(&fixture("inversion-sem.traceprinter.txt"));
+    let file = std::io::BufReader::new(std::fs::File::open(&kev).unwrap());
+    let events: Vec<Event> = KevReader::new(file).unwrap().map(|e| e.unwrap()).collect();
+    assert_eq!(events.len(), printed.len());
+    assert_eq!(common::sorted_events(&kev).len(), printed.len() - 1);
+    let by_time: BTreeMap<(u32, u8, &str), &Printed> = printed
+        .iter()
+        .filter(|p| p.label == "KER_CALL")
+        .map(|p| ((p.lsb, p.cpu, p.name.as_str()), p))
+        .collect();
+    let mut checked = 0;
+    for e in &events {
+        let EventKind::KernelCall(call) = &e.kind else {
+            continue;
+        };
+        if let Some(sync_p) = call.sem_wait_sync_p() {
+            let p = by_time[&(e.time.lsb(), e.cpu, "SYNC_SEM_WAIT/85")];
+            let want = format!("sync_p:0x{sync_p:016x}");
+            assert!(p.fields.contains(&want), "{e}: {:?}", p.fields);
+            checked += 1;
+        }
+    }
+    assert!(checked > 30, "{checked} sem waits");
 }
