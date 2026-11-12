@@ -32,10 +32,25 @@ The viewer needs a terminal on stdout. With piped or redirected output it exits 
 
 ## Tabs
 
-1. Inversions: one row per inversion with start, duration, mutex, and the waiter, owner and medium thread with their priorities. Enter opens a detail pane for the selected row.
+1. Inversions: one row per inversion with start, duration, mutex, and the waiter, owner and medium thread with their priorities. Enter or `t` opens the Timeline of the selected row; `d` opens a detail pane under the table.
 2. Latency: wake latency, response and lock wait statistics from the run's markers, with a bar chart of the selected metric's percentiles.
 3. Threads: every thread with its name, last priority and policy, and wakeup latency.
 4. Gate: one pass or FAIL row per check, as `ichnos gate` prints them. The selected check's full message wraps below the table.
+
+## Timeline
+
+The Timeline shows what each thread of one inversion did around it, one lane per thread:
+
+- `high`: the waiter, blocked on the mutex.
+- `low`: the owner it waited for.
+- `holder`: the mutex's own owner, only when the owner was itself blocked on another mutex.
+- `medium`: the thread that ran meanwhile.
+
+Each lane's label gives the role, tid and priority at the time of the inversion, for example `high   tid 4 p30`. Across the lane, running is drawn as solid green blocks, ready (runnable but not running) as a light shade, a mutex, semaphore, condvar or rwlock wait in orange, and any other wait as dim dots. The row under each lane names the states that fit and marks a priority change, such as the owner's boost under inheritance, with `↑p30` where it happened.
+
+The window runs from a quarter of the inversion's duration (at least 2 ms) before it to the same after it. The time axis below the lanes counts milliseconds from the window start and brackets the inversion in orange with its duration. The first three lines of the detail text sit above the lanes.
+
+The lanes are read on demand: the viewer reopens the trace and reads it from the start up to the window end, showing a loading line meanwhile. For a late inversion in a large trace this takes a few seconds; each inversion and zoom level is read once per session and then kept.
 
 ## Keys
 
@@ -43,8 +58,11 @@ The viewer needs a terminal on stdout. With piped or redirected output it exits 
 |---|---|
 | Tab, Shift-Tab, 1 to 4 | switch tab |
 | j, k, Up, Down | move the selection |
-| Enter | open or close the inversion detail |
-| Esc | close the detail, or quit |
+| Enter, t | open the Timeline of the selected inversion |
+| d | open or close the inversion detail |
+| Left, Right | previous or next inversion (in the Timeline) |
+| +, - | zoom the Timeline window in or out by a factor of two |
+| Esc | close the Timeline or the detail, or quit |
 | q, Ctrl-C | quit |
 
 ## Building without it
