@@ -15,14 +15,18 @@
 //! `ichnos tui`: one trace in a terminal viewer, optionally gated.
 
 mod app;
+mod scale;
+mod timeline;
 mod view;
 
 use crate::{gate, load};
-use anyhow::{bail, Result};
+use anyhow::{bail, Context, Result};
 use app::App;
-use ichnos_core::{Baseline, Config, GateOptions, Summary};
+use ichnos_core::{Baseline, Config, GateOptions, Lane, LaneBuilder, Summary, ThreadKey};
+use ichnos_kev::SortedReader;
 use ratatui::crossterm::event::{self, Event, KeyCode, KeyEventKind, KeyModifiers};
 use ratatui::DefaultTerminal;
+use std::collections::HashMap;
 use std::io::IsTerminal;
 use std::path::Path;
 
@@ -56,7 +60,7 @@ pub fn run(
         ratatui::restore();
         err
     })?;
-    let result = event_loop(&mut terminal, app);
+    let result = event_loop(&mut terminal, trace, app);
     ratatui::restore();
     result
 }
@@ -70,9 +74,44 @@ fn checks(base: &Baseline, summary: &Summary, options: &GateOptions) -> Vec<gate
     ))
 }
 
-fn event_loop(terminal: &mut DefaultTerminal, mut app: App) -> Result<()> {
+/// The lanes of the selected inversion's timeline, read on demand: the
+/// trace is streamed from its start up to the window end, so a late
+/// inversion in a big trace takes a while.
+fn read_lanes(trace: &Path, app: &App) -> Result<Vec<Lane>> {
+    let Some((from, to)) = app.window() else {
+        return Ok(Vec::new());
+    };
+    let keys: Vec<ThreadKey> = app
+        .lane_threads()
+        .iter()
+        .map(|(_, t)| ThreadKey {
+            pid: t.pid,
+            tid: t.tid,
+        })
+        .collect();
+    let shown = trace.display();
+    let reader = SortedReader::from_path(trace).with_context(|| format!("{shown}: cannot read"))?;
+    let mut lanes = LaneBuilder::new(from, to, &keys);
+    for event in reader {
+        if !lanes.push(&event.with_context(|| format!("{shown}: corrupt trace"))?) {
+            break;
+        }
+    }
+    Ok(lanes.finish())
+}
+
+fn event_loop(terminal: &mut DefaultTerminal, trace: &Path, mut app: App) -> Result<()> {
+    // lanes per (inversion, zoom), so stepping back is instant
+    let mut cache: HashMap<(usize, i8), Vec<Lane>> = HashMap::new();
     while !app.quit {
-        terminal.draw(|frame| view::draw(frame, &app))?;
+        let open = app.timeline.then_some((app.row, app.zoom));
+        if let Some(key) = open.filter(|k| !cache.contains_key(k)) {
+            // the loading line shows while the read runs synchronously
+            terminal.draw(|frame| view::draw(frame, &app, None))?;
+            cache.insert(key, read_lanes(trace, &app)?);
+        }
+        let lanes = open.and_then(|k| cache.get(&k)).map(Vec::as_slice);
+        terminal.draw(|frame| view::draw(frame, &app, lanes))?;
         if let Event::Key(key) = event::read()? {
             // raw mode turns Ctrl-C into a key press, so it quits here
             if key.code == KeyCode::Char('c') && key.modifiers.contains(KeyModifiers::CONTROL) {

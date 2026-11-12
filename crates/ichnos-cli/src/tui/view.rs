@@ -16,9 +16,10 @@
 //! trace text (thread and process names) cannot move the cursor or recolour.
 
 use super::app::{App, Tab};
+use super::timeline;
 use crate::doc::clean;
 use crate::units::ns;
-use ichnos_core::{Status, ThreadPrio};
+use ichnos_core::{Lane, Status, ThreadPrio};
 use ratatui::layout::{Constraint, Layout, Rect};
 use ratatui::style::{Color, Modifier, Style};
 use ratatui::text::Line;
@@ -27,9 +28,12 @@ use ratatui::widgets::{
 };
 use ratatui::Frame;
 
-const KEYS: &str = " Tab/1-4 switch   j/k move   Enter detail   q quit";
+const KEYS: &str = " Tab/1-4 switch   j/k move   Enter/t timeline   d detail   q quit";
+const TIMELINE_KEYS: &str = " Left/Right inversion   +/- zoom   Esc back   q quit";
 
-pub fn draw(frame: &mut Frame, app: &App) {
+/// `lanes` are the selected inversion's, once read; the timeline shows
+/// a loading line until then.
+pub fn draw(frame: &mut Frame, app: &App, lanes: Option<&[Lane]>) {
     let [head, body, foot] = Layout::vertical([
         Constraint::Length(3),
         Constraint::Min(0),
@@ -55,18 +59,20 @@ pub fn draw(frame: &mut Frame, app: &App) {
         head,
     );
     match app.tab {
+        Tab::Inversions if app.timeline => timeline::draw(frame, body, app, lanes),
         Tab::Inversions => inversions(frame, body, app),
         Tab::Latency => latency(frame, body, app),
         Tab::Threads => threads(frame, body, app),
         Tab::Gate => gate(frame, body, app),
     }
+    let keys = if app.timeline { TIMELINE_KEYS } else { KEYS };
     frame.render_widget(
-        Paragraph::new(KEYS).style(Style::new().fg(Color::DarkGray)),
+        Paragraph::new(keys).style(Style::new().fg(Color::DarkGray)),
         foot,
     );
 }
 
-fn thread(t: &ThreadPrio) -> String {
+pub(super) fn thread(t: &ThreadPrio) -> String {
     format!("tid {} prio {}", t.tid, t.priority)
 }
 
@@ -107,28 +113,10 @@ fn inversions(frame: &mut Frame, area: Rect, app: &App) {
     };
     grid(frame, table_area, &title, &header, rows.collect(), app.row);
     if let (Some(i), Some(area)) = (selected, detail_area) {
-        let lines = [
-            format!(
-                "waiter {} (pid {}) blocked {} on mutex {:#x}",
-                thread(&i.waiter),
-                i.waiter.pid,
-                ns(i.duration_ns),
-                i.sync_p
-            ),
-            format!("held by owner {} (pid {})", thread(&i.owner), i.owner.pid),
-            format!(
-                "while medium {} (pid {}) ran on cpu {}",
-                thread(&i.medium),
-                i.medium.pid,
-                i.cpu
-            ),
-            format!("medium threads ran {} in total", ns(i.medium_ns)),
-            format!(
-                "starts {} after trace start",
-                ns(i.start_ns.saturating_sub(s.trace.start_ns))
-            ),
-        ];
-        let text: Vec<Line> = lines.iter().map(|l| Line::from(clean(l))).collect();
+        let text: Vec<Line> = timeline::detail(i, s.trace.start_ns)
+            .into_iter()
+            .map(Line::from)
+            .collect();
         frame.render_widget(
             Paragraph::new(text).block(Block::bordered().title(" Detail (Esc closes) ")),
             area,

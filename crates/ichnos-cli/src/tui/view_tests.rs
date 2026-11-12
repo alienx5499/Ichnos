@@ -16,14 +16,24 @@
 
 use super::*;
 use crate::tui::app::tests::bad;
+use crate::tui::timeline::ORANGE;
 use ratatui::backend::TestBackend;
+use ratatui::buffer::Buffer;
 use ratatui::crossterm::event::KeyCode;
 use ratatui::Terminal;
+use std::path::Path;
+
+fn render(app: &App, lanes: Option<&[Lane]>, width: u16, height: u16) -> Buffer {
+    let mut terminal = Terminal::new(TestBackend::new(width, height)).unwrap();
+    terminal.draw(|f| draw(f, app, lanes)).unwrap();
+    terminal.backend().buffer().clone()
+}
 
 fn screen(app: &App) -> String {
-    let mut terminal = Terminal::new(TestBackend::new(120, 32)).unwrap();
-    terminal.draw(|f| draw(f, app)).unwrap();
-    let buffer = terminal.backend().buffer();
+    text(&render(app, None, 120, 32))
+}
+
+fn text(buffer: &Buffer) -> String {
     (0..buffer.area.height)
         .map(|y| {
             (0..buffer.area.width)
@@ -39,7 +49,7 @@ fn inversions_screen_names_the_threads() {
     // the seventh inversion is the first 25.01 ms one
     let app = (0..6)
         .fold(bad(), |a, _| a.key(KeyCode::Down))
-        .key(KeyCode::Enter);
+        .key(KeyCode::Char('d'));
     let out = screen(&app);
     assert!(out.contains("worst 25.01 ms"), "{out}");
     assert!(out.contains("tid 4 prio 30"));
@@ -77,4 +87,56 @@ fn latency_and_hostile_names() {
     app.summary.threads[0].name = Some("x\u{1b}[2Jy".into());
     let out = screen(&app.key(KeyCode::Char('3')));
     assert!(out.contains(r"x\u{1b}[2Jy"), "{out}");
+}
+
+/// The timeline of the first bad-fixture inversion, lanes read from the trace.
+fn timeline(width: u16, height: u16) -> (App, Buffer) {
+    let app = bad().key(KeyCode::Char('t'));
+    let path = Path::new(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../fixtures/inversion-bad.kev"
+    ));
+    let lanes = crate::tui::read_lanes(path, &app).unwrap();
+    let buffer = render(&app, Some(&lanes), width, height);
+    (app, buffer)
+}
+
+#[test]
+fn timeline_draws_the_three_lanes_and_the_inversion() {
+    let (app, buffer) = timeline(120, 30);
+    let out = text(&buffer);
+    for label in ["high   tid 4 p30", "low    tid 2 p10", "medium tid 3 p20"] {
+        assert!(out.contains(label), "{label}\n{out}");
+    }
+    let duration = crate::units::ns(app.summary.inversions[0].duration_ns);
+    assert!(
+        out.contains(&format!("inversion 1 of 16, {duration}")),
+        "{out}"
+    );
+    assert!(out.contains(&format!(" {duration} ━")), "{out}");
+    assert!(out.contains("Left/Right inversion"), "{out}");
+    let waiter = out
+        .lines()
+        .position(|l| l.contains("high   tid 4"))
+        .unwrap() as u16;
+    let orange = (0..buffer.area.width).filter(|&x| buffer[(x, waiter)].fg == ORANGE);
+    assert!(orange.count() > 40, "{out}");
+    // the loading line shows until the lanes are read
+    let loading = text(&render(&app, None, 120, 30));
+    assert!(
+        loading.contains("loading: reading the trace up to"),
+        "{loading}"
+    );
+}
+
+#[test]
+fn timeline_snapshot_and_small_terminal() {
+    let (_, buffer) = timeline(140, 36);
+    let out = text(&buffer);
+    assert!(out.contains("priority change"), "{out}");
+    // `cargo test -p ichnos-cli snapshot -- --nocapture` prints the screen
+    eprintln!("{out}");
+    let small = text(&timeline(100, 30).1);
+    eprintln!("{small}");
+    assert!(small.contains("medium tid 3 p20"), "{small}");
 }
