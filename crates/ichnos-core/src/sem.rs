@@ -27,10 +27,9 @@
 //! thread that ran longest is reported; a Ready thread below it is named the
 //! likely holder only when it was the only one seen while that thread ran.
 
-use crate::inversion::ThreadPrio;
 use crate::runs::{cpu_bit, CpuSet, OpenRuns, Piece};
 use crate::sync::{Block, Change, SyncKind};
-use crate::timeline::{ThreadKey, Transition};
+use crate::timeline::{ThreadKey, ThreadPrio, Transition};
 use ichnos_kev::ThreadState;
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, HashMap};
@@ -143,20 +142,15 @@ impl SemStallFinder {
         let Some((key, run)) = open.ran.iter().max_by_key(|(key, r)| (r.ns, **key)) else {
             return;
         };
-        let at = |key: &ThreadKey, priority: u32| ThreadPrio {
-            pid: key.pid,
-            tid: key.tid,
-            priority,
-        };
         let mut holders = run.holders.iter();
         let likely_holder = match (holders.next(), holders.next()) {
-            (Some((k, &p)), None) => Some(at(k, p)),
+            (Some((k, &p)), None) => Some(k.at(p)),
             _ => None,
         };
         self.found.push(SemStall {
             sync_p: open.block.sync_p,
-            waiter: at(&waiter, open.waiter_priority),
-            ran: at(key, run.priority),
+            waiter: waiter.at(open.waiter_priority),
+            ran: key.at(run.priority),
             likely_holder,
             start_ns: first_ns,
             duration_ns: last_ns - first_ns,

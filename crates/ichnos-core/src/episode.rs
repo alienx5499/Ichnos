@@ -15,10 +15,10 @@
 //! One mutex wait as the inversion finder follows it: what held while the
 //! waiter was blocked, and which medium threads ran meanwhile.
 
-use crate::inversion::{Inversion, ThreadPrio};
+use crate::inversion::Inversion;
 use crate::runs::CpuSet;
 use crate::sync::Block;
-use crate::timeline::{ThreadKey, Timeline, Transition};
+use crate::timeline::{ThreadKey, ThreadPrio, Timeline, Transition};
 use ichnos_kev::ThreadState;
 use std::collections::BTreeMap;
 
@@ -72,11 +72,7 @@ impl Episode {
         let known = timeline.thread(owner);
         Some(Self {
             sync_p: block.sync_p?,
-            waiter: ThreadPrio {
-                pid: block.waiter.pid,
-                tid: block.waiter.tid,
-                priority,
-            },
+            waiter: block.waiter.at(priority),
             owner,
             owner_priority,
             owner_state: known.map(|o| o.state),
@@ -95,7 +91,7 @@ impl Episode {
             self.owner_state = Some(t.to);
             self.owner_now = t.priority.unwrap_or(self.owner_now);
         }
-        if t.key.pid == self.waiter.pid && t.key.tid == self.waiter.tid {
+        if t.key == self.waiter.key() {
             self.waiter_now = t.priority.unwrap_or(self.waiter_now);
         }
     }
@@ -124,11 +120,7 @@ impl Episode {
     pub(crate) fn owner_holder(&self, cpus: CpuSet, running: &[Option<u32>]) -> Holder {
         let ready = self.owner_state == Some(ThreadState::Ready);
         Holder {
-            thread: ThreadPrio {
-                pid: self.owner.pid,
-                tid: self.owner.tid,
-                priority: self.owner_now,
-            },
+            thread: self.owner.at(self.owner_now),
             kept_off: ready && kept_off(self.owner_now, cpus, running),
         }
     }
@@ -136,11 +128,7 @@ impl Episode {
     /// Whether `key` running at `priority` inverts this wait while it
     /// depends on `holder`.
     pub(crate) fn inverted_by(&self, key: ThreadKey, priority: u32, holder: &Holder) -> bool {
-        let waiter = ThreadKey {
-            pid: self.waiter.pid,
-            tid: self.waiter.tid,
-        };
-        key != waiter
+        key != self.waiter.key()
             && key != self.owner
             && holder.kept_off
             && holder.thread.priority < priority
@@ -155,8 +143,7 @@ impl Episode {
         (start_ns, end_ns): (u64, u64),
         holder: &Holder,
     ) {
-        let direct = holder.thread.pid == self.owner.pid && holder.thread.tid == self.owner.tid;
-        if !direct {
+        if holder.thread.key() != self.owner {
             self.chain_end.get_or_insert(holder.thread);
         }
         let span = self.span.get_or_insert(Span {
@@ -184,21 +171,13 @@ impl Episode {
             .mediums
             .iter()
             .max_by_key(|(key, r)| (r.run_ns, **key))?;
-        let owner = ThreadPrio {
-            pid: self.owner.pid,
-            tid: self.owner.tid,
-            priority: self.owner_priority,
-        };
+        let owner = self.owner.at(self.owner_priority);
         Some(Inversion {
             sync_p: self.sync_p,
             owner: self.chain_end.unwrap_or(owner),
             via: self.chain_end.map(|_| owner),
             waiter: self.waiter,
-            medium: ThreadPrio {
-                pid: key.pid,
-                tid: key.tid,
-                priority: run.priority,
-            },
+            medium: key.at(run.priority),
             start_ns: span.first_ns,
             duration_ns,
             cpu: run.cpu,

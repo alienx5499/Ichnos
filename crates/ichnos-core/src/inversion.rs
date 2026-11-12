@@ -38,18 +38,11 @@
 use crate::episode::{Episode, Holder};
 use crate::runs::{cpu_bit, CpuSet, OpenRuns};
 use crate::sync::Change;
+pub use crate::timeline::ThreadPrio;
 use crate::timeline::{ThreadKey, Timeline, Transition};
 use ichnos_kev::ThreadState;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
-
-/// A thread with the priority it had in a finding.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-pub struct ThreadPrio {
-    pub pid: u32,
-    pub tid: u32,
-    pub priority: u32,
-}
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Inversion {
@@ -207,11 +200,7 @@ impl InversionFinder {
                 e.boosted = true;
                 self.boosts.push(Boost {
                     sync_p: e.sync_p,
-                    owner: ThreadPrio {
-                        pid: key.pid,
-                        tid: key.tid,
-                        priority,
-                    },
+                    owner: key.at(priority),
                     from_priority: e.owner_priority,
                     waiter: e.waiter,
                     time_ns,

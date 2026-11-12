@@ -27,6 +27,35 @@ pub struct ThreadKey {
     pub tid: u32,
 }
 
+impl ThreadKey {
+    /// This thread with `priority`.
+    pub fn at(self, priority: u32) -> ThreadPrio {
+        ThreadPrio {
+            pid: self.pid,
+            tid: self.tid,
+            priority,
+        }
+    }
+}
+
+/// A thread with the priority it had in a finding.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ThreadPrio {
+    pub pid: u32,
+    pub tid: u32,
+    pub priority: u32,
+}
+
+impl ThreadPrio {
+    /// The thread without its priority.
+    pub fn key(&self) -> ThreadKey {
+        ThreadKey {
+            pid: self.pid,
+            tid: self.tid,
+        }
+    }
+}
+
 /// What is known about a thread at the current point of the trace.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ThreadInfo {
@@ -139,5 +168,25 @@ impl Timeline {
 
     pub fn process_name(&self, pid: u32) -> Option<&str> {
         self.process_names.get(&pid).map(String::as_str)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn key_and_priority_round_trip() {
+        let key = ThreadKey { pid: 7, tid: 3 };
+        let t = key.at(20);
+        assert_eq!(
+            t,
+            ThreadPrio {
+                pid: 7,
+                tid: 3,
+                priority: 20
+            }
+        );
+        assert_eq!(t.key(), key);
     }
 }
