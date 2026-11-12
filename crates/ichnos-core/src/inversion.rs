@@ -141,7 +141,7 @@ impl InversionFinder {
     }
 
     /// Closes the episodes still open at the end of the trace.
-    pub fn finish(mut self, end_ns: u64, _timeline: &Timeline) -> (Vec<Inversion>, Vec<Boost>) {
+    pub fn finish(mut self, end_ns: u64) -> (Vec<Inversion>, Vec<Boost>) {
         self.credit_open_runs(end_ns);
         let mut waiters: Vec<ThreadKey> = self.episodes.keys().copied().collect();
         waiters.sort();

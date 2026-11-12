@@ -159,7 +159,7 @@ impl Analyzer {
             Scope::All => None,
         };
         let in_scope = |p: u32| pid.map_or(true, |want| want == p);
-        let (mut inversions, mut boosts) = self.finder.finish(self.end_ns, &self.timeline);
+        let (mut inversions, mut boosts) = self.finder.finish(self.end_ns);
         inversions.retain(|i| in_scope(i.waiter.pid));
         boosts.retain(|b| in_scope(b.waiter.pid));
         let mut sem_stalls = self.stalls.finish(self.end_ns);
