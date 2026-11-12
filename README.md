@@ -10,7 +10,7 @@ Work in progress.
 
 ## Quickstart
 
-Needs a stable Rust toolchain; no QNX installation. The two fixtures are QEMU captures of the same program with a mutex that has no priority inheritance (`inversion-bad.kev`) and one that has it (`inversion-fixed.kev`); see `qnx/README.md`.
+Needs a stable Rust toolchain; no QNX installation. The fixtures are QEMU captures of the same program with a mutex that has no priority inheritance (`inversion-bad.kev`), one that has it (`inversion-fixed.kev`), and a binary semaphore in its place (`inversion-sem.kev`); see `qnx/README.md`.
 
 ```sh
 cargo install --path crates/ichnos-cli
@@ -50,6 +50,8 @@ Worst sync waits
 ```
 
 The high-priority thread (tid 4, priority 30) waits on a mutex held by tid 2 (priority 10) while tid 3 (priority 20) runs. On `inversion-fixed.kev` the same report shows 0 inversions and 40 boosts of tid 2 from priority 10 to 30.
+
+On `inversion-sem.kev` it shows 0 inversions and 13 semaphore stalls instead (worst 25.02 ms): a semaphore has no owner, so no inheritance applies, and the report names the lower thread that ran and the likely holder left Ready.
 
 `--format md` prints the same report as Markdown for a PR comment, `--format json` prints every field. `ichnos inversions <trace>` prints one line per inversion. `--pid N` or `--all` choose the process (default: the one that wrote the run-start marker), and `--min-inversion 100us` hides shorter episodes.
 
