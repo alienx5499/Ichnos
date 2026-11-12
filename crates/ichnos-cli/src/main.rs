@@ -152,7 +152,7 @@ struct AnalysisArgs {
     /// Analyse all processes.
     #[arg(long)]
     all: bool,
-    /// Ignore inversions shorter than this (e.g. 100us, 2ms).
+    /// Ignore inversions and semaphore stalls shorter than this (e.g. 100us, 2ms).
     #[arg(long, default_value = "0", value_parser = units::parse_duration)]
     min_inversion: u64,
 }

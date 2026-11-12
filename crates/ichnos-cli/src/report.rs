@@ -27,6 +27,7 @@ pub fn report(path: &Path, s: &Summary) -> Vec<Block> {
     out.extend(facts(s));
     out.extend(inversions(s));
     out.extend(boosts(s));
+    out.extend(sem_stalls(s));
     out.extend(markers(s));
     out.extend(waits(s));
     out
@@ -160,6 +161,48 @@ fn boosts(s: &Summary) -> Vec<Block> {
         rows: rows.collect(),
     });
     out.extend(more(s.boosts.len()));
+    out
+}
+
+/// Shown only when there are stalls, so reports of mutex runs stay as they were.
+fn sem_stalls(s: &Summary) -> Vec<Block> {
+    let Some(worst) = s.sem_stalls.iter().map(|x| x.duration_ns).max() else {
+        return Vec::new();
+    };
+    let total: u64 = s.sem_stalls.iter().map(|x| x.duration_ns).sum();
+    let rows = s.sem_stalls.iter().take(MAX_ROWS).map(|x| {
+        vec![
+            x.sync_p.map_or("-".into(), |p| format!("{p:#x}")),
+            thread(&x.waiter),
+            thread(&x.ran),
+            x.likely_holder.as_ref().map_or("-".into(), thread),
+            ns(x.start_ns.saturating_sub(s.trace.start_ns)),
+            ns(x.duration_ns),
+        ]
+    });
+    let mut out = vec![
+        Block::Heading(format!(
+            "Semaphore stalls: {}, worst {}, total {}",
+            s.sem_stalls.len(),
+            ns(worst),
+            ns(total)
+        )),
+        Block::Table {
+            header: vec![
+                "semaphore",
+                "waiter",
+                "ran",
+                "likely holder",
+                "start",
+                "duration",
+            ],
+            rows: rows.collect(),
+        },
+    ];
+    out.extend(more(s.sem_stalls.len()));
+    out.push(Block::Line(
+        "a semaphore has no owner, so no priority inheritance applies; a mutex with PTHREAD_PRIO_INHERIT would bound the wait".into(),
+    ));
     out
 }
 

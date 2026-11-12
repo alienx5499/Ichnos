@@ -182,3 +182,34 @@ fn tui_refuses_piped_stdout() {
     assert_eq!(out.status.code(), Some(2), "{out:?}");
     assert!(String::from_utf8_lossy(&out.stderr).contains("tui needs a terminal"));
 }
+
+#[test]
+fn sem_run_reports_stalls_and_fails_the_gate() {
+    let sem = fixture("inversion-sem.kev");
+    let text = stdout(&ichnos(&["report", &sem]));
+    assert!(text.contains("Priority inversions: 0\n"), "{text}");
+    assert!(
+        text.contains("Semaphore stalls: 13, worst 25.02 ms"),
+        "{text}"
+    );
+    assert!(text.contains("tid 4 prio 30  tid 3 prio 20   tid 2 prio 10"));
+    assert!(text.contains("no owner, so no priority inheritance applies"));
+    let md = stdout(&ichnos(&["report", &sem, "--format", "md"]));
+    assert!(md.contains("#### Semaphore stalls: 13"), "{md}");
+    let json = ichnos(&["report", &sem, "--format", "json"]);
+    let json: serde_json::Value = serde_json::from_slice(&json.stdout).unwrap();
+    assert_eq!(json["sem_stalls"].as_array().unwrap().len(), 13);
+    let bad = stdout(&ichnos(&["report", &fixture("inversion-bad.kev")]));
+    assert!(!bad.contains("Semaphore stalls"), "{bad}");
+
+    let baseline = fixed_baseline("sem-baseline.json");
+    let gate = |extra: &[&str]| {
+        let mut args = vec!["gate", &sem, "--baseline", &baseline];
+        args.extend(extra);
+        ichnos(&args)
+    };
+    let strict = gate(&["--fail-on-inversion"]);
+    assert_eq!(strict.status.code(), Some(1), "{strict:?}");
+    assert!(stdout(&strict).contains("FAIL    no_sem_stalls        1 of 1 run(s)"));
+    assert!(!stdout(&gate(&[])).contains("no_sem_stalls"));
+}
