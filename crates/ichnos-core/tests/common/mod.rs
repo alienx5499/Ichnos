@@ -24,6 +24,7 @@ use ichnos_kev::{
 
 pub const PID: u32 = 7;
 pub const MUTEX: u64 = 0x52_c71f_6d50;
+pub const SEM: u64 = 0x4d_7c7c_ef58;
 
 pub fn at(us: u64, cpu: u8, class: Class, code: u16, kind: EventKind) -> Event {
     let time = Timestamp {
@@ -82,6 +83,13 @@ pub fn lock_exit(us: u64, cpu: u8) -> Event {
         0x80 | 80,
         EventKind::KernelCall(call),
     )
+}
+
+/// `SYNC_SEM_WAIT` entry on the semaphore at `sync_p`.
+pub fn sem_wait(us: u64, cpu: u8, sync_p: u64) -> Event {
+    let words = vec![sync_p as u32, (sync_p >> 32) as u32, 0, 0, u32::MAX - 3, 0];
+    let call = KernelCall::from_code(0x200 | 85, words).unwrap();
+    at(us, cpu, Class::KernelCall, 85, EventKind::KernelCall(call))
 }
 
 pub fn user(us: u64, cpu: u8, code: u16, data: UserData) -> Event {

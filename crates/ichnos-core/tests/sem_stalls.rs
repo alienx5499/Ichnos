@@ -1,0 +1,144 @@
+// Copyright (c) 2026, Prabal Patra. All rights reserved.
+//
+// Licensed under the Apache License, Version 2.0 (the "License");
+// you may not use this file except in compliance with the License.
+// You may obtain a copy of the License at
+//
+//     http://www.apache.org/licenses/LICENSE-2.0
+//
+// Unless required by applicable law or agreed to in writing, software
+// distributed under the License is distributed on an "AS IS" BASIS,
+// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+// See the License for the specific language governing permissions and
+// limitations under the License.
+
+//! The semaphore stall rule: a lower thread runs on the waiter's CPUs while
+//! a still lower thread of the waiter's process sits Ready.
+
+mod common;
+
+use common::{lock, prio, run, sem_wait, thread, PID, SEM};
+use ichnos_core::SemStall;
+use ichnos_kev::{Event, ThreadState};
+use ThreadState::{Mutex, NanoSleep, Ready, Running, Sem};
+
+/// Low tid 2 (prio 10) preempted on CPU 0, high tid 4 (prio 30) waits on
+/// the semaphore from 120 us.
+fn waiting_high() -> Vec<Event> {
+    vec![
+        thread(0, 0, PID, 2, Running, 10),
+        thread(100, 0, PID, 2, Ready, 10),
+        thread(100, 0, PID, 4, Running, 30),
+        sem_wait(110, 0, SEM),
+        thread(120, 0, PID, 4, Sem, 30),
+    ]
+}
+
+/// `waiting_high` plus `tid` at `priority` running 120..5120 on `cpu`, then
+/// low runs and posts, and high wakes at 5300.
+fn with_runner(pid: u32, tid: u32, priority: u32, cpu: u8) -> Vec<Event> {
+    let mut ev = waiting_high();
+    ev.push(thread(120, cpu, pid, tid, Running, priority));
+    ev.push(thread(5120, cpu, pid, tid, NanoSleep, priority));
+    ev.push(thread(5120, 0, PID, 2, Running, 10));
+    ev.push(thread(5300, 0, PID, 4, Ready, 30));
+    ev
+}
+
+fn stalls(ev: Vec<Event>, min_ns: u64) -> Vec<SemStall> {
+    run(ev, min_ns).sem_stalls
+}
+
+#[test]
+fn medium_running_while_holder_ready_is_a_stall() {
+    let s = run(with_runner(PID, 3, 20, 0), 0);
+    assert!(s.inversions.is_empty(), "{:?}", s.inversions);
+    let want = SemStall {
+        sync_p: Some(SEM),
+        waiter: prio(4, 30),
+        ran: prio(3, 20),
+        likely_holder: Some(prio(2, 10)),
+        start_ns: 120_000,
+        duration_ns: 5_000_000,
+        cpu: 0,
+    };
+    assert_eq!(s.sem_stalls, vec![want]);
+}
+
+#[test]
+fn holder_running_is_no_stall() {
+    // low runs its critical section; nothing lower is Ready
+    let mut ev = waiting_high();
+    ev.push(thread(120, 0, PID, 2, Running, 10));
+    ev.push(thread(2120, 0, PID, 4, Ready, 30));
+    assert!(stalls(ev, 0).is_empty());
+}
+
+#[test]
+fn holder_asleep_is_no_stall() {
+    let mut ev = with_runner(PID, 3, 20, 0);
+    ev[1] = thread(100, 0, PID, 2, NanoSleep, 10);
+    assert!(stalls(ev, 0).is_empty());
+}
+
+#[test]
+fn runner_at_or_above_the_waiter_is_no_stall() {
+    assert!(stalls(with_runner(PID, 3, 30, 0), 0).is_empty());
+    assert!(stalls(with_runner(PID, 3, 40, 0), 0).is_empty());
+}
+
+#[test]
+fn ready_thread_must_be_below_the_runner() {
+    // the Ready low thread at 15 is above a runner at 12
+    let mut ev = with_runner(PID, 3, 12, 0);
+    ev[0] = thread(0, 0, PID, 2, Running, 15);
+    ev[1] = thread(100, 0, PID, 2, Ready, 15);
+    assert!(stalls(ev, 0).is_empty());
+}
+
+#[test]
+fn only_cpus_the_process_used_count() {
+    // CPU 1 never ran a thread of the process
+    assert!(stalls(with_runner(PID + 1, 9, 20, 1), 0).is_empty());
+    let mut ev = with_runner(PID + 1, 9, 20, 1);
+    ev.insert(0, thread(0, 1, PID, 5, Running, 40));
+    ev.insert(1, thread(50, 1, PID, 5, NanoSleep, 40));
+    let found = stalls(ev, 0);
+    assert_eq!(found.len(), 1, "{found:?}");
+    let ran = found[0].ran;
+    assert_eq!((ran.pid, ran.tid, found[0].cpu), (PID + 1, 9, 1));
+}
+
+#[test]
+fn two_ready_candidates_name_no_holder() {
+    let mut ev = with_runner(PID, 3, 20, 0);
+    ev.insert(2, thread(100, 1, PID, 6, Ready, 5));
+    let found = stalls(ev, 0);
+    assert_eq!(found.len(), 1, "{found:?}");
+    assert_eq!(found[0].likely_holder, None);
+}
+
+#[test]
+fn short_stalls_are_dropped_by_the_shared_threshold() {
+    assert_eq!(stalls(with_runner(PID, 3, 20, 0), 5_000_000).len(), 1);
+    assert!(stalls(with_runner(PID, 3, 20, 0), 5_000_001).is_empty());
+}
+
+#[test]
+fn wait_without_the_kernel_call_has_no_address() {
+    let mut ev = with_runner(PID, 3, 20, 0);
+    ev.remove(3);
+    let found = stalls(ev, 0);
+    assert_eq!(found.len(), 1, "{found:?}");
+    assert_eq!(found[0].sync_p, None);
+}
+
+#[test]
+fn mutex_waits_are_not_semaphore_stalls() {
+    let mut ev = with_runner(PID, 3, 20, 0);
+    ev[3] = lock(110, 0, 2);
+    ev[4] = thread(120, 0, PID, 4, Mutex, 30);
+    let s = run(ev, 0);
+    assert!(s.sem_stalls.is_empty(), "{:?}", s.sem_stalls);
+    assert_eq!(s.inversions.len(), 1);
+}

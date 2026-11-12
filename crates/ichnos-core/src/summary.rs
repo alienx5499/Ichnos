@@ -16,6 +16,7 @@
 
 use crate::inversion::{Boost, Inversion};
 use crate::latency::Stats;
+use crate::sem::SemStall;
 use crate::sync::{Block, SyncKind};
 use crate::timeline::ThreadKey;
 use serde::{Deserialize, Serialize};
@@ -38,6 +39,10 @@ pub struct Summary {
     pub inversions: Vec<Inversion>,
     pub inversion_totals: InversionTotals,
     pub boosts: Vec<Boost>,
+    /// Semaphore waits held up by a lower thread while a likely holder of
+    /// the waiter's process sat Ready; a semaphore has no owner to boost.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub sem_stalls: Vec<SemStall>,
     pub markers: MarkerStats,
     pub waits: WaitTotals,
     /// Mutex waits that could not be judged for inversion: the trace lacks

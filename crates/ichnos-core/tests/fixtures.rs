@@ -114,6 +114,41 @@ fn fixed_run_has_no_inversion_and_shows_the_boost() {
 }
 
 #[test]
+fn sem_run_shows_stalls_and_no_mutex_inversion() {
+    let s = summary("sem");
+    assert!(s.run_start.as_deref().unwrap().contains("lock=sem"));
+    assert!(s.inversions.is_empty(), "{:?}", s.inversions);
+    assert!(s.boosts.is_empty(), "{:?}", s.boosts);
+    assert_eq!(s.sem_stalls.len(), 13);
+    let pid = s.process.as_ref().unwrap().pid;
+    let t = |tid, priority| ThreadPrio { pid, tid, priority };
+    let sync_p = s.sem_stalls[0].sync_p;
+    assert!(sync_p.is_some());
+    for stall in &s.sem_stalls {
+        assert_eq!((stall.waiter, stall.sync_p), (t(4, 30), sync_p));
+        assert_eq!(stall.likely_holder, Some(t(2, 10)));
+    }
+    // one sub-microsecond piece on CPU 1 ran another process's thread; the
+    // rest are medium's bursts on CPU 0, one per deadline miss
+    let long: Vec<_> = s
+        .sem_stalls
+        .iter()
+        .filter(|x| x.duration_ns > 1_000_000)
+        .collect();
+    assert_eq!(long.len(), 12);
+    assert!(long.iter().all(|x| x.ran == t(3, 20) && x.cpu == 0));
+    let worst = long.iter().map(|x| x.duration_ns).max().unwrap();
+    let lock_wait = reported(&s, "max_lock_wait_us") * 1000;
+    assert!(worst <= lock_wait, "{worst} > {lock_wait}");
+    assert_close("worst stall", worst, lock_wait, 2_500_000);
+    assert_markers_match_workload(&s, 12);
+    for mode in ["bad", "fixed"] {
+        assert!(summary(mode).sem_stalls.is_empty(), "{mode}");
+    }
+    eprintln!("sem: {} stalls, worst {worst} ns", s.sem_stalls.len());
+}
+
+#[test]
 fn summary_round_trips_through_serde() {
     let s = summary("bad");
     let text = serde_json::to_string(&s).unwrap();

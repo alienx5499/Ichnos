@@ -37,6 +37,7 @@ mod gate;
 mod inversion;
 mod latency;
 mod metrics;
+mod sem;
 mod summary;
 mod sync;
 mod timeline;
@@ -48,6 +49,7 @@ pub use latency::{Latency, Markers, Stats};
 pub use metrics::{
     spreads, Baseline, BaselineError, Metric, Spread, Unit, BASELINE_VERSION, METRICS,
 };
+pub use sem::{SemStall, SemStallFinder};
 pub use summary::{
     InversionTotals, MarkerStats, ProcessFacts, Summary, ThreadSummary, TraceFacts, WaitRecord,
     WaitStat, WaitTotals, SCHEMA_VERSION,

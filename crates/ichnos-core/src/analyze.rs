@@ -19,6 +19,7 @@
 
 use crate::inversion::InversionFinder;
 use crate::latency::{stats, Latency, Markers, RUN_START};
+use crate::sem::SemStallFinder;
 use crate::summary::{
     InversionTotals, MarkerStats, ProcessFacts, Summary, ThreadSummary, TraceFacts, WaitRecord,
     WaitTotals, SCHEMA_VERSION,
@@ -42,7 +43,7 @@ pub enum Scope {
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct Config {
     pub scope: Scope,
-    /// Inversion episodes shorter than this are not reported.
+    /// Inversion episodes and semaphore stalls shorter than this are not reported.
     pub min_inversion_ns: u64,
 }
 
@@ -81,6 +82,7 @@ pub struct Analyzer {
     timeline: Timeline,
     sync: SyncModel,
     finder: InversionFinder,
+    stalls: SemStallFinder,
     latency: Latency,
     waits: HashMap<u32, WaitTotals>,
     unresolved: HashMap<u32, u64>,
@@ -98,6 +100,7 @@ impl Analyzer {
             timeline: Timeline::default(),
             sync: SyncModel::default(),
             finder: InversionFinder::new(config.min_inversion_ns),
+            stalls: SemStallFinder::new(config.min_inversion_ns),
             latency: Latency::default(),
             waits: HashMap::new(),
             unresolved: HashMap::new(),
@@ -143,6 +146,7 @@ impl Analyzer {
                     *self.requeues.entry(block.waiter.pid).or_default() += 1;
                 }
                 self.finder.on_transition(&t, &change, &self.timeline);
+                self.stalls.on_transition(&t, &change);
                 self.latency.on_transition(&t);
             }
         }
@@ -158,6 +162,8 @@ impl Analyzer {
         let (mut inversions, mut boosts) = self.finder.finish(self.end_ns, &self.timeline);
         inversions.retain(|i| in_scope(i.waiter.pid));
         boosts.retain(|b| in_scope(b.waiter.pid));
+        let mut sem_stalls = self.stalls.finish(self.end_ns);
+        sem_stalls.retain(|s| in_scope(s.waiter.pid));
 
         let mut waits = WaitTotals::default();
         for (_, totals) in self.waits.into_iter().filter(|(p, _)| in_scope(*p)) {
@@ -208,6 +214,7 @@ impl Analyzer {
             inversion_totals: InversionTotals::of(&inversions),
             inversions,
             boosts,
+            sem_stalls,
             markers: markers.map(marker_stats).unwrap_or_default(),
             waits,
             threads,
