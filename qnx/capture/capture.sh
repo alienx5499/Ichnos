@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Captures fixtures/inversion-{bad,fixed,sem}.kev:
+# Captures fixtures/inversion-{bad,fixed,sem,ipc-bad,ipc-fixed}.kev:
 # builds ichnos-demo in the QNX container, builds a QEMU image that runs it
 # under tracelogger at boot, boots it on the host and pulls each trace off the
 # serial console as base64. Safe to re-run; everything generated goes in vm/.
@@ -37,10 +37,10 @@ in_qnx() {
     { echo '. ~/qnx800/qnxsdp-env.sh >/dev/null'; cat; } | docker exec -i "$CONTAINER" bash -s
 }
 
-# Trace tags in boot order: "bad fixed sem" (or $CAPTURE_TAGS), or "bad-1 fixed-1 bad-2 ..." with --runs.
+# Trace tags in boot order: "bad fixed sem ipc-bad ipc-fixed" (or $CAPTURE_TAGS), or "bad-1 fixed-1 bad-2 ..." with --runs.
 tags() {
     if [ "$RUNS" -eq 0 ]; then
-        echo "${CAPTURE_TAGS:-${MODES[*]} sem}"
+        echo "${CAPTURE_TAGS:-${MODES[*]} sem ipc-bad ipc-fixed}"
         return
     fi
     local i mode
@@ -49,9 +49,22 @@ tags() {
     done
 }
 
-# The demo's arguments and its marker label for tag $1 (sem runs --lock sem).
-demo_args() { case "$1" in sem) echo "--lock sem" ;; *) echo "--mode ${1%%-*}" ;; esac; }
-run_label() { case "$1" in sem) echo "lock=sem" ;; *) echo "mode=${1%%-*}" ;; esac; }
+# The demo's arguments and its marker label for tag $1 (sem runs --lock sem,
+# ipc-bad and ipc-fixed run --lock ipc with that mode).
+demo_args() {
+    case "$1" in
+        sem) echo "--lock sem" ;;
+        ipc-*) echo "--lock ipc --mode ${1#ipc-}" ;;
+        *) echo "--mode ${1%%-*}" ;;
+    esac
+}
+run_label() {
+    case "$1" in
+        sem) echo "lock=sem" ;;
+        ipc-*) echo "lock=ipc" ;;
+        *) echo "mode=${1%%-*}" ;;
+    esac
+}
 
 build_workload() {
     log "building ichnos-demo"
@@ -71,8 +84,9 @@ write_snippets() {
         # Let boot-time services settle so both modes run on a quiet system.
         echo "sleep 10"
         for tag in $(tags); do
-            # Wide mode (-w) keeps event arguments such as thread priorities.
-            echo "tracelogger -w -s 6 -f /tmp/$tag.kev &"
+            # Wide mode (-w) keeps event arguments such as thread priorities. -n 0
+            # lifts the buffer cap and -s 8 outlasts the run, so the end marker is in.
+            echo "tracelogger -w -n 0 -s 8 -f /tmp/$tag.kev &"
             echo "sleep 1"
             echo "/data/ichnos-demo $(demo_args "$tag")"
             echo "wait"
