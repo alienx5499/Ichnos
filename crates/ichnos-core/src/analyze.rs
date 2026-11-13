@@ -18,6 +18,7 @@
 //! that names the process can come late in the trace.
 
 use crate::inversion::InversionFinder;
+use crate::ipc::IpcFinder;
 use crate::latency::{stats, Latency, Markers, RUN_START};
 use crate::sem::SemStallFinder;
 use crate::summary::{
@@ -83,6 +84,7 @@ pub struct Analyzer {
     sync: SyncModel,
     finder: InversionFinder,
     stalls: SemStallFinder,
+    ipc: IpcFinder,
     latency: Latency,
     waits: HashMap<u32, WaitTotals>,
     unresolved: HashMap<u32, u64>,
@@ -101,6 +103,7 @@ impl Analyzer {
             sync: SyncModel::default(),
             finder: InversionFinder::new(config.min_inversion_ns),
             stalls: SemStallFinder::new(config.min_inversion_ns),
+            ipc: IpcFinder::new(config.min_inversion_ns),
             latency: Latency::default(),
             waits: HashMap::new(),
             unresolved: HashMap::new(),
@@ -120,7 +123,9 @@ impl Analyzer {
         match &event.kind {
             EventKind::KernelCall(call) => {
                 self.sync
-                    .on_kernel_call(event.cpu, call, writer, &self.timeline)
+                    .on_kernel_call(event.cpu, call, writer, &self.timeline);
+                self.ipc
+                    .on_kernel_call(event.cpu, event.time.ns, call, writer);
             }
             EventKind::User(data) => {
                 let Some(writer) = writer else { return };
@@ -147,6 +152,7 @@ impl Analyzer {
                 }
                 self.finder.on_transition(&t, &change, &self.timeline);
                 self.stalls.on_transition(&t, &change);
+                self.ipc.on_transition(&t);
                 self.latency.on_transition(&t);
             }
         }
@@ -164,6 +170,9 @@ impl Analyzer {
         boosts.retain(|b| in_scope(b.waiter.pid));
         let mut sem_stalls = self.stalls.finish(self.end_ns);
         sem_stalls.retain(|s| in_scope(s.waiter.pid));
+        let mut ipc = self.ipc.finish(self.end_ns);
+        ipc.inversions.retain(|i| in_scope(i.client.pid));
+        ipc.boosts.retain(|b| in_scope(b.client.pid));
 
         let mut waits = WaitTotals::default();
         for (_, totals) in self.waits.into_iter().filter(|(p, _)| in_scope(*p)) {
@@ -204,6 +213,7 @@ impl Analyzer {
             schema_version: SCHEMA_VERSION,
             unresolved_mutex_waits: in_scope_sum(&self.unresolved),
             condvar_requeues: in_scope_sum(&self.requeues),
+            ipc_waits: in_scope_sum(&ipc.waits),
             trace: trace_facts(header, self.events, self.start_ns, self.end_ns),
             process: pid.map(|pid| ProcessFacts {
                 pid,
@@ -215,6 +225,8 @@ impl Analyzer {
             inversions,
             boosts,
             sem_stalls,
+            ipc_inversions: ipc.inversions,
+            ipc_boosts: ipc.boosts,
             markers: markers.map(marker_stats).unwrap_or_default(),
             waits,
             threads,

@@ -35,6 +35,8 @@ mod analyze;
 mod episode;
 mod gate;
 mod inversion;
+mod ipc;
+mod ipc_link;
 mod lanes;
 mod latency;
 mod metrics;
@@ -47,6 +49,7 @@ mod timeline;
 pub use analyze::{analyze, AnalysisError, Analyzer, Config, Scope};
 pub use gate::{gate, Check, Detail, GateOptions, Status};
 pub use inversion::{Boost, Inversion, InversionFinder, ThreadPrio};
+pub use ipc::{IpcBoost, IpcFinder, IpcFindings, IpcInversion};
 pub use lanes::{lanes, Lane, LaneBuilder, Segment};
 pub use latency::{Latency, Markers, Stats};
 pub use metrics::{

@@ -15,6 +15,7 @@
 //! The result of one analysis, in a form reports and baselines can store.
 
 use crate::inversion::{Boost, Inversion};
+use crate::ipc::{IpcBoost, IpcInversion};
 use crate::latency::Stats;
 use crate::sem::SemStall;
 use crate::sync::{Block, SyncKind};
@@ -43,6 +44,16 @@ pub struct Summary {
     /// the waiter's process sat Ready; a semaphore has no owner to boost.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub sem_stalls: Vec<SemStall>,
+    /// Message waits held up by a medium thread while the server, below
+    /// the client, sat Ready: no priority inheritance over the channel.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub ipc_inversions: Vec<IpcInversion>,
+    /// Servers seen raised to a blocked client's priority.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub ipc_boosts: Vec<IpcBoost>,
+    /// Message waits (`SEND` or `REPLY`) whose server the trace names.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub ipc_waits: u64,
     pub markers: MarkerStats,
     pub waits: WaitTotals,
     /// Mutex waits that could not be judged for inversion: the trace lacks
@@ -104,6 +115,10 @@ impl InversionTotals {
             worst_ns: inversions.iter().map(|i| i.duration_ns).max().unwrap_or(0),
         }
     }
+}
+
+fn is_zero(n: &u64) -> bool {
+    *n == 0
 }
 
 /// Figures from the run's `TraceEvent()` markers.
