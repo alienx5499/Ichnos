@@ -135,6 +135,7 @@ impl SyncModel {
         };
     }
 
+    /// Applies `t` and returns the waits it began or ended in one step, valid only for this state.
     pub fn on_transition(&mut self, t: &Transition) -> Change {
         let kind = match t.to {
             ThreadState::Mutex | ThreadState::MuonMutex => Some(SyncKind::Mutex),

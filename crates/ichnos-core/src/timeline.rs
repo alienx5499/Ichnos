@@ -90,6 +90,7 @@ pub struct Timeline {
 impl Timeline {
     /// Applies a thread or process event; returns the transition for thread
     /// state events and `None` for everything else.
+    /// Applying and reporting are one step on purpose: the outcome is valid only for this state.
     pub fn apply(&mut self, event: &Event) -> Option<Transition> {
         match &event.kind {
             EventKind::Thread(t) => {
