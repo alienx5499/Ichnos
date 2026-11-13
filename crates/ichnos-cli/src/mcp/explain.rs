@@ -75,16 +75,7 @@ pub fn facts(s: &Summary, index: usize) -> Value {
 /// Facts, whether priority inheritance acted, remedies, and the limits of a trace.
 pub fn explain(s: &Summary, index: usize) -> Value {
     let i = &s.inversions[index];
-    let end = i.start_ns + i.duration_ns;
-    let holders: Vec<u32> = std::iter::once(i.owner.tid)
-        .chain(i.via.map(|v| v.tid))
-        .collect();
-    let during = s
-        .boosts
-        .iter()
-        .filter(|b| b.sync_p == i.sync_p && holders.contains(&b.owner.tid))
-        .filter(|b| (i.start_ns..=end).contains(&b.time_ns))
-        .count();
+    let during = s.boosts_during(i);
     let finding = if during > 0 {
         format!(
             "The trace records {during} priority inheritance boost(s) of the holder on mutex {:#x} during this inversion, so PTHREAD_PRIO_INHERIT was in effect at least part of the time, yet {} still ran ahead of the waiter for {}.",
