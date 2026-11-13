@@ -140,3 +140,34 @@ fn worst_sem_stall_fails_the_gate() {
         }
     );
 }
+
+#[test]
+fn worst_ipc_inversion_fails_the_gate() {
+    let prio = |tid, priority| ThreadPrio {
+        pid: 1,
+        tid,
+        priority,
+    };
+    let found = |duration_ns| IpcInversion {
+        client: prio(4, 30),
+        server: prio(2, 10),
+        medium: prio(3, 20),
+        chid: Some(1),
+        coid: None,
+        start_ns: 0,
+        duration_ns,
+        cpu: 0,
+        medium_ns: duration_ns,
+    };
+    assert_eq!(no_ipc_inversions(&[&[], &[]]).status, Status::Pass);
+    let c = no_ipc_inversions(&[&[found(5)], &[found(9), found(7)], &[]]);
+    assert!(c.failed());
+    assert_eq!(
+        c.detail,
+        Detail::IpcInversions {
+            runs: 3,
+            runs_with: 2,
+            worst: Some(found(9))
+        }
+    );
+}

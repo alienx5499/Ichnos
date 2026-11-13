@@ -114,6 +114,24 @@ fn message(detail: &Detail) -> String {
                 h.tid, h.priority
             ))
         ),
+        Detail::IpcInversions {
+            runs, worst: None, ..
+        } => format!("no message-passing inversion in {runs} run(s)"),
+        Detail::IpcInversions {
+            runs,
+            runs_with,
+            worst: Some(i),
+        } => format!(
+            "{runs_with} of {runs} run(s) have message-passing inversions; worst {}: client tid {} prio {} waited on server tid {} prio {}{} while tid {} prio {} ran; a channel without _NTO_CHF_FIXED_PRIORITY lets the server inherit",
+            ns(i.duration_ns),
+            i.client.tid,
+            i.client.priority,
+            i.server.tid,
+            i.server.priority,
+            i.chid.map_or(String::new(), |c| format!(" on channel {c}")),
+            i.medium.tid,
+            i.medium.priority
+        ),
     }
 }
 

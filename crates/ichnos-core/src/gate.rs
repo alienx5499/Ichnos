@@ -16,6 +16,7 @@
 //! inversion checks, each with the facts that decided it.
 
 use crate::inversion::Inversion;
+use crate::ipc::IpcInversion;
 use crate::metrics::{Baseline, Spread, Unit, METRICS};
 use crate::sem::SemStall;
 use crate::summary::Summary;
@@ -60,6 +61,11 @@ pub enum Detail {
         runs_with: usize,
         worst: Option<SemStall>,
     },
+    IpcInversions {
+        runs: usize,
+        runs_with: usize,
+        worst: Option<IpcInversion>,
+    },
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -98,6 +104,15 @@ pub fn gate(base: &Baseline, runs: &[Summary], options: &GateOptions) -> Vec<Che
                 &runs
                     .iter()
                     .map(|s| s.sem_stalls.as_slice())
+                    .collect::<Vec<_>>(),
+            ));
+        }
+        // only runs with message waits that inheritance decides get this row
+        if runs.iter().any(|s| s.ipc_waits > 0) {
+            out.push(no_ipc_inversions(
+                &runs
+                    .iter()
+                    .map(|s| s.ipc_inversions.as_slice())
                     .collect::<Vec<_>>(),
             ));
         }
@@ -201,6 +216,28 @@ fn no_sem_stalls(runs: &[&[SemStall]]) -> Check {
             Status::Pass
         },
         detail: Detail::SemStalls {
+            runs: runs.len(),
+            runs_with: runs.iter().filter(|r| !r.is_empty()).count(),
+            worst: worst.cloned(),
+        },
+    }
+}
+
+/// `runs` holds each run's message-passing inversions; the usual fix is a
+/// channel without `_NTO_CHF_FIXED_PRIORITY`, so the server inherits.
+fn no_ipc_inversions(runs: &[&[IpcInversion]]) -> Check {
+    let worst = runs
+        .iter()
+        .flat_map(|r| r.iter())
+        .max_by_key(|i| i.duration_ns);
+    Check {
+        name: "no_ipc_inversions",
+        status: if worst.is_some() {
+            Status::Fail
+        } else {
+            Status::Pass
+        },
+        detail: Detail::IpcInversions {
             runs: runs.len(),
             runs_with: runs.iter().filter(|r| !r.is_empty()).count(),
             worst: worst.cloned(),
