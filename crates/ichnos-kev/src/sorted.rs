@@ -34,6 +34,8 @@ const BUFFER: u16 = 2;
 const BUFFER_END: u16 = 4;
 /// A kernel trace buffer is 16 KiB of 16-byte slots, minus its own header.
 const MAX_BUFFER_EVENTS: u32 = 1024;
+/// Holds a whole kernel buffer and more, so checking its framing seeks in memory.
+const CURSOR_BUFFER: usize = 64 * 1024;
 
 /// Streams events of all CPUs in timestamp order (ties go to the lower CPU).
 ///
@@ -62,7 +64,7 @@ impl<R: Read + Seek> SortedReader<R> {
         for cpu in 0..header.cpu_num {
             let mut inner = open()?;
             inner.seek(SeekFrom::Start(start))?;
-            let slots = SlotReader::new(BufReader::new(inner), start);
+            let slots = SlotReader::new(BufReader::with_capacity(CURSOR_BUFFER, inner), start);
             let cursor = CpuSlots::new(slots, cpu, header.cpu_num);
             streams.push(Pipeline::new(
                 cursor,
