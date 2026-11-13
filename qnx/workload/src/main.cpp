@@ -27,6 +27,9 @@
 // boosted to high's priority and the wait shrinks to low's critical section.
 // With --lock sem a binary semaphore replaces the mutex. A semaphore has no
 // owner, so there is nobody to boost and --mode changes nothing.
+// With --lock ipc low is a message-passing server and high sends it a message
+// in place of taking the mutex; --mode bad gives the server's channel
+// _NTO_CHF_FIXED_PRIORITY, --mode fixed lets the server inherit high's priority.
 
 #include <pthread.h>
 #include <sched.h>
@@ -37,7 +40,9 @@
 #include <cstdint>
 #include <cstdio>
 #include <cstring>
+#include <optional>
 
+#include "ipc.hpp"
 #include "markers.hpp"
 #include "qnx.hpp"
 
@@ -69,25 +74,30 @@ struct Stats {
 
 struct Shared {
     Shared(int protocol, bool use_sem) : mutex(protocol), use_sem(use_sem) {}
+    // With ipc set, "lock" is one request to the server and unlock does nothing.
     void lock() {
-        if (use_sem) {
+        if (ipc) {
+            ipc->call();
+        } else if (use_sem) {
             sem.wait();
         } else {
             mutex.lock();
         }
     }
     void unlock() {
+        if (ipc) return;
         if (use_sem) {
             sem.post();
         } else {
             mutex.unlock();
         }
     }
-    Mutex             mutex;
-    Semaphore         sem;
-    const bool        use_sem;
-    std::atomic<bool> running{true};
-    Stats             high;
+    Mutex                    mutex;
+    Semaphore                sem;
+    std::optional<IpcServer> ipc;
+    const bool               use_sem;
+    std::atomic<bool>        running{true};
+    Stats                    high;
 };
 
 void pin_to_cpu0() {
@@ -101,6 +111,10 @@ unsigned us_between(std::uint64_t from_ns, std::uint64_t to_ns) {
 void *low_thread(void *arg) {
     auto &shared = *static_cast<Shared *>(arg);
     pin_to_cpu0();
+    if (shared.ipc) {
+        shared.ipc->serve(kLowHoldUs);
+        return nullptr;
+    }
     for (unsigned seq = 0; shared.running.load(); ++seq) {
         mark(Marker::LockRequest, Role::Low, seq);
         shared.lock();
@@ -179,7 +193,7 @@ pthread_t start_fifo_thread(void *(*body)(void *), int priority, Shared &shared)
 }
 
 int usage() {
-    std::fprintf(stderr, "usage: ichnos-demo --mode bad|fixed [--lock mutex] | --lock sem\n");
+    std::fprintf(stderr, "usage: ichnos-demo --mode bad|fixed [--lock mutex|ipc] | --lock sem\n");
     return 2;
 }
 
@@ -199,11 +213,15 @@ int main(int argc, char **argv) {
         }
     }
     const bool use_sem = std::strcmp(lock, "sem") == 0;
-    if (!use_sem && std::strcmp(lock, "mutex") != 0) return usage();
-    // --mode is required for the mutex and optional (and ignored) for sem.
+    const bool use_ipc = std::strcmp(lock, "ipc") == 0;
+    if (!use_sem && !use_ipc && std::strcmp(lock, "mutex") != 0) return usage();
+    // --mode is required for the mutex and ipc, and optional (and ignored) for sem.
     const bool fixed = mode != nullptr && std::strcmp(mode, "fixed") == 0;
     if (mode == nullptr ? !use_sem : (!fixed && std::strcmp(mode, "bad") != 0)) return usage();
-    const char *label = use_sem ? "lock=sem" : fixed ? "mode=fixed" : "mode=bad";
+    const char *label = use_sem ? "lock=sem" : use_ipc ? "lock=ipc" : fixed ? "mode=fixed" : "mode=bad";
+    // ipc names its mode at the end of the run-start line only: TraceEvent cuts
+    // strings at 112 bytes and the summary line is close to that.
+    const char *suffix = !use_ipc ? "" : fixed ? " mode=fixed" : " mode=bad";
 
     // Run main above the workers so thread start-up is not delayed by them.
     sched_param main_param{};
@@ -211,10 +229,11 @@ int main(int argc, char **argv) {
     if (int err = pthread_setschedparam(pthread_self(), SCHED_FIFO, &main_param)) die("pthread_setschedparam", err);
 
     Shared shared(fixed ? PTHREAD_PRIO_INHERIT : PTHREAD_PRIO_NONE, use_sem);
+    if (use_ipc) shared.ipc.emplace(!fixed);
 
     char line[160];
-    std::snprintf(line, sizeof line, "ichnos-demo %s period_us=%llu deadline_us=%llu", label,
-                  static_cast<unsigned long long>(kPeriodUs), static_cast<unsigned long long>(kDeadlineUs));
+    std::snprintf(line, sizeof line, "ichnos-demo %s period_us=%llu deadline_us=%llu%s", label,
+                  static_cast<unsigned long long>(kPeriodUs), static_cast<unsigned long long>(kDeadlineUs), suffix);
     mark(Marker::RunStart, line);
     std::printf("%s\n", line);
 
@@ -226,6 +245,7 @@ int main(int argc, char **argv) {
     shared.running.store(false);
     pthread_join(high, nullptr);
     pthread_join(medium, nullptr);
+    if (shared.ipc) shared.ipc->stop();
     pthread_join(low, nullptr);
 
     const Stats &s = shared.high;

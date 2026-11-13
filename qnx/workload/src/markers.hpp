@@ -22,11 +22,13 @@
 #include <sys/trace.h>
 
 #include <cstdint>
+#include <cstdio>
+#include <cstring>
 
 namespace ichnos {
 
 enum class Marker : int {
-    RunStart     = 1,   // string: "ichnos-demo <mode=bad|mode=fixed|lock=sem> period_us=.."
+    RunStart     = 1,   // string: "ichnos-demo <mode=bad|mode=fixed|lock=sem|lock=ipc> period_us=.."
     RunEnd       = 2,   // string: summary line
     LoopStart    = 10,  // ints: seq, wake latency in us (wake time minus ideal release)
     LoopEnd      = 11,  // ints: seq, response in us (end time minus wake time)
@@ -42,8 +44,12 @@ enum class Role : unsigned {
     High   = 2
 };
 
+// A string whose length is a multiple of 4 is logged without its terminator,
+// and traceprinter then shows raw words; one trailing space avoids that.
 inline void mark(Marker code, const char *text) {
-    TraceEvent(_NTO_TRACE_INSERTUSRSTREVENT, static_cast<int>(code), text);
+    char padded[128];
+    std::snprintf(padded, sizeof padded, "%s%s", text, std::strlen(text) % 4 == 0 ? " " : "");
+    TraceEvent(_NTO_TRACE_INSERTUSRSTREVENT, static_cast<int>(code), padded);
 }
 
 inline void mark(Marker code, unsigned d1, unsigned d2) {
