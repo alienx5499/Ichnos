@@ -31,7 +31,8 @@ pub enum MsgCall {
     Receive { chid: u32 },
     /// `MSG_RECEIVEV` exit with a message (not a pulse): the caller now
     /// holds the message of thread `pid`/`tid`, sent at `priority` on the
-    /// client's connection `coid` to channel `chid`.
+    /// client's connection `coid` to channel `chid`. A server that passes no
+    /// info buffer leaves these zero; that exit decodes to `None`.
     Received {
         rcvid: u32,
         pid: u32,
@@ -60,7 +61,7 @@ impl KernelCall {
                 MSG_RECEIVEV,
                 Phase::Exit,
                 [rcvid, _, _, _, _, _, pid, tid, chid, _, coid, rest @ ..],
-            ) if (*rcvid as i32) > 0 => Some(MsgCall::Received {
+            ) if (*rcvid as i32) > 0 && *pid != 0 => Some(MsgCall::Received {
                 rcvid: *rcvid,
                 pid: *pid,
                 tid: *tid,
@@ -125,10 +126,14 @@ mod tests {
             priority: 21,
         };
         assert_eq!(received.msg_call(), Some(want));
-        // a pulse (rcvid 0), a failure, a short record, or another call: nothing
+        // a pulse (rcvid 0), no info buffer (fixtures/inversion-ipc-bad.kev),
+        // a failure, a short record, or another call: nothing
         let mut pulse = words.clone();
         pulse[0] = 0;
         assert_eq!(call(WIDE | EXIT | 14, pulse).msg_call(), None);
+        let mut no_info = vec![0; 20];
+        no_info[0] = 196_609;
+        assert_eq!(call(WIDE | EXIT | 14, no_info).msg_call(), None);
         assert_eq!(call(WIDE | EXIT | 14, vec![u32::MAX, 4]).msg_call(), None);
         assert_eq!(
             call(WIDE | EXIT | 14, words[..12].to_vec()).msg_call(),
