@@ -215,6 +215,30 @@ fn sorted_reader_survives_lying_buffer_framing() {
     assert_eq!(events.iter().filter(|e| e.cpu == 0).count(), 1);
 }
 
+#[test]
+fn sorted_reader_keeps_event_stamped_with_another_cpu_in_buffer_order() {
+    // CPU 1's buffer holds an event stamped CPU 0; it sits between CPU 0's
+    // TIME and later event in time, and takes the buffer's clock high word.
+    let bytes = file(&[
+        slot(0, 0, 1, 1, 5, [1, 5]),
+        slot(0, 1, 1, 1, 10, [1, 10]),
+        slot(0, 1, 1, 2, 10, [1, 5]),
+        slot(0, 0, 4, 1, 12, [7, 1]),
+        slot(0, 1, 4, 1, 13, [8, 1]),
+        slot(0, 1, 1, 4, 14, [0, 0]),
+        slot(0, 0, 4, 1, 20, [7, 1]),
+    ]);
+    let events: Vec<_> = read_sorted(&bytes)
+        .unwrap()
+        .into_iter()
+        .map(|e| e.unwrap())
+        .collect();
+    let lsbs: Vec<_> = events.iter().map(|e| (e.time.lsb(), e.cpu)).collect();
+    let want = [(5, 0), (10, 1), (10, 1), (12, 0), (13, 1), (14, 1), (20, 0)];
+    assert_eq!(lsbs, want);
+    assert_eq!(events[3].time.cycles, 1 << 32 | 12);
+}
+
 /// Deterministic xorshift so failures reproduce.
 fn rng(mut state: u64) -> impl FnMut() -> u64 {
     move || {

@@ -67,6 +67,7 @@ pub struct Assembler {
     clocks: [Clock; MAX_CPUS as usize],
     queue: VecDeque<Entry>,
     open: usize,
+    one_clock: bool,
 }
 
 impl Default for Assembler {
@@ -75,11 +76,21 @@ impl Default for Assembler {
             clocks: [Clock::default(); MAX_CPUS as usize],
             queue: VecDeque::new(),
             open: 0,
+            one_clock: false,
         }
     }
 }
 
 impl Assembler {
+    /// For one CPU's buffers: slots stamped with another CPU are widened with
+    /// the buffer's clock, since the stamped CPU's TIME events are not seen.
+    pub fn one_clock() -> Self {
+        Self {
+            one_clock: true,
+            ..Self::default()
+        }
+    }
+
     pub fn push(&mut self, slot: Slot) {
         match slot.part() {
             Part::Simple => {
@@ -139,7 +150,8 @@ impl Assembler {
     }
 
     fn timestamp(&mut self, slot: &Slot) -> u64 {
-        let clock = &mut self.clocks[usize::from(slot.cpu())];
+        let cpu = if self.one_clock { 0 } else { slot.cpu() };
+        let clock = &mut self.clocks[usize::from(cpu)];
         let is_time = slot.class() == CONTROL_CLASS && slot.code() == CONTROL_TIME;
         if is_time && slot.part() == Part::Simple {
             clock.msb = slot.data[0];

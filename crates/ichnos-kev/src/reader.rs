@@ -31,10 +31,10 @@ pub(crate) struct Pipeline<S> {
 }
 
 impl<S: Iterator<Item = Result<Slot>>> Pipeline<S> {
-    pub(crate) fn new(slots: S, header: TraceHeader) -> Self {
+    pub(crate) fn new(slots: S, header: TraceHeader, assembler: Assembler) -> Self {
         Self {
             slots,
-            assembler: Assembler::default(),
+            assembler,
             header,
             ended: false,
         }
@@ -91,7 +91,7 @@ impl<R: BufRead> KevReader<R> {
         let slots = SlotReader::new(inner, events_offset);
         Ok(Self {
             syspage,
-            events: Pipeline::new(slots, header),
+            events: Pipeline::new(slots, header, Assembler::default()),
         })
     }
 

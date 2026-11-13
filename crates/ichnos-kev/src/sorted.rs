@@ -18,6 +18,7 @@
 //! buffers in memory, each CPU gets its own cursor over the file and the
 //! cursors are merged by timestamp.
 
+use crate::assemble::Assembler;
 use crate::error::{KevError, Result};
 use crate::event::Event;
 use crate::header::{read_header, TraceHeader};
@@ -63,7 +64,11 @@ impl<R: Read + Seek> SortedReader<R> {
             inner.seek(SeekFrom::Start(start))?;
             let slots = SlotReader::new(BufReader::new(inner), start);
             let cursor = CpuSlots::new(slots, cpu, header.cpu_num);
-            streams.push(Pipeline::new(cursor, header.clone()));
+            streams.push(Pipeline::new(
+                cursor,
+                header.clone(),
+                Assembler::one_clock(),
+            ));
         }
         let n = streams.len();
         Ok(Self {
@@ -107,14 +112,20 @@ impl<R: Read + Seek> Iterator for SortedReader<R> {
     }
 }
 
-/// The slots of one CPU. Skips other CPUs' buffers whole when their framing
-/// checks out, else slot by slot. CPU 0's cursor also reports problems that
-/// belong to no CPU (truncation, out-of-range CPU numbers) so they appear once.
+/// The slots of one CPU's buffers. A well-framed buffer goes whole to the CPU
+/// that owns it, even slots stamped with another CPU: the kernel sometimes
+/// writes those, they are in time order only within their buffer, and
+/// traceprinter shows them there. Other cursors skip the buffer. Slots outside
+/// well-framed buffers go by their stamp. CPU 0's cursor also reports problems
+/// that belong to no CPU (truncation, out-of-range CPU numbers) so they appear once.
 struct CpuSlots<R> {
     slots: SlotReader<BufReader<R>>,
     cpu: u8,
     cpu_num: u8,
-    peeked: Option<Slot>,
+    /// The slot or error read after a TIME slot, still to be handled.
+    peeked: Option<Result<Slot>>,
+    /// Slots of our current buffer still to come.
+    own_left: u32,
 }
 
 impl<R: Read + Seek> CpuSlots<R> {
@@ -124,6 +135,7 @@ impl<R: Read + Seek> CpuSlots<R> {
             cpu,
             cpu_num,
             peeked: None,
+            own_left: 0,
         }
     }
 
@@ -139,28 +151,43 @@ impl<R: Read + Seek> CpuSlots<R> {
         }
     }
 
-    /// Called after a foreign TIME slot; a buffer starts TIME, BUFFER and ends BUFFER_END.
-    fn skip_buffer(&mut self, time: &Slot) -> Result<()> {
+    /// Called after a TIME slot outside our buffers. A buffer starts TIME,
+    /// BUFFER and ends BUFFER_END, all stamped with the owner. Every cursor
+    /// checks the same framing, so each buffer has exactly one taker: a
+    /// foreign one is skipped, our own is taken whole, a bad one slot by slot.
+    fn enter_buffer(&mut self, time: &Slot) -> Result<()> {
         let next = match self.slots.next() {
             Some(Ok(slot)) => slot,
-            Some(Err(err)) => return Err(err),
-            None => return Ok(()),
+            other => {
+                self.peeked = other;
+                return Ok(());
+            }
         };
         let num_events = next.data[1];
         let frames_buffer = is_control(&next, BUFFER)
             && next.cpu() == time.cpu()
             && (3..=MAX_BUFFER_EVENTS).contains(&num_events);
+        self.peeked = Some(Ok(next));
         if !frames_buffer {
-            self.peeked = Some(next);
             return Ok(());
         }
+        let body = self.slots.offset();
         let to_last = i64::from(num_events - 3) * SLOT_LEN as i64;
         self.slots.seek_relative(to_last)?;
-        let ends_buffer = matches!(self.slots.next(),
-            Some(Ok(last)) if is_control(&last, BUFFER_END) && last.cpu() == time.cpu());
-        if !ends_buffer {
-            // Framing is off: rescan the would-be buffer slot by slot.
-            self.slots.seek_relative(-to_last - SLOT_LEN as i64)?;
+        let ends_buffer = match self.slots.next() {
+            Some(Ok(last)) => is_control(&last, BUFFER_END) && last.cpu() == time.cpu(),
+            Some(Err(err @ KevError::Io(_))) => return Err(err),
+            // Past the end, maybe mid-slot: rescan from the body to report it.
+            _ => return Ok(self.slots.seek_to(body)?),
+        };
+        if ends_buffer && time.cpu() != self.cpu {
+            self.peeked = None;
+            return Ok(());
+        }
+        self.slots.seek_relative(-to_last - SLOT_LEN as i64)?;
+        if ends_buffer {
+            // BUFFER (peeked), the body and BUFFER_END.
+            self.own_left = num_events - 1;
         }
         Ok(())
     }
@@ -171,18 +198,22 @@ impl<R: Read + Seek> Iterator for CpuSlots<R> {
 
     fn next(&mut self) -> Option<Self::Item> {
         loop {
-            let slot = match self.peeked.take().map(Ok).or_else(|| self.slots.next())? {
+            let slot = match self.peeked.take().or_else(|| self.slots.next())? {
                 Ok(slot) => slot,
                 Err(err) => return self.surface(err),
             };
-            let cpu = slot.cpu();
-            if cpu == self.cpu || (cpu >= self.cpu_num && self.reports_shared()) {
+            if self.own_left > 0 {
+                self.own_left -= 1;
                 return Some(Ok(slot));
             }
+            let cpu = slot.cpu();
             if cpu < self.cpu_num && is_control(&slot, TIME) {
-                if let Err(err) = self.skip_buffer(&slot) {
+                if let Err(err) = self.enter_buffer(&slot) {
                     return self.surface(err);
                 }
+            }
+            if cpu == self.cpu || (cpu >= self.cpu_num && self.reports_shared()) {
+                return Some(Ok(slot));
             }
         }
     }

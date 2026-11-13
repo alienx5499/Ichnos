@@ -182,37 +182,42 @@ fn mutex_lock_fields_name_the_owner() {
     }
 }
 
-/// The `--lock sem` capture, read in file order: as many events as
-/// traceprinter shows, and each semaphore wait entry carries its `sync_p`.
-///
-/// shortcut: `SortedReader` drops one slot here, stamped CPU 1 but written
-/// inside CPU 0's buffer (offset 157789), because it skips foreign buffers
-/// whole. Fix that skip, then compare this capture event by event like bad
-/// and fixed.
+/// The `--lock sem` capture lines up event by event, including the CPU 1
+/// event the kernel wrote inside CPU 0's buffer (offset 157789), and each
+/// semaphore wait entry carries its `sync_p`.
 #[test]
 fn sem_events_and_wait_addresses_match() {
-    let kev = fixture("inversion-sem.kev");
-    let (_, printed) = printed(&fixture("inversion-sem.traceprinter.txt"));
-    let file = std::io::BufReader::new(std::fs::File::open(&kev).unwrap());
-    let events: Vec<Event> = KevReader::new(file).unwrap().map(|e| e.unwrap()).collect();
-    assert_eq!(events.len(), printed.len());
-    assert_eq!(common::sorted_events(&kev).len(), printed.len() - 1);
-    let by_time: BTreeMap<(u32, u8, &str), &Printed> = printed
-        .iter()
-        .filter(|p| p.label == "KER_CALL")
-        .map(|p| ((p.lsb, p.cpu, p.name.as_str()), p))
-        .collect();
+    let c = capture("sem");
+    assert_eq!(assert_same_events(&c.events, &c.printed), 24_840);
+    assert!(c.events.iter().any(|e| e.offset == 157_789 && e.cpu == 1));
     let mut checked = 0;
-    for e in &events {
+    for (e, p) in pairs(&c) {
         let EventKind::KernelCall(call) = &e.kind else {
             continue;
         };
         if let Some(sync_p) = call.sem_wait_sync_p() {
-            let p = by_time[&(e.time.lsb(), e.cpu, "SYNC_SEM_WAIT/85")];
             let want = format!("sync_p:0x{sync_p:016x}");
             assert!(p.fields.contains(&want), "{e}: {:?}", p.fields);
             checked += 1;
         }
     }
     assert!(checked > 30, "{checked} sem waits");
+}
+
+/// Both readers yield every event exactly once, whichever buffer holds it.
+#[test]
+fn sorted_reader_keeps_every_file_event() {
+    for name in ["boot", "inversion-bad", "inversion-fixed", "inversion-sem"] {
+        let kev = fixture(&format!("{name}.kev"));
+        let file = std::io::BufReader::new(std::fs::File::open(&kev).unwrap());
+        let key = |e: &Event| (e.offset, e.cpu);
+        let mut file_order: Vec<_> = KevReader::new(file)
+            .unwrap()
+            .map(|e| key(&e.unwrap()))
+            .collect();
+        let mut sorted: Vec<_> = common::sorted_events(&kev).iter().map(key).collect();
+        file_order.sort_unstable();
+        sorted.sort_unstable();
+        assert_eq!(sorted, file_order, "{name}");
+    }
 }
