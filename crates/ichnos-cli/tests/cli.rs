@@ -213,3 +213,47 @@ fn sem_run_reports_stalls_and_fails_the_gate() {
     assert!(stdout(&strict).contains("FAIL    no_sem_stalls        1 of 1 run(s)"));
     assert!(!stdout(&gate(&[])).contains("no_sem_stalls"));
 }
+
+#[test]
+fn ipc_run_reports_message_passing_inversions_and_gates_them() {
+    let bad = fixture("inversion-ipc-bad.kev");
+    let fixed = fixture("inversion-ipc-fixed.kev");
+    let text = stdout(&ichnos(&["report", &bad]));
+    assert!(
+        text.contains("Message-passing inversions: 74, worst 25.05 ms"),
+        "{text}"
+    );
+    assert!(text.contains("0x1   0x40000001  tid 2 prio 10  tid 4 prio 30  tid 3 prio 20"));
+    let md = stdout(&ichnos(&["report", &bad, "--format", "md"]));
+    assert!(md.contains("#### Message-passing inversions: 74"), "{md}");
+    let json = ichnos(&["report", &bad, "--format", "json"]);
+    let json: serde_json::Value = serde_json::from_slice(&json.stdout).unwrap();
+    assert_eq!(json["ipc_inversions"].as_array().unwrap().len(), 74);
+    let text = stdout(&ichnos(&["report", &fixed]));
+    assert!(!text.contains("Message-passing inversions"), "{text}");
+    assert!(text.contains("Message-passing boosts: 1"), "{text}");
+    assert!(
+        text.contains("tid 2 prio 10 -> 30  tid 4 prio 30"),
+        "{text}"
+    );
+    let mutex = stdout(&ichnos(&["report", &fixture("inversion-bad.kev")]));
+    assert!(!mutex.contains("Message-passing"), "{mutex}");
+
+    let base = tmp("ipc-baseline.json").display().to_string();
+    let out = ichnos(&["baseline", &fixed, "-o", &base]);
+    assert_eq!(out.status.code(), Some(0), "{out:?}");
+    let gate = |trace: &str, extra: &[&str]| {
+        let mut args = vec!["gate", trace, "--baseline", &base];
+        args.extend(extra);
+        ichnos(&args)
+    };
+    let strict = gate(&bad, &["--fail-on-inversion"]);
+    assert_eq!(strict.status.code(), Some(1), "{strict:?}");
+    assert!(stdout(&strict).contains("FAIL    no_ipc_inversions    1 of 1 run(s)"));
+    let ok = gate(&fixed, &["--fail-on-inversion"]);
+    assert_eq!(ok.status.code(), Some(0), "{ok:?}");
+    assert!(stdout(&ok).contains("pass    no_ipc_inversions    no message-passing"));
+    assert!(!stdout(&gate(&bad, &[])).contains("no_ipc_inversions"));
+    let mutex = gate(&fixture("inversion-bad.kev"), &["--fail-on-inversion"]);
+    assert!(!stdout(&mutex).contains("no_ipc_inversions"));
+}

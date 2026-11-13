@@ -20,7 +20,7 @@ use ichnos_core::{Inversion, Stats, Summary, ThreadPrio, WaitStat};
 use std::path::Path;
 
 /// Longer lists are cut so a PR comment stays readable; JSON has them all.
-const MAX_ROWS: usize = 20;
+pub(crate) const MAX_ROWS: usize = 20;
 
 pub fn report(path: &Path, s: &Summary) -> Vec<Block> {
     let mut out = vec![Block::Title(format!("ichnos report: {}", path.display()))];
@@ -28,6 +28,7 @@ pub fn report(path: &Path, s: &Summary) -> Vec<Block> {
     out.extend(inversions(s));
     out.extend(boosts(s));
     out.extend(sem_stalls(s));
+    out.extend(crate::report_ipc::ipc(s));
     out.extend(markers(s));
     out.extend(waits(s));
     out
@@ -51,7 +52,7 @@ pub fn inversion_lines(s: &Summary) -> Vec<String> {
         .collect()
 }
 
-fn thread(t: &ThreadPrio) -> String {
+pub(crate) fn thread(t: &ThreadPrio) -> String {
     format!("tid {} prio {}", t.tid, t.priority)
 }
 
@@ -206,7 +207,7 @@ fn sem_stalls(s: &Summary) -> Vec<Block> {
     out
 }
 
-fn more(len: usize) -> Option<Block> {
+pub(crate) fn more(len: usize) -> Option<Block> {
     (len > MAX_ROWS)
         .then(|| Block::Line(format!("... {} more (see --format json)", len - MAX_ROWS)))
 }

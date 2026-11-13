@@ -24,6 +24,7 @@ mod gate;
 mod load;
 mod mcp;
 mod report;
+mod report_ipc;
 #[cfg(feature = "tui")]
 mod tui;
 mod units;
