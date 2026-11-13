@@ -137,14 +137,18 @@ impl Assembler {
     }
 
     fn start(&mut self, slot: &Slot) -> RawEvent {
+        let combine = slot.part() != Part::Simple;
+        // Most combine events are a wide-mode pair: room for both slots up front.
+        let mut words = Vec::with_capacity(if combine { 4 } else { 2 });
+        words.extend_from_slice(&slot.data);
         RawEvent {
             cpu: slot.cpu(),
             class: slot.class(),
             code: slot.code(),
             injected: slot.injected(),
-            combine: slot.part() != Part::Simple,
+            combine,
             cycles: self.timestamp(slot),
-            words: slot.data.to_vec(),
+            words,
             offset: slot.offset,
         }
     }
