@@ -39,6 +39,7 @@ mod error;
 mod event;
 mod header;
 mod kercall;
+mod msg;
 mod reader;
 mod slot;
 mod sorted;
@@ -52,6 +53,7 @@ pub use event::{
 };
 pub use header::TraceHeader;
 pub use kercall::{KernelCall, MutexArgs, Phase};
+pub use msg::MsgCall;
 pub use reader::KevReader;
 pub use sorted::SortedReader;
 pub use thread::ThreadState;
