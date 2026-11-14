@@ -171,3 +171,11 @@ fn worst_ipc_inversion_fails_the_gate() {
         }
     );
 }
+
+#[test]
+fn verdict_fails_on_any_failed_check() {
+    let v = Verdict::of([Status::Pass, Status::Skip, Status::Fail]);
+    assert_eq!((v.failed, v.total, v.passed()), (1, 3, false));
+    assert!(Verdict::of([Status::Pass, Status::Skip]).passed());
+    assert!(passed(&[]));
+}

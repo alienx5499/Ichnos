@@ -47,7 +47,7 @@ mod sync;
 mod timeline;
 
 pub use analyze::{analyze, AnalysisError, Analyzer, Config, Scope};
-pub use gate::{gate, Check, Detail, GateOptions, Status};
+pub use gate::{gate, passed, Check, Detail, GateOptions, Status, Verdict};
 pub use inversion::{Boost, Inversion, InversionFinder, ThreadPrio};
 pub use ipc::{IpcBoost, IpcFinder, IpcFindings, IpcInversion};
 pub use lanes::{lanes, Lane, LaneBuilder, Segment};

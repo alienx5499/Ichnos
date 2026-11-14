@@ -81,6 +81,31 @@ impl Check {
     }
 }
 
+/// The overall result of a gate: it passes when no check failed.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct Verdict {
+    pub failed: usize,
+    pub total: usize,
+}
+
+impl Verdict {
+    pub fn of(statuses: impl IntoIterator<Item = Status>) -> Self {
+        statuses.into_iter().fold(Self::default(), |v, s| Self {
+            failed: v.failed + usize::from(s == Status::Fail),
+            total: v.total + 1,
+        })
+    }
+
+    pub fn passed(&self) -> bool {
+        self.failed == 0
+    }
+}
+
+/// Whether `checks` pass as a whole.
+pub fn passed(checks: &[Check]) -> bool {
+    Verdict::of(checks.iter().map(|c| c.status)).passed()
+}
+
 /// The median of the candidate runs must stay within `max_regress` of the
 /// baseline median; medians keep one noisy QEMU run from deciding.
 pub fn gate(base: &Baseline, runs: &[Summary], options: &GateOptions) -> Vec<Check> {

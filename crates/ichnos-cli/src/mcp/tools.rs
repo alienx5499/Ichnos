@@ -21,7 +21,7 @@ use super::schema::{DEFAULT_LIMIT, MAX_LIMIT};
 use super::{RpcError, INVALID_PARAMS};
 use crate::{doc, gate, load, report, units};
 use anyhow::{bail, Result};
-use ichnos_core::{Config, GateOptions, Scope, Status, Summary};
+use ichnos_core::{Config, GateOptions, Scope, Summary};
 use serde::Deserialize;
 use serde_json::{json, Value};
 use std::path::{Path, PathBuf};
@@ -196,15 +196,11 @@ fn run_gate(traces: &[PathBuf], baseline: &Path, options: &GateOptions, config: 
     let rows: Vec<Value> = checks
         .iter()
         .map(|c| {
-            let status = match c.status {
-                Status::Pass => "pass",
-                Status::Fail => "fail",
-                Status::Skip => "skip",
-            };
+            let status = gate::status_word(c.status).to_lowercase();
             json!({"check": c.name, "status": status, "message": c.message})
         })
         .collect();
-    let passed = !checks.iter().any(gate::Line::failed);
+    let passed = gate::verdict(&checks).passed();
     let text = gate::text(&checks, traces.len());
     Ok((text, json!({"passed": passed, "checks": rows})))
 }

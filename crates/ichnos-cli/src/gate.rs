@@ -16,7 +16,7 @@
 
 use crate::doc::{self, Block};
 use crate::units::ns;
-use ichnos_core::{Check, Detail, Status, Unit};
+use ichnos_core::{Check, Detail, Status, Unit, Verdict};
 
 /// One check with its detail written out.
 pub struct Line {
@@ -135,24 +135,45 @@ fn message(detail: &Detail) -> String {
     }
 }
 
-pub fn text(lines: &[Line], runs: usize) -> String {
-    let failed = lines.iter().filter(|c| c.failed()).count();
-    let rows = lines
+/// A check's result as the gate table shows it; a failure stands out.
+pub fn status_word(status: Status) -> &'static str {
+    match status {
+        Status::Pass => "pass",
+        Status::Fail => "FAIL",
+        Status::Skip => "skip",
+    }
+}
+
+pub fn verdict(lines: &[Line]) -> Verdict {
+    Verdict::of(lines.iter().map(|l| l.status))
+}
+
+/// `PASS`, or `FAIL` with how many checks failed.
+pub fn verdict_words(v: Verdict) -> String {
+    if v.passed() {
+        "PASS".to_string()
+    } else {
+        format!("FAIL, {} of {} checks failed", v.failed, v.total)
+    }
+}
+
+/// One table row per check: result, name, message.
+pub fn rows(lines: &[Line]) -> Vec<Vec<String>> {
+    lines
         .iter()
         .map(|c| {
-            let status = match c.status {
-                Status::Pass => "pass",
-                Status::Fail => "FAIL",
-                Status::Skip => "skip",
-            };
-            vec![status.into(), c.name.into(), c.message.clone()]
+            vec![
+                status_word(c.status).into(),
+                c.name.into(),
+                c.message.clone(),
+            ]
         })
-        .collect();
-    let verdict = if failed == 0 {
-        "gate: PASS".to_string()
-    } else {
-        format!("gate: FAIL, {failed} of {} checks failed", lines.len())
-    };
+        .collect()
+}
+
+pub fn text(lines: &[Line], runs: usize) -> String {
+    let rows = rows(lines);
+    let verdict = format!("gate: {}", verdict_words(verdict(lines)));
     let blocks = [
         Block::Title(format!("ichnos gate: {runs} candidate trace(s)")),
         Block::Table {

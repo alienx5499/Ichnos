@@ -18,8 +18,9 @@
 use super::app::{App, Tab};
 use super::timeline;
 use crate::doc::clean;
+use crate::gate;
 use crate::units::ns;
-use ichnos_core::{Lane, Status, ThreadPrio};
+use ichnos_core::{Lane, ThreadPrio};
 use ratatui::layout::{Constraint, Layout, Rect};
 use ratatui::style::{Color, Modifier, Style};
 use ratatui::text::Line;
@@ -218,23 +219,11 @@ fn gate(frame: &mut Frame, area: Rect, app: &App) {
         );
         return;
     };
-    let failed = lines.iter().filter(|l| l.failed()).count();
-    let title = match failed {
-        0 => "Gate: PASS".to_string(),
-        n => format!("Gate: FAIL, {n} of {} checks failed", lines.len()),
-    };
-    let rows = lines.iter().map(|l| {
-        let status = match l.status {
-            Status::Pass => "pass",
-            Status::Fail => "FAIL",
-            Status::Skip => "skip",
-        };
-        vec![status.into(), l.name.into(), l.message.clone()]
-    });
+    let title = format!("Gate: {}", gate::verdict_words(gate::verdict(lines)));
     // the detail column is cut at the screen edge; the selected one wraps below
     let [top, bottom] = Layout::vertical([Constraint::Min(0), Constraint::Length(5)]).areas(area);
     let header = ["result", "check", "detail"];
-    grid(frame, top, &title, &header, rows.collect(), app.row);
+    grid(frame, top, &title, &header, gate::rows(lines), app.row);
     if let Some(line) = lines.get(app.row) {
         frame.render_widget(
             Paragraph::new(clean(&line.message))

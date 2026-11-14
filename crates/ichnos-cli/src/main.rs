@@ -244,7 +244,8 @@ fn run(cli: Cli) -> Result<ExitCode> {
         } => {
             let base = load::baseline(&baseline)?;
             let summaries = load::summarize_all(&traces, &analysis.config())?;
-            let checks = gate::lines(&ichnos_core::gate(&base, &summaries, &rules.options()));
+            let raw = ichnos_core::gate(&base, &summaries, &rules.options());
+            let checks = gate::lines(&raw);
             print!("{}", gate::text(&checks, traces.len()));
             if std::env::var("GITHUB_ACTIONS").is_ok_and(|v| v == "true") {
                 print!("{}", ci::annotations(&checks));
@@ -253,7 +254,7 @@ fn run(cli: Cli) -> Result<ExitCode> {
                 std::fs::write(&path, ci::junit(&checks))
                     .with_context(|| format!("{}: cannot write JUnit report", path.display()))?;
             }
-            if checks.iter().any(gate::Line::failed) {
+            if !ichnos_core::passed(&raw) {
                 return Ok(ExitCode::from(1));
             }
         }
