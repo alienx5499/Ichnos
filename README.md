@@ -1,6 +1,6 @@
 # ichnos
 
-![ichnos: a tracker reads footprints in the snow while a messenger waits at a one-lane bridge](docs/img/hero.webp)
+<img width="3198" height="1800" alt="ichnos: a tracker reads footprints in the snow while a messenger waits at a one-lane bridge" src="https://github.com/user-attachments/assets/0df8022a-fd6d-44c0-a587-9625aa97b2a1" />
 
 ichnos reads a QNX 8.0 `tracelogger` capture on the host, names every priority inversion in it (mutex, semaphore and message passing) with the threads involved, reports control-loop latency, and fails the CI build when either gets worse.
 
@@ -20,9 +20,11 @@ Over 20 runs of each mutex mode in one boot (min / median / max), high's worst l
 
 These captures come from QEMU in software emulation (TCG) on a Mac, not from real hardware. Compare bad against fixed from the same setup; do not read any number here as a hardware latency.
 
-![Record with tracelogger, carry the .kev to the host, ichnos reads it, names the inversion, and the gate fails the build](docs/img/how-it-works.webp)
+<img width="2700" height="900" alt="Record with tracelogger, carry the .kev to the host, ichnos reads it, names the inversion, and the gate fails the build" src="https://github.com/user-attachments/assets/f0110547-c4b2-4dcd-9c75-3b6fb083fb2d" />
 
 ## Why this matters
+
+<img width="3198" height="1800" alt="A messenger with an orange flag waits at one end of a one-lane stone bridge while an ox cart stands at the far end, its driver bent over a lantern, under a sundial cut into the cliff" src="https://github.com/user-attachments/assets/691002db-d380-4057-b2bb-e334f84e9fa4" />
 
 Priority inversion happens when a high-priority thread waits for a resource held by a low-priority thread, and a medium-priority thread that needs nothing from either keeps the low one off the CPU. The high thread ends up waiting on the medium one, and no single line of code looks wrong. In 1997 this kept resetting the computer of NASA's Mars Pathfinder lander on Mars: a low-priority task held a mutual exclusion semaphore that the high-priority bus distribution task needed, medium-priority tasks preempted the low one, the scheduler task found the bus cycle unfinished, and the spacecraft reset. JPL fixed it from Earth by changing the semaphore's creation flags to enable priority inheritance ([Glenn Reeves, "What really happened on Mars?"](https://www.cs.unc.edu/~anderson/teach/comp790/papers/mars_pathfinder_long_version.html)).
 
@@ -180,7 +182,7 @@ To build only the workload, inside the container: `. ~/qnx800/qnxsdp-env.sh && m
 
 ## How it is built
 
-![ichnos-cli depends on ichnos-core, which depends on ichnos-kev; the trace comes from tracelogger on a QNX 8.0 target in QEMU](docs/img/architecture.webp)
+<img width="2398" height="1500" alt="ichnos-cli depends on ichnos-core, which depends on ichnos-kev; the trace comes from tracelogger on a QNX 8.0 target in QEMU" src="https://github.com/user-attachments/assets/9b3aac5d-0abd-437e-8bb3-f77452bfe839" />
 
 `ichnos-kev` reads the `.kev` file as a stream, `ichnos-core` turns events into inversions, boosts and latency statistics without any I/O, and `ichnos-cli` handles files, output formats and exit codes.
 
