@@ -144,7 +144,7 @@ The demo workload in `qnx/workload/src/` uses native QNX calls on purpose, and t
 | Thread states `MUTEX`, `SEM`, `SEND`, `REPLY`, `RECEIVE` with priority | `crates/ichnos-kev/src/thread.rs`, `ThreadState`; `crates/ichnos-kev/src/decode.rs` | Who blocked, on what, for how long, and who ran meanwhile. |
 | `traceprinter` from the SDP | `fixtures/*.traceprinter.txt`; `crates/ichnos-kev/tests/golden.rs`, `golden_wide.rs`, `golden_ipc.rs` | Golden tests compare the decoder event by event with QNX's own trace printer. |
 
-The low and medium demo threads busy-wait on purpose (`spin_for_us` in `qnx.hpp`): they stand in for CPU work, and the scenario needs real CPU contention. The control loop itself does not poll; it blocks in `MsgReceivePulse` until the timer pulse arrives.
+The low and medium demo threads busy-wait on purpose (`spin_for_us` in `qnx.hpp`): they stand in for CPU work, and the scenario needs real CPU contention. The control loop spins only for its 200 us of work; between periods it blocks in `MsgReceivePulse` until the timer pulse arrives, with no busy-wait.
 
 ## Build and run
 
