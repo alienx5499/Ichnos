@@ -15,6 +15,7 @@ A C++20 program that sets up a priority inversion on purpose, using native QNX c
 - `--mode bad` makes the mutex with `PTHREAD_PRIO_NONE`. When medium preempts low while low holds the mutex, high waits out the rest of medium's burst. QNX mutexes default to `PTHREAD_PRIO_INHERIT`, so bad mode has to ask for this on purpose.
 - `--mode fixed` uses `PTHREAD_PRIO_INHERIT`. While high is blocked, low runs at priority 30, so high only waits for low's 2 ms critical section.
 - `--lock sem` runs the same scenario on a binary POSIX semaphore (`sem_init` to 1, `sem_wait`, `sem_post`) in place of the mutex. See [Semaphore variant](#semaphore-variant---lock-sem).
+- `--lock ipc` turns low into a message-passing server and has high send it a message in place of taking the mutex. `--mode` picks the server's channel flags. See [Message-passing variant](#message-passing-variant---lock-ipc).
 
 Each run lasts 3 s and prints a summary line. The deadline is 5 ms, counted from the moment the control loop wakes.
 
@@ -24,12 +25,14 @@ The program writes user events with `TraceEvent()`. String events use `_NTO_TRAC
 
 | Code | Kind | Payload |
 |------|------|---------|
-| 1  | string | `ichnos-demo <mode=bad\|mode=fixed\|lock=sem> period_us=10000 deadline_us=5000` |
+| 1  | string | `ichnos-demo <mode=bad\|mode=fixed\|lock=sem\|lock=ipc> period_us=10000 deadline_us=5000`, plus ` mode=bad\|mode=fixed` at the end for ipc |
 | 2  | string | summary line (loops, misses, max wake, max lock wait, max response) |
 | 10 | loop start | seq, wake latency in us (wake time minus ideal release) |
 | 11 | loop end | seq, response in us (end minus wake) |
 | 12 | deadline miss | seq, response in us |
 | 20 / 21 / 22 | lock request / acquired / released | role (0 low, 1 medium, 2 high), seq |
+
+With `--lock ipc`, 20 and 21 bracket high's `MsgSend` and 22 follows its 200 us of work. `TraceEvent` logs a string whose length is a multiple of 4 without its terminator, and traceprinter then shows raw words, so the program adds one trailing space to such strings.
 
 ## Build and capture
 
@@ -42,11 +45,11 @@ qnx/capture/capture.sh
 The script:
 
 1. Builds `workload/build/ichnos-demo` with `q++ -Vgcc_ntoaarch64le` inside the container.
-2. Builds a QEMU aarch64le image with `mkqnximage` in `capture/vm/`, which git ignores. The image copies the binary to `/data`. At boot it waits 10 s, then runs `tracelogger -w -s 6` around `ichnos-demo --mode bad`, again around `--mode fixed` and again around `--lock sem`, and prints each `.kev` file as base64 between markers.
+2. Builds a QEMU aarch64le image with `mkqnximage` in `capture/vm/`, which git ignores. The image copies the binary to `/data`. At boot it waits 10 s, then runs `tracelogger -w -n 0 -s 8` around `ichnos-demo --mode bad`, again around `--mode fixed`, `--lock sem`, `--lock ipc --mode bad` and `--lock ipc --mode fixed`, and prints each `.kev` file as base64 between markers. `-n 0` lifts tracelogger's buffer cap and 8 s outlasts the run, so the run-end marker is always in the trace.
 3. Boots the image on the host with QEMU and waits up to `BOOT_TIMEOUT` seconds (default 600).
-4. Decodes `fixtures/inversion-bad.kev`, `fixtures/inversion-fixed.kev` and `fixtures/inversion-sem.kev`, then checks each one with the SDP host `traceprinter`. The check passes only if the trace parses and contains this program's start and end markers.
+4. Decodes `fixtures/inversion-{bad,fixed,sem,ipc-bad,ipc-fixed}.kev`, then checks each one with the SDP host `traceprinter`. The check passes only if the trace parses and contains this program's start and end markers.
 
-You can run it again. Each run rebuilds the image and overwrites the fixtures. `CAPTURE_TAGS=sem qnx/capture/capture.sh` records only the semaphore trace and leaves the other two alone. All fixtures are wide-mode captures, and `fixtures/inversion-{bad,fixed,sem}.traceprinter.txt` hold the output of the SDP host `traceprinter -f <trace>` that the `ichnos-kev` golden tests compare against.
+You can run it again. Each run rebuilds the image and overwrites the fixtures. `CAPTURE_TAGS` picks the runs: `CAPTURE_TAGS=sem qnx/capture/capture.sh` records only the semaphore trace and `CAPTURE_TAGS="ipc-bad ipc-fixed"` only the two message-passing ones, leaving the others alone. The bad, fixed and sem fixtures were recorded with the older `-s 6` and no `-n`. All fixtures are wide-mode captures, and `fixtures/inversion-*.traceprinter.txt` hold the output of the SDP host `traceprinter -f <trace>` that the `ichnos-kev` golden tests compare against.
 
 ### Repeated runs
 
@@ -80,6 +83,23 @@ In `fixtures/inversion-sem.kev` the program reports 12 deadline misses in 300 lo
 - one 992 ns piece where another process's priority 21 thread ran on CPU 1, which the demo's main thread had used.
 
 `--min-inversion` hides short stalls too, and `--fail-on-inversion` adds a `no_sem_stalls` gate check for traces that wait on semaphores.
+
+## Message-passing variant (`--lock ipc`)
+
+QNX servers receive on channels. By default a server thread runs at the priority of the client whose message it received (priority inheritance over `MsgSend`/`MsgReceive`); a channel created with `_NTO_CHF_FIXED_PRIORITY` turns that off. With `--lock ipc`, low (priority 10) is a server on its own channel: `MsgReceive`, spin 2 ms, `MsgReply`. High connects with `ConnectAttach` and does one `MsgSend` per period where it took the mutex before. Medium bursts as before.
+
+- `--mode bad` creates the channel with `_NTO_CHF_FIXED_PRIORITY`. The server picks up high's message at priority 10, medium preempts it, and high waits in `REPLY` for the rest of medium's burst. When high sends before the server has called `MsgReceive` again, high waits in `SEND` instead.
+- `--mode fixed` creates it with no flags. The server picks up the message at priority 30, runs ahead of medium and replies within about 2 ms.
+
+| | ipc bad | ipc fixed |
+|---|---|---|
+| deadline misses | 72 of 299 loops | 0 of 300 |
+| max wait for the reply | 27,124 us | 2,098 us |
+| max response | 27,340 us | 2,338 us |
+
+In `fixtures/inversion-ipc-bad.kev` ichnos reports 74 message-passing inversions: client tid 4 (priority 30) waiting on server tid 2 (priority 10) on channel 1 through connection 0x40000001. 71 of them are medium's bursts (tid 3, priority 20, CPU 0), worst 25.05 ms; 3 are pieces under 0.2 ms where priority 21 threads of other processes ran. In `fixtures/inversion-ipc-fixed.kev` it reports none and one server boost, tid 2 from priority 10 to 30. QNX leaves the server at the inherited 30 while it waits in `RECEIVE` again, so only the first message shows the rise.
+
+The demo's server passes no info buffer to `MsgReceive`, so the receive exit does not name the client. ichnos takes the server from the thread that leaves `RECEIVE` inside the client's `MSG_SENDV` on the same CPU, and for a client in `SEND` the thread last seen receiving on the channel that connection reached before. procnto (pid 1) is not counted as a server: it always runs a call at its caller's priority. `--fail-on-inversion` adds a `no_ipc_inversions` gate check for runs with message waits whose server waited below its client.
 
 ## Run-to-run spread
 
