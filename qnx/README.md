@@ -17,7 +17,7 @@ A C++20 program that sets up a priority inversion on purpose, using native QNX c
 - `--lock sem` runs the same scenario on a binary POSIX semaphore (`sem_init` to 1, `sem_wait`, `sem_post`) in place of the mutex. See [Semaphore variant](#semaphore-variant---lock-sem).
 - `--lock ipc` turns low into a message-passing server and has high send it a message in place of taking the mutex. `--mode` picks the server's channel flags. See [Message-passing variant](#message-passing-variant---lock-ipc).
 
-Each run lasts 3 s and prints a summary line. The deadline is 5 ms, counted from the moment the control loop wakes.
+Each run lasts 3 s and prints a summary line. The deadline is 5 ms, counted from the moment the control loop wakes. Low and medium busy-wait (`spin_for_us` in `qnx.hpp`) on purpose: they stand in for CPU work, and the scenario needs real contention for CPU 0. High spins only for its 200 us of work; between periods it blocks in `MsgReceivePulse` until the timer pulse arrives, with no busy-wait.
 
 ### Trace markers
 
@@ -36,7 +36,7 @@ With `--lock ipc`, 20 and 21 bracket high's `MsgSend` and 22 follows its 200 us 
 
 ## Build and capture
 
-You need the `qnx-build` container running (QNX SDP 8.0, with host `$HOME` mounted at `/home/$USER`) and `qemu-system-aarch64` on the host.
+You need the `qnx-build` container running (QNX SDP 8.0.0, with host `$HOME` mounted at `/home/$USER`) and `qemu-system-aarch64` on the host.
 
 ```sh
 qnx/capture/capture.sh
@@ -46,7 +46,7 @@ The script:
 
 1. Builds `workload/build/ichnos-demo` with `q++ -Vgcc_ntoaarch64le` inside the container.
 2. Builds a QEMU aarch64le image with `mkqnximage` in `capture/vm/`, which git ignores. The image copies the binary to `/data`. At boot it waits 10 s, then runs `tracelogger -w -n 0 -s 8` around `ichnos-demo --mode bad`, again around `--mode fixed`, `--lock sem`, `--lock ipc --mode bad` and `--lock ipc --mode fixed`, and prints each `.kev` file as base64 between markers. `-n 0` lifts tracelogger's buffer cap and 8 s outlasts the run, so the run-end marker is always in the trace.
-3. Boots the image on the host with QEMU and waits up to `BOOT_TIMEOUT` seconds (default 600).
+3. Boots the image on the host with `qemu-system-aarch64 -machine virt-8.2 -cpu cortex-a710 -smp 2 -m 1G` (I used QEMU 11.1.3) and waits up to `BOOT_TIMEOUT` seconds (default 600).
 4. Decodes `fixtures/inversion-{bad,fixed,sem,ipc-bad,ipc-fixed}.kev`, then checks each one with the SDP host `traceprinter`. The check passes only if the trace parses and contains this program's start and end markers.
 
 You can run it again. Each run rebuilds the image and overwrites the fixtures. `CAPTURE_TAGS` picks the runs: `CAPTURE_TAGS=sem qnx/capture/capture.sh` records only the semaphore trace and `CAPTURE_TAGS="ipc-bad ipc-fixed"` only the two message-passing ones, leaving the others alone. The bad, fixed and sem fixtures were recorded with the older `-s 6` and no `-n`. All fixtures are wide-mode captures, and `fixtures/inversion-*.traceprinter.txt` hold the output of the SDP host `traceprinter -f <trace>` that the `ichnos-kev` golden tests compare against.
@@ -115,4 +115,4 @@ Every bad run misses deadlines and every fixed run misses none. The worst lock w
 
 ## Caveat: timings are relative
 
-QEMU runs here in software emulation (TCG) on a Mac, not on real hardware. The timer pulse jitters by several milliseconds (wake latency reaches about 7 ms in both modes). That is why the deadline counts from wake-up. Compare bad against fixed from the same setup; do not read any number here as a hardware latency.
+QEMU runs here in software emulation (TCG) on a Mac, not on real hardware. The timer pulse jitters by several milliseconds (wake latency reaches about 7 ms in fixed mode, where no loop overruns; in bad mode a 25 ms overrun also delays the next wake-up, up to 16.7 ms in the committed fixture). That is why the deadline counts from wake-up. Compare bad against fixed from the same setup; do not read any number here as a hardware latency.
