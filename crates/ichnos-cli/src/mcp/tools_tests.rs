@@ -113,3 +113,27 @@ fn gate_matches_the_cli_messages() {
         .unwrap()
         .contains("not an ichnos baseline"));
 }
+
+#[test]
+fn list_inversions_adds_message_passing_ones_only_when_present() {
+    let args = |name| json!({"path": fixture(name), "limit": 3});
+    let r = call("list_inversions", args("inversion-ipc-bad.kev")).unwrap();
+    let data = &r["structuredContent"];
+    assert_eq!(
+        (data["total"].clone(), data["ipc_total"].clone()),
+        (json!(0), json!(74))
+    );
+    let shown = data["ipc_inversions"].as_array().unwrap();
+    assert_eq!(shown.len(), 3);
+    assert_eq!(shown[0]["server"]["priority"], 10);
+    assert!(r["content"][0]["text"]
+        .as_str()
+        .unwrap()
+        .ends_with("74 message-passing inversion(s); first 3 in ipc_inversions"));
+    let path = json!({"path": fixture("inversion-ipc-bad.kev")});
+    let r = call("summarize_trace", path).unwrap();
+    let omitted = &r["structuredContent"]["omitted"];
+    assert_eq!(omitted["ipc_inversions"], json!(74 - DEFAULT_LIMIT));
+    let r = call("list_inversions", args("inversion-bad.kev")).unwrap();
+    assert!(r["structuredContent"].get("ipc_total").is_none());
+}

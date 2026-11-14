@@ -123,14 +123,18 @@ type Ran = Result<(String, Value)>;
 fn summarize(path: &Path, config: &Config) -> Ran {
     let mut s = read(path, config)?;
     let text = doc::text(&report::report(path, &s));
-    let omitted = json!({
+    let mut omitted = json!({
         "inversions": s.inversions.len().saturating_sub(DEFAULT_LIMIT),
         "boosts": s.boosts.len().saturating_sub(DEFAULT_LIMIT),
         "threads": s.threads.len().saturating_sub(DEFAULT_LIMIT),
     });
+    if !s.ipc_inversions.is_empty() {
+        omitted["ipc_inversions"] = json!(s.ipc_inversions.len().saturating_sub(DEFAULT_LIMIT));
+    }
     s.inversions.truncate(DEFAULT_LIMIT);
     s.boosts.truncate(DEFAULT_LIMIT);
     s.threads.truncate(DEFAULT_LIMIT);
+    s.ipc_inversions.truncate(DEFAULT_LIMIT);
     Ok((text, json!({"summary": s, "omitted": omitted})))
 }
 
@@ -148,7 +152,18 @@ fn inversions(path: &Path, config: &Config, limit: usize) -> Ran {
     if omitted > 0 {
         text.push(format!("{omitted} more omitted; raise limit to see them"));
     }
-    let data = json!({"total": s.inversions.len(), "omitted": omitted, "inversions": entries});
+    let mut data = json!({"total": s.inversions.len(), "omitted": omitted, "inversions": entries});
+    // message-passing inversions come after, only when the trace has some
+    if !s.ipc_inversions.is_empty() {
+        let shown = &s.ipc_inversions[..s.ipc_inversions.len().min(limit)];
+        text.push(format!(
+            "{} message-passing inversion(s); first {} in ipc_inversions",
+            s.ipc_inversions.len(),
+            shown.len()
+        ));
+        data["ipc_total"] = json!(s.ipc_inversions.len());
+        data["ipc_inversions"] = json!(shown);
+    }
     Ok((text.join("\n"), data))
 }
 
