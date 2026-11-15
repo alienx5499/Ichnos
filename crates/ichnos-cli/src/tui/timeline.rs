@@ -17,7 +17,7 @@
 
 use super::app::App;
 use super::scale::{runs, Cell, Scale};
-use super::view::thread;
+use crate::describe::thread;
 use crate::doc::clean;
 use crate::units::ns;
 use ichnos_core::{Inversion, Lane};

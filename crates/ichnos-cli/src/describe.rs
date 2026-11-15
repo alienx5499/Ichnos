@@ -1,0 +1,111 @@
+// Copyright (c) 2026, Prabal Patra. All rights reserved.
+//
+// Licensed under the Apache License, Version 2.0 (the "License");
+// you may not use this file except in compliance with the License.
+// You may obtain a copy of the License at
+//
+//     http://www.apache.org/licenses/LICENSE-2.0
+//
+// Unless required by applicable law or agreed to in writing, software
+// distributed under the License is distributed on an "AS IS" BASIS,
+// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+// See the License for the specific language governing permissions and
+// limitations under the License.
+
+//! Threads and inversions in words, shared by the report, the gate, the
+//! viewer and the MCP tools. Two registers: terse for tables and gate
+//! lines (`tid 4 prio 30`), prose for the MCP sentences (`tid 4 (prio 30)`).
+
+use crate::units::ns;
+use ichnos_core::{Inversion, ThreadPrio};
+
+/// `tid 4 prio 30`, for tables and gate lines.
+pub fn thread(t: &ThreadPrio) -> String {
+    format!("tid {} prio {}", t.tid, t.priority)
+}
+
+/// `tid 4 (prio 30)`, for sentences.
+pub fn thread_prose(t: &ThreadPrio) -> String {
+    format!("tid {} (prio {})", t.tid, t.priority)
+}
+
+/// The thread that held things up, and the mutex holder it was reached through.
+pub fn owner_chain(i: &Inversion) -> String {
+    match &i.via {
+        Some(via) => format!("{} via {}", thread(&i.owner), thread(via)),
+        None => thread(&i.owner),
+    }
+}
+
+/// The direct mutex holder, and the end of the chain when it was itself waiting.
+pub fn holder_prose(i: &Inversion) -> String {
+    match &i.via {
+        Some(via) => format!(
+            "{}, which was itself waiting on {}",
+            thread_prose(via),
+            thread_prose(&i.owner)
+        ),
+        None => thread_prose(&i.owner),
+    }
+}
+
+/// The gate's form: names the end of the chain only, no duration or cpu.
+pub fn inversion_sentence(i: &Inversion) -> String {
+    format!(
+        "waiter {} blocked on mutex {:#x} held by {} while {} ran",
+        thread(&i.waiter),
+        i.sync_p,
+        thread(&i.owner),
+        thread(&i.medium)
+    )
+}
+
+/// The MCP form: the whole chain, the duration and the cpu.
+pub fn inversion_prose(i: &Inversion) -> String {
+    format!(
+        "{} waited {} for mutex {:#x} held by {} while {} ran on cpu {}",
+        thread_prose(&i.waiter),
+        ns(i.duration_ns),
+        i.sync_p,
+        holder_prose(i),
+        thread_prose(&i.medium),
+        i.cpu
+    )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn inversion(via: Option<ThreadPrio>) -> Inversion {
+        let t = |tid, priority| ThreadPrio {
+            pid: 1,
+            tid,
+            priority,
+        };
+        Inversion {
+            sync_p: 0x10,
+            owner: t(2, 10),
+            via,
+            waiter: t(4, 30),
+            medium: t(3, 20),
+            start_ns: 0,
+            duration_ns: 2_000_000,
+            cpu: 1,
+            medium_ns: 1,
+        }
+    }
+
+    #[test]
+    fn both_sentences_name_the_same_threads() {
+        let i = inversion(None);
+        assert_eq!(
+            inversion_sentence(&i),
+            "waiter tid 4 prio 30 blocked on mutex 0x10 held by tid 2 prio 10 while tid 3 prio 20 ran"
+        );
+        assert_eq!(
+            inversion_prose(&i),
+            "tid 4 (prio 30) waited 2.00 ms for mutex 0x10 held by tid 2 (prio 10) while tid 3 (prio 20) ran on cpu 1"
+        );
+    }
+}

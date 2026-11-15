@@ -18,6 +18,7 @@
 
 mod chrome;
 mod ci;
+mod describe;
 mod doc;
 mod export;
 mod gate;

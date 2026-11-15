@@ -14,9 +14,10 @@
 
 //! Turns a `Summary` into report blocks. Times are shown from trace start.
 
+use crate::describe::{owner_chain as owner, thread};
 use crate::doc::Block;
 use crate::units::ns;
-use ichnos_core::{Inversion, Stats, Summary, ThreadPrio, WaitStat};
+use ichnos_core::{Stats, Summary, WaitStat};
 use std::path::Path;
 
 /// Longer lists are cut so a PR comment stays readable; JSON has them all.
@@ -50,18 +51,6 @@ pub fn inversion_lines(s: &Summary) -> Vec<String> {
             )
         })
         .collect()
-}
-
-pub(crate) fn thread(t: &ThreadPrio) -> String {
-    format!("tid {} prio {}", t.tid, t.priority)
-}
-
-/// The thread that held things up, and the mutex holder it was reached through.
-fn owner(i: &Inversion) -> String {
-    match &i.via {
-        Some(via) => format!("{} via {}", thread(&i.owner), thread(via)),
-        None => thread(&i.owner),
-    }
 }
 
 fn facts(s: &Summary) -> Vec<Block> {

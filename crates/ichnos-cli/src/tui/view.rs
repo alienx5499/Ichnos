@@ -17,10 +17,11 @@
 
 use super::app::{App, Tab};
 use super::timeline;
+use crate::describe::thread;
 use crate::doc::clean;
 use crate::gate;
 use crate::units::ns;
-use ichnos_core::{Lane, ThreadPrio};
+use ichnos_core::Lane;
 use ratatui::layout::{Constraint, Layout, Rect};
 use ratatui::style::{Color, Modifier, Style};
 use ratatui::text::Line;
@@ -71,10 +72,6 @@ pub fn draw(frame: &mut Frame, app: &App, lanes: Option<&[Lane]>) {
         Paragraph::new(keys).style(Style::new().fg(Color::DarkGray)),
         foot,
     );
-}
-
-pub(super) fn thread(t: &ThreadPrio) -> String {
-    format!("tid {} prio {}", t.tid, t.priority)
 }
 
 fn inversions(frame: &mut Frame, area: Rect, app: &App) {

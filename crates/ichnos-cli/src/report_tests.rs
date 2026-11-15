@@ -14,6 +14,7 @@
 
 use super::*;
 use crate::doc;
+use ichnos_core::{Inversion, ThreadPrio};
 
 #[test]
 fn chained_owner_names_the_direct_holder() {

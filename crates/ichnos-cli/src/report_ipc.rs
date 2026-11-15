@@ -15,8 +15,9 @@
 //! The report section for message-passing inversions and server boosts.
 //! Shown only when there are some, so other reports stay as they were.
 
+use crate::describe::thread;
 use crate::doc::Block;
-use crate::report::{more, thread, MAX_ROWS};
+use crate::report::{more, MAX_ROWS};
 use crate::units::ns;
 use ichnos_core::Summary;
 

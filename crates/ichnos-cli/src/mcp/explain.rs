@@ -15,40 +15,13 @@
 //! One inversion as facts and fixed guidance. Every sentence here is built
 //! from the summary, so an assistant quoting it repeats what the trace shows.
 
+use crate::describe::{inversion_prose as sentence, thread_prose as thread};
 use crate::units::ns;
-use ichnos_core::{Inversion, Summary, ThreadPrio};
+use ichnos_core::{Summary, ThreadPrio};
 use serde_json::{json, Value};
-
-fn thread(t: &ThreadPrio) -> String {
-    format!("tid {} (prio {})", t.tid, t.priority)
-}
 
 fn who(t: &ThreadPrio) -> Value {
     json!({"pid": t.pid, "tid": t.tid, "prio": t.priority})
-}
-
-/// The direct mutex holder, and the end of the chain when it was itself waiting.
-fn holder(i: &Inversion) -> String {
-    match &i.via {
-        Some(via) => format!(
-            "{}, which was itself waiting on {}",
-            thread(via),
-            thread(&i.owner)
-        ),
-        None => thread(&i.owner),
-    }
-}
-
-pub fn sentence(i: &Inversion) -> String {
-    format!(
-        "{} waited {} for mutex {:#x} held by {} while {} ran on cpu {}",
-        thread(&i.waiter),
-        ns(i.duration_ns),
-        i.sync_p,
-        holder(i),
-        thread(&i.medium),
-        i.cpu
-    )
 }
 
 /// Inversion `index` of `s` (which must exist) as plain fields.

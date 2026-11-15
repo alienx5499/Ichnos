@@ -14,6 +14,7 @@
 
 //! Gate checks in words, printed as text; `ci` prints them for CI.
 
+use crate::describe::{inversion_sentence, thread};
 use crate::doc::{self, Block};
 use crate::units::ns;
 use ichnos_core::{Check, Detail, Status, Unit, Verdict};
@@ -72,15 +73,9 @@ fn message(detail: &Detail) -> String {
             runs_with,
             worst: Some(i),
         } => format!(
-            "{runs_with} of {runs} run(s) have priority inversions; worst {}: waiter tid {} prio {} blocked on mutex {:#x} held by tid {} prio {} while tid {} prio {} ran",
+            "{runs_with} of {runs} run(s) have priority inversions; worst {}: {}",
             ns(i.duration_ns),
-            i.waiter.tid,
-            i.waiter.priority,
-            i.sync_p,
-            i.owner.tid,
-            i.owner.priority,
-            i.medium.tid,
-            i.medium.priority
+            inversion_sentence(i)
         ),
         Detail::Waits {
             runs,
@@ -102,16 +97,14 @@ fn message(detail: &Detail) -> String {
             runs_with,
             worst: Some(s),
         } => format!(
-            "{runs_with} of {runs} run(s) have semaphore stalls; worst {}: waiter tid {} prio {} on semaphore {} while tid {} prio {} ran{}; a semaphore has no owner, so no inheritance applies (a mutex with PTHREAD_PRIO_INHERIT would)",
+            "{runs_with} of {runs} run(s) have semaphore stalls; worst {}: waiter {} on semaphore {} while {} ran{}; a semaphore has no owner, so no inheritance applies (a mutex with PTHREAD_PRIO_INHERIT would)",
             ns(s.duration_ns),
-            s.waiter.tid,
-            s.waiter.priority,
+            thread(&s.waiter),
             s.sync_p.map_or("(unknown)".into(), |p| format!("{p:#x}")),
-            s.ran.tid,
-            s.ran.priority,
+            thread(&s.ran),
             s.likely_holder.map_or(String::new(), |h| format!(
-                ", likely holder tid {} prio {} Ready",
-                h.tid, h.priority
+                ", likely holder {} Ready",
+                thread(&h)
             ))
         ),
         Detail::IpcInversions {
@@ -122,15 +115,12 @@ fn message(detail: &Detail) -> String {
             runs_with,
             worst: Some(i),
         } => format!(
-            "{runs_with} of {runs} run(s) have message-passing inversions; worst {}: client tid {} prio {} waited on server tid {} prio {}{} while tid {} prio {} ran; a channel without _NTO_CHF_FIXED_PRIORITY lets the server inherit",
+            "{runs_with} of {runs} run(s) have message-passing inversions; worst {}: client {} waited on server {}{} while {} ran; a channel without _NTO_CHF_FIXED_PRIORITY lets the server inherit",
             ns(i.duration_ns),
-            i.client.tid,
-            i.client.priority,
-            i.server.tid,
-            i.server.priority,
+            thread(&i.client),
+            thread(&i.server),
             i.chid.map_or(String::new(), |c| format!(" on channel {c}")),
-            i.medium.tid,
-            i.medium.priority
+            thread(&i.medium)
         ),
     }
 }
