@@ -44,9 +44,8 @@ pub fn run(
     }
     let summary = load::summarize(trace, config)?;
     let base = match (compare, baseline) {
-        (Some(path), _) => Some(Baseline::new(
-            format!("ichnos {}", env!("CARGO_PKG_VERSION")),
-            vec![path.display().to_string()],
+        (Some(path), _) => Some(load::new_baseline(
+            &[path],
             &[load::summarize(path, config)?],
         )),
         (None, Some(path)) => Some(load::baseline(path)?),

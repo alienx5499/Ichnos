@@ -38,6 +38,18 @@ pub fn summarize_all(paths: &[PathBuf], config: &Config) -> Result<Vec<Summary>>
     paths.iter().map(|p| summarize(p, config)).collect()
 }
 
+/// A baseline of `summaries`, read from `paths`, stamped with this ichnos version.
+pub fn new_baseline<P: AsRef<Path>>(paths: &[P], summaries: &[Summary]) -> Baseline {
+    Baseline::new(
+        format!("ichnos {}", env!("CARGO_PKG_VERSION")),
+        paths
+            .iter()
+            .map(|p| p.as_ref().display().to_string())
+            .collect(),
+        summaries,
+    )
+}
+
 pub fn baseline(path: &Path) -> Result<Baseline> {
     let shown = path.display();
     let text = std::fs::read_to_string(path).with_context(|| format!("{shown}: cannot read"))?;

@@ -32,7 +32,7 @@ mod units;
 
 use anyhow::{Context, Result};
 use clap::{Args, Parser, Subcommand, ValueEnum};
-use ichnos_core::{Baseline, Config, GateOptions, Scope};
+use ichnos_core::{Config, GateOptions, Scope};
 use std::path::PathBuf;
 use std::process::ExitCode;
 
@@ -161,15 +161,7 @@ struct AnalysisArgs {
 
 impl AnalysisArgs {
     fn config(&self) -> Config {
-        let scope = match (self.pid, self.all) {
-            (Some(pid), _) => Scope::Pid(pid),
-            (None, true) => Scope::All,
-            (None, false) => Scope::RunMarker,
-        };
-        Config {
-            scope,
-            min_inversion_ns: self.min_inversion,
-        }
+        Config::new(Scope::from_flags(self.pid, self.all), self.min_inversion)
     }
 }
 
@@ -222,11 +214,7 @@ fn run(cli: Cli) -> Result<ExitCode> {
             analysis,
         } => {
             let summaries = load::summarize_all(&traces, &analysis.config())?;
-            let baseline = Baseline::new(
-                format!("ichnos {}", env!("CARGO_PKG_VERSION")),
-                traces.iter().map(|p| p.display().to_string()).collect(),
-                &summaries,
-            );
+            let baseline = load::new_baseline(&traces, &summaries);
             let json = serde_json::to_string_pretty(&baseline)? + "\n";
             std::fs::write(&output, json)
                 .with_context(|| format!("{}: cannot write baseline", output.display()))?;
@@ -285,4 +273,18 @@ fn run(cli: Cli) -> Result<ExitCode> {
         )?,
     }
     Ok(ExitCode::SUCCESS)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn gate_flag_defaults_match_the_core_defaults() {
+        let cli = Cli::try_parse_from(["ichnos", "gate", "a.kev", "--baseline", "b.json"]).unwrap();
+        let Command::Gate { rules, .. } = cli.command else {
+            panic!("not a gate command");
+        };
+        assert_eq!(rules.options(), GateOptions::default());
+    }
 }

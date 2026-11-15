@@ -36,17 +36,14 @@ struct ScopeArgs {
 
 impl ScopeArgs {
     fn config(&self) -> Result<Config, RpcError> {
-        let scope = match (self.pid, self.all) {
-            (Some(_), true) => return Err(invalid("pid and all cannot be used together")),
-            (Some(pid), false) => Scope::Pid(pid),
-            (None, true) => Scope::All,
-            (None, false) => Scope::RunMarker,
-        };
+        if self.pid.is_some() && self.all {
+            return Err(invalid("pid and all cannot be used together"));
+        }
         let min = self.min_inversion.as_deref().unwrap_or("0");
-        Ok(Config {
-            scope,
-            min_inversion_ns: units::parse_duration(min).map_err(invalid)?,
-        })
+        Ok(Config::new(
+            Scope::from_flags(self.pid, self.all),
+            units::parse_duration(min).map_err(invalid)?,
+        ))
     }
 }
 
@@ -75,9 +72,12 @@ pub fn call(name: &str, args: Value) -> Result<Value, RpcError> {
     let ran = match name {
         "gate" => {
             let a: GateArgs = parse(args)?;
+            let max_regress = match a.max_regress.as_deref() {
+                Some(text) => units::parse_percent(text).map_err(invalid)?,
+                None => GateOptions::default().max_regress,
+            };
             let options = GateOptions {
-                max_regress: units::parse_percent(a.max_regress.as_deref().unwrap_or("20%"))
-                    .map_err(invalid)?,
+                max_regress,
                 fail_on_inversion: a.fail_on_inversion,
             };
             if a.traces.is_empty() {

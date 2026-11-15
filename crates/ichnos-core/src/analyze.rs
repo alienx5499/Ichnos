@@ -41,6 +41,17 @@ pub enum Scope {
     All,
 }
 
+impl Scope {
+    /// A pid wins over `all`; with neither, the run-start marker decides.
+    pub fn from_flags(pid: Option<u32>, all: bool) -> Self {
+        match (pid, all) {
+            (Some(pid), _) => Scope::Pid(pid),
+            (None, true) => Scope::All,
+            (None, false) => Scope::RunMarker,
+        }
+    }
+}
+
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct Config {
     pub scope: Scope,

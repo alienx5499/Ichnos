@@ -28,6 +28,16 @@ pub struct GateOptions {
     pub fail_on_inversion: bool,
 }
 
+/// The `ichnos gate` defaults: 20% growth allowed, inversions not checked.
+impl Default for GateOptions {
+    fn default() -> Self {
+        Self {
+            max_regress: 0.20,
+            fail_on_inversion: false,
+        }
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Status {
     Pass,
