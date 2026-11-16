@@ -20,7 +20,7 @@ use super::scale::{runs, Cell, Scale};
 use crate::describe::thread;
 use crate::doc::clean;
 use crate::units::ns;
-use ichnos_core::{Inversion, Lane};
+use ichnos_core::{Inversion, Lane, TraceFacts};
 use ichnos_kev::ThreadState;
 use ratatui::layout::{Constraint, Layout, Rect};
 use ratatui::style::{Color, Modifier, Style};
@@ -34,7 +34,7 @@ pub(super) const ORANGE: Color = Color::Rgb(232, 102, 42);
 const LABEL: usize = 20;
 
 /// The selected inversion in words, as the detail pane shows it.
-pub(super) fn detail(i: &Inversion, trace_start_ns: u64) -> Vec<String> {
+pub(super) fn detail(i: &Inversion, trace: &TraceFacts) -> Vec<String> {
     let lines = [
         format!(
             "waiter {} (pid {}) blocked {} on mutex {:#x}",
@@ -53,7 +53,7 @@ pub(super) fn detail(i: &Inversion, trace_start_ns: u64) -> Vec<String> {
         format!("medium threads ran {} in total", ns(i.medium_ns)),
         format!(
             "starts {} after trace start",
-            ns(i.start_ns.saturating_sub(trace_start_ns))
+            ns(trace.since_start(i.start_ns))
         ),
     ];
     lines.iter().map(|l| clean(l)).collect()
@@ -75,7 +75,7 @@ pub(super) fn draw(frame: &mut Frame, area: Rect, app: &App, lanes: Option<&[Lan
     frame.render_widget(block, area);
     let threads = app.lane_threads();
     let Some(lanes) = lanes else {
-        let upto = ns(to.saturating_sub(app.summary.trace.start_ns));
+        let upto = ns(app.summary.trace.since_start(to));
         let text = format!("loading: reading the trace up to {upto} after its start");
         frame.render_widget(Paragraph::new(text), inner);
         return;
@@ -93,7 +93,7 @@ pub(super) fn draw(frame: &mut Frame, area: Rect, app: &App, lanes: Option<&[Lan
         Constraint::Length(1),
     ])
     .areas(inner);
-    let mut words = detail(inv, app.summary.trace.start_ns);
+    let mut words = detail(inv, &app.summary.trace);
     words.truncate(3);
     frame.render_widget(Paragraph::new(words.join("\n")), head);
     let scale = Scale {

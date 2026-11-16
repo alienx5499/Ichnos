@@ -34,7 +34,7 @@ pub fn ipc(s: &Summary) -> Vec<Block> {
                 thread(&x.server),
                 thread(&x.client),
                 thread(&x.medium),
-                ns(x.start_ns.saturating_sub(s.trace.start_ns)),
+                ns(s.trace.since_start(x.start_ns)),
                 ns(x.duration_ns),
             ]
         });
@@ -70,7 +70,7 @@ pub fn ipc(s: &Summary) -> Vec<Block> {
                     b.server.tid, b.from_priority, b.server.priority
                 ),
                 thread(&b.client),
-                ns(b.time_ns.saturating_sub(s.trace.start_ns)),
+                ns(s.trace.since_start(b.time_ns)),
             ]
         });
         out.push(Block::Heading(format!(

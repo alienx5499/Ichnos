@@ -27,7 +27,7 @@ fn who(t: &ThreadPrio) -> Value {
 /// Inversion `index` of `s` (which must exist) as plain fields.
 pub fn facts(s: &Summary, index: usize) -> Value {
     let i = &s.inversions[index];
-    let start_ns = i.start_ns.saturating_sub(s.trace.start_ns);
+    let start_ns = s.trace.since_start(i.start_ns);
     json!({
         "index": index,
         "start_ms": start_ns as f64 / 1e6,

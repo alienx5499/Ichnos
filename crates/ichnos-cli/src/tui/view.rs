@@ -85,7 +85,7 @@ fn inversions(frame: &mut Frame, area: Rect, app: &App) {
     );
     let rows = s.inversions.iter().map(|i| {
         vec![
-            ns(i.start_ns.saturating_sub(s.trace.start_ns)),
+            ns(s.trace.since_start(i.start_ns)),
             ns(i.duration_ns),
             format!("{:#x}", i.sync_p),
             thread(&i.waiter),
@@ -111,7 +111,7 @@ fn inversions(frame: &mut Frame, area: Rect, app: &App) {
     };
     grid(frame, table_area, &title, &header, rows.collect(), app.row);
     if let (Some(i), Some(area)) = (selected, detail_area) {
-        let text: Vec<Line> = timeline::detail(i, s.trace.start_ns)
+        let text: Vec<Line> = timeline::detail(i, &s.trace)
             .into_iter()
             .map(Line::from)
             .collect();

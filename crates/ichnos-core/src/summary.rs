@@ -94,6 +94,13 @@ pub struct TraceFacts {
     pub end_ns: u64,
 }
 
+impl TraceFacts {
+    /// `ns` as time since the trace's first event.
+    pub fn since_start(&self, ns: u64) -> u64 {
+        ns.saturating_sub(self.start_ns)
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ProcessFacts {
     pub pid: u32,
@@ -132,6 +139,20 @@ pub struct MarkerStats {
     pub response: Option<Stats>,
     /// Lock request to acquired, trace clock (markers 20, 21).
     pub lock_wait: Option<Stats>,
+}
+
+impl MarkerStats {
+    /// The statistics this trace has, with their display names, in display order.
+    pub fn named(&self) -> Vec<(&'static str, &Stats)> {
+        [
+            ("wake latency", &self.wake_latency),
+            ("response", &self.response),
+            ("lock wait", &self.lock_wait),
+        ]
+        .into_iter()
+        .filter_map(|(name, stats)| stats.as_ref().map(|s| (name, s)))
+        .collect()
+    }
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -220,77 +241,5 @@ pub struct ThreadSummary {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::timeline::ThreadPrio;
-
-    fn t(pid: u32, tid: u32, priority: u32) -> ThreadPrio {
-        ThreadPrio { pid, tid, priority }
-    }
-
-    fn summary(inversion: &Inversion, boosts: Vec<Boost>) -> Summary {
-        Summary {
-            schema_version: SCHEMA_VERSION,
-            trace: TraceFacts {
-                cpu_num: 1,
-                cycles_per_sec: 1,
-                sysname: None,
-                release: None,
-                machine: None,
-                nodename: None,
-                events: 0,
-                start_ns: 0,
-                end_ns: 1_000,
-            },
-            process: None,
-            run_start: None,
-            run_summary: None,
-            inversions: vec![inversion.clone()],
-            inversion_totals: InversionTotals::of(std::slice::from_ref(inversion)),
-            boosts,
-            sem_stalls: Vec::new(),
-            ipc_inversions: Vec::new(),
-            ipc_boosts: Vec::new(),
-            ipc_waits: 0,
-            markers: MarkerStats::default(),
-            waits: WaitTotals::default(),
-            unresolved_mutex_waits: 0,
-            condvar_requeues: 0,
-            threads: Vec::new(),
-        }
-    }
-
-    #[test]
-    fn counts_boosts_of_the_holder_by_pid_and_tid() {
-        let i = Inversion {
-            sync_p: 0x10,
-            owner: t(1, 2, 10),
-            via: Some(t(1, 6, 10)),
-            waiter: t(1, 4, 30),
-            medium: t(1, 3, 20),
-            start_ns: 100,
-            duration_ns: 50,
-            cpu: 0,
-            medium_ns: 50,
-        };
-        let boost = |owner: ThreadPrio, sync_p, time_ns| Boost {
-            sync_p,
-            owner,
-            from_priority: 10,
-            waiter: i.waiter,
-            time_ns,
-        };
-        let boosts = vec![
-            boost(t(1, 2, 30), 0x10, 100),
-            boost(t(1, 6, 30), 0x10, 150),
-            // same tid in another process
-            boost(t(9, 2, 30), 0x10, 120),
-            // another mutex, or outside the window
-            boost(t(1, 2, 30), 0x20, 120),
-            boost(t(1, 2, 30), 0x10, 151),
-        ];
-        assert_eq!(summary(&i, boosts).boosts_during(&i), 2);
-        let other_process = vec![boost(t(9, 2, 30), 0x10, 120)];
-        assert_eq!(summary(&i, other_process).boosts_during(&i), 0);
-    }
-}
+#[path = "summary_tests.rs"]
+mod tests;

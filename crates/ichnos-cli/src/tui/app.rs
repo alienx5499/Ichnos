@@ -112,15 +112,7 @@ impl App {
 
     /// The marker statistics this trace has, in display order.
     pub fn latency(&self) -> Vec<(&'static str, &Stats)> {
-        let m = &self.summary.markers;
-        [
-            ("wake latency", &m.wake_latency),
-            ("response", &m.response),
-            ("lock wait", &m.lock_wait),
-        ]
-        .into_iter()
-        .filter_map(|(name, stats)| stats.as_ref().map(|s| (name, s)))
-        .collect()
+        self.summary.markers.named()
     }
 
     fn rows(&self) -> usize {

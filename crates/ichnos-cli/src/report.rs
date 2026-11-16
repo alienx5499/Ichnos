@@ -17,7 +17,7 @@
 use crate::describe::{owner_chain as owner, thread};
 use crate::doc::Block;
 use crate::units::ns;
-use ichnos_core::{Stats, Summary, WaitStat};
+use ichnos_core::{Stats, Summary, TraceFacts, WaitStat};
 use std::path::Path;
 
 /// Longer lists are cut so a PR comment stays readable; JSON has them all.
@@ -41,7 +41,7 @@ pub fn inversion_lines(s: &Summary) -> Vec<String> {
         .map(|i| {
             format!(
                 "at {} for {}: mutex {:#x}, owner {}, waiter {}, medium {} on cpu {}",
-                ns(i.start_ns.saturating_sub(s.trace.start_ns)),
+                ns(s.trace.since_start(i.start_ns)),
                 ns(i.duration_ns),
                 i.sync_p,
                 owner(i),
@@ -68,7 +68,7 @@ fn facts(s: &Summary) -> Vec<Block> {
         },
         t.cpu_num,
         t.events,
-        ns(t.end_ns.saturating_sub(t.start_ns))
+        ns(t.since_start(t.end_ns))
     ))];
     out.push(Block::Line(match &s.process {
         Some(p) => format!(
@@ -108,7 +108,7 @@ fn inversions(s: &Summary) -> Vec<Block> {
             owner(i),
             thread(&i.waiter),
             thread(&i.medium),
-            ns(i.start_ns.saturating_sub(s.trace.start_ns)),
+            ns(s.trace.since_start(i.start_ns)),
             ns(i.duration_ns),
         ]
     });
@@ -143,7 +143,7 @@ fn boosts(s: &Summary) -> Vec<Block> {
                 b.owner.tid, b.from_priority, b.owner.priority
             ),
             thread(&b.waiter),
-            ns(b.time_ns.saturating_sub(s.trace.start_ns)),
+            ns(s.trace.since_start(b.time_ns)),
         ]
     });
     out.push(Block::Table {
@@ -166,7 +166,7 @@ fn sem_stalls(s: &Summary) -> Vec<Block> {
             thread(&x.waiter),
             thread(&x.ran),
             x.likely_holder.as_ref().map_or("-".into(), thread),
-            ns(x.start_ns.saturating_sub(s.trace.start_ns)),
+            ns(s.trace.since_start(x.start_ns)),
             ns(x.duration_ns),
         ]
     });
@@ -207,14 +207,10 @@ fn markers(s: &Summary) -> Vec<Block> {
         "Marker latency: {} loops, {} deadline misses",
         m.loops, m.deadline_misses
     ))];
-    let named = [
-        ("wake latency", &m.wake_latency),
-        ("response", &m.response),
-        ("lock wait", &m.lock_wait),
-    ];
-    let rows: Vec<Vec<String>> = named
+    let rows: Vec<Vec<String>> = m
+        .named()
         .into_iter()
-        .filter_map(|(name, stats)| stats.as_ref().map(|st| stat_row(name, st)))
+        .map(|(name, st)| stat_row(name, st))
         .collect();
     if rows.is_empty() {
         out.push(Block::Line("no latency markers in this trace".into()));
@@ -241,7 +237,7 @@ fn stat_row(name: &str, st: &Stats) -> Vec<String> {
 fn waits(s: &Summary) -> Vec<Block> {
     let rows = [("mutex", &s.waits.mutex), ("semaphore", &s.waits.semaphore)]
         .into_iter()
-        .map(|(kind, stat)| wait_row(kind, stat, s.trace.start_ns))
+        .map(|(kind, stat)| wait_row(kind, stat, &s.trace))
         .collect();
     vec![
         Block::Heading("Worst sync waits".into()),
@@ -252,7 +248,7 @@ fn waits(s: &Summary) -> Vec<Block> {
     ]
 }
 
-fn wait_row(kind: &str, stat: &WaitStat, start_ns: u64) -> Vec<String> {
+fn wait_row(kind: &str, stat: &WaitStat, trace: &TraceFacts) -> Vec<String> {
     let prio = |p: Option<u32>| p.map_or(String::new(), |p| format!(" prio {p}"));
     let mut row = vec![kind.to_string(), stat.count.to_string()];
     match &stat.worst {
@@ -263,7 +259,7 @@ fn wait_row(kind: &str, stat: &WaitStat, start_ns: u64) -> Vec<String> {
             w.owner.map_or("-".into(), |o| {
                 format!("tid {}{}", o.tid, prio(w.owner_priority))
             }),
-            ns(w.start_ns.saturating_sub(start_ns)),
+            ns(trace.since_start(w.start_ns)),
         ]),
         None => row.extend(std::iter::repeat("-".to_string()).take(5)),
     }
