@@ -18,6 +18,7 @@
 
 mod chrome;
 mod ci;
+mod commands;
 mod describe;
 mod doc;
 mod export;
@@ -30,8 +31,9 @@ mod report_ipc;
 mod tui;
 mod units;
 
-use anyhow::{Context, Result};
+use anyhow::Result;
 use clap::{Args, Parser, Subcommand, ValueEnum};
+use commands::{cmd_baseline, cmd_export, cmd_gate, cmd_inversions, cmd_report};
 use ichnos_core::{Config, GateOptions, Scope};
 use std::path::PathBuf;
 use std::process::ExitCode;
@@ -193,37 +195,13 @@ fn run(cli: Cli) -> Result<ExitCode> {
             trace,
             format,
             analysis,
-        } => {
-            let summary = load::summarize(&trace, &analysis.config())?;
-            let out = match format {
-                Format::Text => doc::text(&report::report(&trace, &summary)),
-                Format::Md => doc::markdown(&report::report(&trace, &summary)),
-                Format::Json => doc::json(&serde_json::to_string_pretty(&summary)?) + "\n",
-            };
-            print!("{out}");
-        }
-        Command::Inversions { trace, analysis } => {
-            let summary = load::summarize(&trace, &analysis.config())?;
-            for line in report::inversion_lines(&summary) {
-                println!("{line}");
-            }
-        }
+        } => cmd_report(&trace, format, &analysis.config()),
+        Command::Inversions { trace, analysis } => cmd_inversions(&trace, &analysis.config()),
         Command::Baseline {
             traces,
             output,
             analysis,
-        } => {
-            let summaries = load::summarize_all(&traces, &analysis.config())?;
-            let baseline = load::new_baseline(&traces, &summaries);
-            let json = serde_json::to_string_pretty(&baseline)? + "\n";
-            std::fs::write(&output, json)
-                .with_context(|| format!("{}: cannot write baseline", output.display()))?;
-            eprintln!(
-                "ichnos: baseline of {} trace(s) written to {}",
-                traces.len(),
-                output.display()
-            );
-        }
+        } => cmd_baseline(&traces, &output, &analysis.config()),
         Command::Gate {
             traces,
             baseline,
@@ -231,32 +209,27 @@ fn run(cli: Cli) -> Result<ExitCode> {
             junit,
             analysis,
         } => {
-            let base = load::baseline(&baseline)?;
-            let summaries = load::summarize_all(&traces, &analysis.config())?;
-            let raw = ichnos_core::gate(&base, &summaries, &rules.options());
-            let checks = gate::lines(&raw);
-            print!("{}", gate::text(&checks, traces.len()));
-            if std::env::var("GITHUB_ACTIONS").is_ok_and(|v| v == "true") {
-                print!("{}", ci::annotations(&checks));
-            }
-            if let Some(path) = junit {
-                std::fs::write(&path, ci::junit(&checks))
-                    .with_context(|| format!("{}: cannot write JUnit report", path.display()))?;
-            }
-            if !ichnos_core::passed(&raw) {
-                return Ok(ExitCode::from(1));
-            }
+            let annotate = std::env::var("GITHUB_ACTIONS").is_ok_and(|v| v == "true");
+            let config = analysis.config();
+            cmd_gate(
+                &traces,
+                &baseline,
+                &rules.options(),
+                junit.as_deref(),
+                annotate,
+                &config,
+            )
         }
         Command::Export {
             trace,
             format: ExportFormat::Chrome,
             output,
             analysis,
-        } => {
-            let n = export::chrome(&trace, &output, &analysis.config())?;
-            eprintln!("ichnos: {n} records written to {}", output.display());
+        } => cmd_export(&trace, &output, &analysis.config()),
+        Command::Mcp => {
+            mcp::serve(std::io::stdin().lock(), std::io::stdout().lock())?;
+            Ok(ExitCode::SUCCESS)
         }
-        Command::Mcp => mcp::serve(std::io::stdin().lock(), std::io::stdout().lock())?,
         #[cfg(feature = "tui")]
         Command::Tui {
             trace,
@@ -264,15 +237,17 @@ fn run(cli: Cli) -> Result<ExitCode> {
             baseline,
             rules,
             analysis,
-        } => tui::run(
-            &trace,
-            compare.as_deref(),
-            baseline.as_deref(),
-            &rules.options(),
-            &analysis.config(),
-        )?,
+        } => {
+            tui::run(
+                &trace,
+                compare.as_deref(),
+                baseline.as_deref(),
+                &rules.options(),
+                &analysis.config(),
+            )?;
+            Ok(ExitCode::SUCCESS)
+        }
     }
-    Ok(ExitCode::SUCCESS)
 }
 
 #[cfg(test)]

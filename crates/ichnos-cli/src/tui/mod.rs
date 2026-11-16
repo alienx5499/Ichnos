@@ -16,6 +16,7 @@
 
 mod app;
 mod scale;
+mod tabs;
 mod timeline;
 mod view;
 

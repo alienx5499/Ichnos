@@ -16,18 +16,12 @@
 //! trace text (thread and process names) cannot move the cursor or recolour.
 
 use super::app::{App, Tab};
-use super::timeline;
-use crate::describe::thread;
+use super::{tabs, timeline};
 use crate::doc::clean;
-use crate::gate;
-use crate::units::ns;
 use ichnos_core::Lane;
 use ratatui::layout::{Constraint, Layout, Rect};
 use ratatui::style::{Color, Modifier, Style};
-use ratatui::text::Line;
-use ratatui::widgets::{
-    Bar, BarChart, BarGroup, Block, Paragraph, Row, Table, TableState, Tabs, Wrap,
-};
+use ratatui::widgets::{Block, Paragraph, Row, Table, TableState, Tabs};
 use ratatui::Frame;
 
 const KEYS: &str = " Tab/1-4 switch   j/k move   Enter/t timeline   d detail   q quit";
@@ -62,10 +56,10 @@ pub fn draw(frame: &mut Frame, app: &App, lanes: Option<&[Lane]>) {
     );
     match app.tab {
         Tab::Inversions if app.timeline => timeline::draw(frame, body, app, lanes),
-        Tab::Inversions => inversions(frame, body, app),
-        Tab::Latency => latency(frame, body, app),
-        Tab::Threads => threads(frame, body, app),
-        Tab::Gate => gate(frame, body, app),
+        Tab::Inversions => tabs::inversions::draw(frame, body, app),
+        Tab::Latency => tabs::latency::draw(frame, body, app),
+        Tab::Threads => tabs::threads::draw(frame, body, app),
+        Tab::Gate => tabs::gate::draw(frame, body, app),
     }
     let keys = if app.timeline { TIMELINE_KEYS } else { KEYS };
     frame.render_widget(
@@ -73,167 +67,9 @@ pub fn draw(frame: &mut Frame, app: &App, lanes: Option<&[Lane]>) {
         foot,
     );
 }
-
-fn inversions(frame: &mut Frame, area: Rect, app: &App) {
-    let s = &app.summary;
-    let t = &s.inversion_totals;
-    let title = format!(
-        "Priority inversions: {}, worst {}, total {}",
-        t.count,
-        ns(t.worst_ns),
-        ns(t.total_ns)
-    );
-    let rows = s.inversions.iter().map(|i| {
-        vec![
-            ns(s.trace.since_start(i.start_ns)),
-            ns(i.duration_ns),
-            format!("{:#x}", i.sync_p),
-            thread(&i.waiter),
-            thread(&i.owner),
-            thread(&i.medium),
-        ]
-    });
-    let header = [
-        "start",
-        "duration",
-        "mutex",
-        "waiter",
-        "owner",
-        "medium (ran)",
-    ];
-    let selected = s.inversions.get(app.row).filter(|_| app.detail);
-    let (table_area, detail_area) = match selected {
-        Some(_) => {
-            let [a, b] = Layout::vertical([Constraint::Min(0), Constraint::Length(7)]).areas(area);
-            (a, Some(b))
-        }
-        None => (area, None),
-    };
-    grid(frame, table_area, &title, &header, rows.collect(), app.row);
-    if let (Some(i), Some(area)) = (selected, detail_area) {
-        let text: Vec<Line> = timeline::detail(i, &s.trace)
-            .into_iter()
-            .map(Line::from)
-            .collect();
-        frame.render_widget(
-            Paragraph::new(text).block(Block::bordered().title(" Detail (Esc closes) ")),
-            area,
-        );
-    }
-}
-
-fn latency(frame: &mut Frame, area: Rect, app: &App) {
-    let m = &app.summary.markers;
-    let title = format!(
-        "Marker latency: {} loops, {} deadline misses",
-        m.loops, m.deadline_misses
-    );
-    let stats = app.latency();
-    if stats.is_empty() {
-        let text = "no latency markers in this trace";
-        frame.render_widget(
-            Paragraph::new(text).block(Block::bordered().title(title)),
-            area,
-        );
-        return;
-    }
-    let [top, chart] = Layout::vertical([
-        Constraint::Length(stats.len() as u16 + 3),
-        Constraint::Min(0),
-    ])
-    .areas(area);
-    let rows = stats.iter().map(|(name, st)| {
-        vec![
-            name.to_string(),
-            st.count.to_string(),
-            ns(st.p50_ns),
-            ns(st.p90_ns),
-            ns(st.p99_ns),
-            ns(st.max_ns),
-        ]
-    });
-    let header = ["metric", "count", "p50", "p90", "p99", "max"];
-    grid(frame, top, &title, &header, rows.collect(), app.row);
-    // shortcut: percentiles of the selected metric; per-loop values are not in the Summary.
-    if let Some((name, st)) = stats.get(app.row) {
-        let bars: Vec<Bar> = [
-            ("p50", st.p50_ns),
-            ("p90", st.p90_ns),
-            ("p99", st.p99_ns),
-            ("max", st.max_ns),
-        ]
-        .into_iter()
-        .map(|(label, v)| {
-            Bar::default()
-                .value(v)
-                .label(label.into())
-                .text_value(ns(v))
-        })
-        .collect();
-        frame.render_widget(
-            BarChart::default()
-                .block(Block::bordered().title(format!(" {name} ")))
-                .data(BarGroup::default().bars(&bars))
-                .bar_width(10)
-                .bar_gap(2),
-            chart,
-        );
-    }
-}
-
-fn threads(frame: &mut Frame, area: Rect, app: &App) {
-    let opt = |v: Option<u32>| v.map_or("-".into(), |v| v.to_string());
-    let rows = app.summary.threads.iter().map(|t| {
-        vec![
-            t.pid.to_string(),
-            t.tid.to_string(),
-            t.name.clone().unwrap_or_default(),
-            opt(t.priority),
-            opt(t.policy),
-            t.wakeup.as_ref().map_or("-".into(), |w| ns(w.p50_ns)),
-            t.wakeup.as_ref().map_or("-".into(), |w| ns(w.max_ns)),
-        ]
-    });
-    let title = format!("Threads: {}", app.summary.threads.len());
-    let header = [
-        "pid",
-        "tid",
-        "name",
-        "prio",
-        "policy",
-        "wakeup p50",
-        "wakeup max",
-    ];
-    grid(frame, area, &title, &header, rows.collect(), app.row);
-}
-
-fn gate(frame: &mut Frame, area: Rect, app: &App) {
-    let Some(lines) = &app.gate else {
-        let text = "no gate: run with --compare <trace> or --baseline <json>";
-        frame.render_widget(
-            Paragraph::new(text).block(Block::bordered().title("Gate")),
-            area,
-        );
-        return;
-    };
-    let title = format!("Gate: {}", gate::verdict_words(gate::verdict(lines)));
-    // the detail column is cut at the screen edge; the selected one wraps below
-    let [top, bottom] = Layout::vertical([Constraint::Min(0), Constraint::Length(5)]).areas(area);
-    let header = ["result", "check", "detail"];
-    grid(frame, top, &title, &header, gate::rows(lines), app.row);
-    if let Some(line) = lines.get(app.row) {
-        frame.render_widget(
-            Paragraph::new(clean(&line.message))
-                .wrap(Wrap { trim: true })
-                .block(Block::bordered().title(format!(" {} ", line.name))),
-            bottom,
-        );
-    }
-}
-
 /// A bordered table with columns as wide as their widest cell and the
 /// selected row highlighted; rows reading `FAIL` in the first cell are red.
-fn grid(
+pub(super) fn grid(
     frame: &mut Frame,
     area: Rect,
     title: &str,
