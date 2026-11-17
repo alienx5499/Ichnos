@@ -63,3 +63,16 @@ fn hostile_trace_text_keeps_one_line_per_record() {
         md.contains(r"- run: demo\\u{d}\\u{a}::error title=x::pwned\\u{a}\| \`y\` \| \<b\>\&amp;")
     );
 }
+
+#[test]
+fn worst_wait_is_shown_from_trace_start() {
+    let s = crate::test_summary::SummaryBuilder::new()
+        .sem_wait(1, 4, 2_000_000, 3_000)
+        .build();
+    let text = doc::text(&report(Path::new("t.kev"), &s));
+    assert!(text.contains("  process: pid 1 (demo)\n"), "{text}");
+    assert!(
+        text.contains("  semaphore  1      3.0 us  -       tid 4 prio 10  -       2.00 ms\n"),
+        "{text}"
+    );
+}

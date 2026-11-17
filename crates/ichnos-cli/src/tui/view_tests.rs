@@ -140,3 +140,17 @@ fn timeline_snapshot_and_small_terminal() {
     eprintln!("{small}");
     assert!(small.contains("medium tid 3 p20"), "{small}");
 }
+
+#[test]
+fn threads_screen_from_an_in_memory_summary() {
+    use crate::test_summary::{stats, SummaryBuilder};
+    let s = SummaryBuilder::new()
+        .all_processes()
+        .thread(7, 20, "pf purge", Some(stats(5, 138_200)))
+        .build();
+    let app = App::new("t.kev".into(), s, None).key(KeyCode::Char('3'));
+    let out = screen(&app);
+    assert!(out.contains("ichnos: t.kev (all processes)"), "{out}");
+    assert!(out.contains("pf purge"), "{out}");
+    assert!(out.contains("138.2 us"), "{out}");
+}

@@ -27,6 +27,8 @@ mod load;
 mod mcp;
 mod report;
 mod report_ipc;
+#[cfg(test)]
+mod test_summary;
 #[cfg(feature = "tui")]
 mod tui;
 mod units;
