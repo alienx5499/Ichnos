@@ -14,8 +14,8 @@
 
 //! Reads trace files through the analyser, and baseline files.
 
-use anyhow::{Context, Result};
-use ichnos_core::{Analyzer, Baseline, Config, Summary};
+use anyhow::{anyhow, Context, Result};
+use ichnos_core::{AnalysisError, Analyzer, Baseline, Config, Summary};
 use ichnos_kev::SortedReader;
 use std::path::{Path, PathBuf};
 
@@ -31,7 +31,15 @@ pub fn summarize(path: &Path, config: &Config) -> Result<Summary> {
     }
     analyzer
         .finish(&header)
+        .map_err(with_hint)
         .with_context(|| format!("{shown}: cannot analyse"))
+}
+
+/// The analysis error with what to do about it on the command line.
+pub fn with_hint(err: AnalysisError) -> anyhow::Error {
+    match err {
+        AnalysisError::NoRunMarker => anyhow!("{err}; choose a pid or all processes"),
+    }
 }
 
 pub fn summarize_all(paths: &[PathBuf], config: &Config) -> Result<Vec<Summary>> {

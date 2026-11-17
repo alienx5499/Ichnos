@@ -21,6 +21,12 @@ use crate::metrics::{Baseline, Spread, Unit, METRICS};
 use crate::sem::SemStall;
 use crate::summary::Summary;
 
+/// Names of the inversion checks; metric checks are named after [`METRICS`].
+pub const NO_INVERSIONS: &str = "no_inversions";
+pub const WAITS_RESOLVED: &str = "waits_resolved";
+pub const NO_SEM_STALLS: &str = "no_sem_stalls";
+pub const NO_IPC_INVERSIONS: &str = "no_ipc_inversions";
+
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct GateOptions {
     /// Allowed growth of a metric's median over the baseline median.
@@ -196,6 +202,15 @@ fn compare(
     }
 }
 
+/// `Fail` when the check found something, else `Pass`.
+fn fail_if(found: bool) -> Status {
+    if found {
+        Status::Fail
+    } else {
+        Status::Pass
+    }
+}
+
 /// `runs` holds each run's inversions.
 fn no_inversions(runs: &[&[Inversion]]) -> Check {
     let worst = runs
@@ -203,12 +218,8 @@ fn no_inversions(runs: &[&[Inversion]]) -> Check {
         .flat_map(|r| r.iter())
         .max_by_key(|i| i.duration_ns);
     Check {
-        name: "no_inversions",
-        status: if worst.is_some() {
-            Status::Fail
-        } else {
-            Status::Pass
-        },
+        name: NO_INVERSIONS,
+        status: fail_if(worst.is_some()),
         detail: Detail::Inversions {
             runs: runs.len(),
             runs_with: runs.iter().filter(|r| !r.is_empty()).count(),
@@ -222,12 +233,8 @@ fn no_inversions(runs: &[&[Inversion]]) -> Check {
 fn waits_resolved(unresolved: &[u64]) -> Check {
     let total: u64 = unresolved.iter().sum();
     Check {
-        name: "waits_resolved",
-        status: if total == 0 {
-            Status::Pass
-        } else {
-            Status::Fail
-        },
+        name: WAITS_RESOLVED,
+        status: fail_if(total > 0),
         detail: Detail::Waits {
             runs: unresolved.len(),
             runs_with: unresolved.iter().filter(|&&n| n > 0).count(),
@@ -244,12 +251,8 @@ fn no_sem_stalls(runs: &[&[SemStall]]) -> Check {
         .flat_map(|r| r.iter())
         .max_by_key(|s| s.duration_ns);
     Check {
-        name: "no_sem_stalls",
-        status: if worst.is_some() {
-            Status::Fail
-        } else {
-            Status::Pass
-        },
+        name: NO_SEM_STALLS,
+        status: fail_if(worst.is_some()),
         detail: Detail::SemStalls {
             runs: runs.len(),
             runs_with: runs.iter().filter(|r| !r.is_empty()).count(),
@@ -266,12 +269,8 @@ fn no_ipc_inversions(runs: &[&[IpcInversion]]) -> Check {
         .flat_map(|r| r.iter())
         .max_by_key(|i| i.duration_ns);
     Check {
-        name: "no_ipc_inversions",
-        status: if worst.is_some() {
-            Status::Fail
-        } else {
-            Status::Pass
-        },
+        name: NO_IPC_INVERSIONS,
+        status: fail_if(worst.is_some()),
         detail: Detail::IpcInversions {
             runs: runs.len(),
             runs_with: runs.iter().filter(|r| !r.is_empty()).count(),

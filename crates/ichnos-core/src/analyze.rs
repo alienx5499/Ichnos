@@ -70,7 +70,7 @@ impl Config {
 
 #[derive(Debug, Clone, PartialEq, Eq, Error)]
 pub enum AnalysisError {
-    #[error("no run-start marker (user event 1) in the trace; choose a pid or all processes")]
+    #[error("no run-start marker (user event 1) in the trace")]
     NoRunMarker,
 }
 

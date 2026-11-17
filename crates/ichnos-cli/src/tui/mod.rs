@@ -160,12 +160,12 @@ pub mod tests {
         };
         // the `ichnos gate` defaults: no inversion check
         let default = gate(0.2, false);
-        assert!(!default.iter().any(|l| l.name == "no_inversions"));
+        assert!(!default.iter().any(|l| l.name == ichnos_core::NO_INVERSIONS));
         assert!(!names(&default, true).is_empty());
         // --fail-on-inversion adds one failing check
         let strict = gate(0.2, true);
         let mut expected = names(&default, true);
-        expected.insert(0, "no_inversions");
+        expected.insert(0, ichnos_core::NO_INVERSIONS);
         assert_eq!(names(&strict, true), expected);
         // a looser --max-regress passes the metrics that grew from nonzero
         let loose = names(&gate(1e9, false), true);

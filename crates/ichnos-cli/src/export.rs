@@ -91,6 +91,7 @@ fn write(
     let inversions = match analyzer.finish(&header) {
         Ok(summary) => summary.inversions,
         Err(err) => {
+            let err = crate::load::with_hint(err);
             eprintln!("ichnos: warning: {shown}: no inversions track: {err}");
             Vec::new()
         }
