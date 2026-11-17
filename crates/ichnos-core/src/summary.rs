@@ -65,6 +65,9 @@ pub struct Summary {
     #[serde(default)]
     pub condvar_requeues: u64,
     pub threads: Vec<ThreadSummary>,
+    /// The processes in scope, with names, when all processes were analysed.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub processes: Vec<ProcessFacts>,
 }
 
 impl Summary {
@@ -211,6 +214,17 @@ pub struct WaitRecord {
     pub owner_priority: Option<u32>,
     pub start_ns: u64,
     pub duration_ns: u64,
+    /// The thread was already blocked when it first appeared in the trace,
+    /// so the wait began before the trace did and lasted longer.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub open_at_start: bool,
+    /// Still blocked when the trace ended, so the wait lasted longer.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub open_at_end: bool,
+}
+
+fn is_false(b: &bool) -> bool {
+    !*b
 }
 
 impl WaitRecord {
@@ -224,7 +238,14 @@ impl WaitRecord {
             owner_priority: block.owner_priority,
             start_ns: block.start_ns,
             duration_ns: end_ns.saturating_sub(block.start_ns),
+            open_at_start: false,
+            open_at_end: false,
         }
+    }
+
+    /// The trace saw only part of this wait.
+    pub fn is_open(&self) -> bool {
+        self.open_at_start || self.open_at_end
     }
 }
 

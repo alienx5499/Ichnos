@@ -27,6 +27,7 @@ mod load;
 mod mcp;
 mod report;
 mod report_ipc;
+mod report_waits;
 #[cfg(test)]
 mod test_summary;
 #[cfg(feature = "tui")]

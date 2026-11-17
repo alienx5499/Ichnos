@@ -257,3 +257,22 @@ fn ipc_run_reports_message_passing_inversions_and_gates_them() {
     let mutex = gate(&fixture("inversion-bad.kev"), &["--fail-on-inversion"]);
     assert!(!stdout(&mutex).contains("no_ipc_inversions"));
 }
+
+#[test]
+fn stock_trace_report_marks_open_waits_and_names_processes() {
+    let out = ichnos(&["report", &fixture("boot.kev"), "--all"]);
+    assert_eq!(out.status.code(), Some(0), "{out:?}");
+    let text = stdout(&out);
+    assert!(
+        text.contains("Worst wakeup latency: 5 of 48 threads"),
+        "{text}"
+    );
+    assert!(text.contains("  126988/20 io-sock  "), "{text}");
+    assert!(
+        text.contains("semaphore  28     2.004 s (open at trace start and end)"),
+        "{text}"
+    );
+    // a demo trace keeps its marker latency and no wakeup table
+    let demo = stdout(&ichnos(&["report", &fixture("inversion-bad.kev")]));
+    assert!(!demo.contains("Worst wakeup latency"), "{demo}");
+}

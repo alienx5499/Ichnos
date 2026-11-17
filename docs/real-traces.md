@@ -61,7 +61,7 @@ Mutex contention on this idle system is rare and short: no wait reached a fifth 
 
 ### Semaphore waits
 
-The worst semaphore wait is 2.008 s on `wide.kev` (`io-sock` tid 5, `in6m_free taskq`) and 2.004 s on `boot.kev` (`io-sock` tid 4). This is not a latency. The thread was parked on a semaphore when the trace began (its only event is the state `tracelogger` logs at the start) and was still parked when it ended. It is an idle worker waiting for work. ichnos reports it as the worst wait without saying it was open at both ends.
+The worst semaphore wait is 2.008 s on `wide.kev` (`io-sock` tid 5, `in6m_free taskq`) and 2.004 s on `boot.kev` (`io-sock` tid 4). This is not a latency. The thread was parked on a semaphore when the trace began (its only event is the state `tracelogger` logs at the start) and was still parked when it ended. It is an idle worker waiting for work. ichnos reports it as the worst wait and marks it `(open at trace start and end)`.
 
 ### Wakeup latency
 
@@ -98,12 +98,27 @@ Process names in the Chrome export match the `PROCCREATE_NAME` events (after `ex
 ## Bugs and gaps found
 
 1. **The gate fails a wide mode trace and tells me to record in wide mode.** `ichnos gate wide.kev --all` against a baseline made from the same file fails `waits_resolved` with "19 mutex wait(s) ichnos could not judge ... record with tracelogger -w". The trace was recorded with `-w`. The 19 waits are all `THMUON_MUTEX` (thread state 26), entered inside kernel calls such as `MSG_RECEIVEV`, `MSG_READV` and `CONNECT_DETACH`, never after a `SYNC_MUTEX_LOCK`; for example `devb-virtio` tid 14 at tick `0x0c01464d`, after `MSG_READV` at `0x0c01439d`. They are kernel-internal locks with no address or owner in the trace, so no capture mode can resolve them. ichnos files them as mutex waits and counts them as unresolved. Any trace with one such wait fails this check; both of my plain captures have them (19 in `wide.kev`, 9 in `boot.kev`). Fixed: ichnos now counts kernel-internal mutex waits as mutex waits but not as unresolved, and `ichnos gate wide.kev --all` against its own baseline passes.
-2. **Waits open at both ends are reported as worst waits.** A thread parked for the whole capture shows up as a 2 s "worst semaphore wait" starting at the trace's initial state dump, with nothing in the text to mark it as open.
-3. **`--all` text does not say which process a thread is in.** The wait table prints `tid 20`, but 31 processes share small tids. JSON has the pid; the text and Markdown reports should print it (and the process name).
-4. **Per-thread wakeup latency is JSON only.** On a trace without the demo's markers the text report says "no latency markers in this trace" and shows no latency at all, although the JSON has a wakeup histogram for every thread.
+2. **Waits open at both ends are reported as worst waits.** A thread parked for the whole capture shows up as a 2 s "worst semaphore wait" starting at the trace's initial state dump, with nothing in the text to mark it as open. Fixed: a wait whose thread was already blocked when it first appeared (directly, or right after the `THCREATE` of the initial dump) is marked `open_at_start` in JSON, one still blocked at the end `open_at_end`, and the report's worst column says so: `2.004 s (open at trace start and end)`.
+3. **`--all` text does not say which process a thread is in.** The wait table prints `tid 20`, but 31 processes share small tids. JSON has the pid; the text and Markdown reports should print it (and the process name). Fixed: when the report covers more than one process, the wait table names threads as `pid/tid process`, for example `126988/20 io-sock`, and the JSON lists the processes in scope with their names.
+4. **Per-thread wakeup latency is JSON only.** On a trace without the demo's markers the text report says "no latency markers in this trace" and shows no latency at all, although the JSON has a wakeup histogram for every thread. Fixed: such a report adds a "Worst wakeup latency" table with the five threads whose wakeup took longest.
 5. **Message-passing priority inheritance is not reported**, as above.
 
-I did not change code for these: the first two belong in the analysis core, and the last three touch the report renderer that is being changed elsewhere.
+`ichnos report boot.kev --all` now ends like this:
+
+```text
+Worst wakeup latency: 5 of 48 threads
+  thread                 name         wakeups  p50       p99       max
+  253969/4 tracelogger   -            28       42.2 us   1.32 ms   1.32 ms
+  1/6 procnto-smp-instr  clock_cpu_1  142      16.1 us   69.1 us   1.13 ms
+  1/1 procnto-smp-instr  idle_cpu_0   1        469.0 us  469.0 us  469.0 us
+  28679/4 devb-virtio    async_io     6        25.1 us   246.8 us  246.8 us
+  126988/15 io-sock      clock (0)    64       38.1 us   191.5 us  191.5 us
+
+Worst sync waits
+  kind       waits  worst                                  object  waiter             holder  at
+  mutex      58     109.0 us                               -       126988/20 io-sock  -       457.91 ms
+  semaphore  28     2.004 s (open at trace start and end)  -       126988/4 io-sock   -       738.0 us
+```
 
 ## Limits
 

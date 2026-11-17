@@ -17,7 +17,7 @@
 use crate::describe::{owner_chain as owner, thread};
 use crate::doc::Block;
 use crate::units::ns;
-use ichnos_core::{Stats, Summary, TraceFacts, WaitStat};
+use ichnos_core::{Stats, Summary};
 use std::path::Path;
 
 /// Longer lists are cut so a PR comment stays readable; JSON has them all.
@@ -31,7 +31,8 @@ pub fn report(path: &Path, s: &Summary) -> Vec<Block> {
     out.extend(sem_stalls(s));
     out.extend(crate::report_ipc::ipc(s));
     out.extend(markers(s));
-    out.extend(waits(s));
+    out.extend(crate::report_waits::wakeups(s));
+    out.extend(crate::report_waits::waits(s));
     out
 }
 
@@ -232,38 +233,6 @@ fn stat_row(name: &str, st: &Stats) -> Vec<String> {
         ns(st.p99_ns),
         ns(st.max_ns),
     ]
-}
-
-fn waits(s: &Summary) -> Vec<Block> {
-    let rows = [("mutex", &s.waits.mutex), ("semaphore", &s.waits.semaphore)]
-        .into_iter()
-        .map(|(kind, stat)| wait_row(kind, stat, &s.trace))
-        .collect();
-    vec![
-        Block::Heading("Worst sync waits".into()),
-        Block::Table {
-            header: vec!["kind", "waits", "worst", "object", "waiter", "holder", "at"],
-            rows,
-        },
-    ]
-}
-
-fn wait_row(kind: &str, stat: &WaitStat, trace: &TraceFacts) -> Vec<String> {
-    let prio = |p: Option<u32>| p.map_or(String::new(), |p| format!(" prio {p}"));
-    let mut row = vec![kind.to_string(), stat.count.to_string()];
-    match &stat.worst {
-        Some(w) => row.extend([
-            ns(w.duration_ns),
-            w.sync_p.map_or("-".into(), |p| format!("{p:#x}")),
-            format!("tid {}{}", w.waiter.tid, prio(w.waiter_priority)),
-            w.owner.map_or("-".into(), |o| {
-                format!("tid {}{}", o.tid, prio(w.owner_priority))
-            }),
-            ns(trace.since_start(w.start_ns)),
-        ]),
-        None => row.extend(std::iter::repeat("-".to_string()).take(5)),
-    }
-    row
 }
 
 #[cfg(test)]

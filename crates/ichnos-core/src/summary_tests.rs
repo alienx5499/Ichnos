@@ -48,6 +48,7 @@ fn summary(inversion: &Inversion, boosts: Vec<Boost>) -> Summary {
         unresolved_mutex_waits: 0,
         condvar_requeues: 0,
         threads: Vec::new(),
+        processes: Vec::new(),
     }
 }
 

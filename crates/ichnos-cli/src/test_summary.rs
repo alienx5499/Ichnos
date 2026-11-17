@@ -55,6 +55,7 @@ impl SummaryBuilder {
             unresolved_mutex_waits: 0,
             condvar_requeues: 0,
             threads: Vec::new(),
+            processes: Vec::new(),
         })
     }
 
@@ -87,6 +88,8 @@ impl SummaryBuilder {
             owner_priority: None,
             start_ns: self.0.trace.start_ns + start_ns,
             duration_ns,
+            open_at_start: false,
+            open_at_end: false,
         };
         self.0.waits.add(record);
         self

@@ -26,9 +26,9 @@ use crate::summary::{
     WaitTotals, SCHEMA_VERSION,
 };
 use crate::sync::SyncModel;
-use crate::timeline::Timeline;
-use ichnos_kev::{Event, EventKind, TraceHeader, UserData};
-use std::collections::HashMap;
+use crate::timeline::{ThreadKey, Timeline};
+use ichnos_kev::{Event, EventKind, ThreadState, TraceHeader, UserData};
+use std::collections::{HashMap, HashSet};
 use thiserror::Error;
 
 /// Which process the summary covers.
@@ -100,6 +100,8 @@ pub struct Analyzer {
     waits: HashMap<u32, WaitTotals>,
     unresolved: HashMap<u32, u64>,
     requeues: HashMap<u32, u64>,
+    /// Threads whose open wait began before their first event.
+    blocked_when_seen: HashSet<ThreadKey>,
     run_pid: Option<u32>,
     events: u64,
     start_ns: Option<u64>,
@@ -119,6 +121,7 @@ impl Analyzer {
             waits: HashMap::new(),
             unresolved: HashMap::new(),
             requeues: HashMap::new(),
+            blocked_when_seen: HashSet::new(),
             run_pid: None,
             events: 0,
             start_ns: None,
@@ -152,8 +155,17 @@ impl Analyzer {
                 };
                 let change = self.sync.on_transition(&t);
                 if let Some((block, end_ns)) = change.ended {
-                    let waits = self.waits.entry(block.waiter.pid).or_default();
-                    waits.add(WaitRecord::new(&block, end_ns));
+                    let mut record = WaitRecord::new(&block, end_ns);
+                    record.open_at_start = self.blocked_when_seen.remove(&block.waiter);
+                    self.waits.entry(block.waiter.pid).or_default().add(record);
+                }
+                // blocked when first seen, or straight after creation (a new
+                // thread runs before it can wait): the wait began before the trace
+                if let Some(block) = change
+                    .began
+                    .filter(|_| matches!(t.from, None | Some(ThreadState::Create)))
+                {
+                    self.blocked_when_seen.insert(block.waiter);
                 }
                 if let Some(block) = change.began.filter(|b| b.is_unresolved_mutex()) {
                     *self.unresolved.entry(block.waiter.pid).or_default() += 1;
@@ -192,7 +204,10 @@ impl Analyzer {
         // still blocked when the trace ends: the wait lasted at least this long
         for block in self.sync.open_blocks() {
             if in_scope(block.waiter.pid) {
-                waits.add(WaitRecord::new(&block, self.end_ns));
+                let mut record = WaitRecord::new(&block, self.end_ns);
+                record.open_at_start = self.blocked_when_seen.contains(&block.waiter);
+                record.open_at_end = true;
+                waits.add(record);
             }
         }
         let in_scope_sum = |counts: &HashMap<u32, u64>| -> u64 {
@@ -217,6 +232,16 @@ impl Analyzer {
             })
             .collect();
         threads.sort_by_key(|t| (t.pid, t.tid));
+        let mut pids: Vec<u32> = threads.iter().map(|t| t.pid).collect();
+        pids.dedup();
+        let process = |pid: u32| ProcessFacts {
+            pid,
+            name: self.timeline.process_name(pid).map(str::to_owned),
+        };
+        let processes = match pid {
+            Some(_) => Vec::new(),
+            None => pids.into_iter().map(process).collect(),
+        };
 
         let markers_pid = pid.or(self.run_pid);
         let markers = markers_pid.and_then(|p| self.latency.markers(p));
@@ -226,10 +251,7 @@ impl Analyzer {
             condvar_requeues: in_scope_sum(&self.requeues),
             ipc_waits: in_scope_sum(&ipc.waits),
             trace: trace_facts(header, self.events, self.start_ns, self.end_ns),
-            process: pid.map(|pid| ProcessFacts {
-                pid,
-                name: self.timeline.process_name(pid).map(str::to_owned),
-            }),
+            process: pid.map(process),
             run_start: markers.and_then(|m| m.run_start.clone()),
             run_summary: markers.and_then(|m| m.run_summary.clone()),
             inversion_totals: InversionTotals::of(&inversions),
@@ -241,6 +263,7 @@ impl Analyzer {
             markers: markers.map(marker_stats).unwrap_or_default(),
             waits,
             threads,
+            processes,
         })
     }
 }
