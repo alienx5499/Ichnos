@@ -1,20 +1,23 @@
-summary: Record a QNX 8.0 trace with tracelogger, find a priority inversion in it with ichnos, fix it with priority inheritance and stop it from coming back in CI.
-id: qnx-priority-inversion-ichnos
-categories: QNX, Embedded, Real-time, Tracing
-environments: Web
-status: Draft
+id: ichnos-priority-inversion
+title: Find a priority inversion on QNX with tracelogger and ichnos
+summary: Record a QNX 8.0 trace with tracelogger, find mutex and message-passing priority inversions in it with ichnos, fix them with priority inheritance and stop them from coming back in CI
+categories: qnx, qemu, real-time, tracing
+tags: intermediate
+difficulty: 3
+status: published
 authors: Prabal Patra
+feedback_link: https://github.com/qnx/codelabs/issues
 
 # Find a priority inversion on QNX with tracelogger and ichnos
 
-## Overview
-Duration: 04:00
+## Welcome
+Duration: 4:00
 
-In this codelab you run a small QNX program that causes a priority inversion on purpose, record it with `tracelogger`, and then find the inversion twice: once by reading the raw trace with `traceprinter`, and once with `ichnos`, a host tool I wrote that names the mutex, the owner, the waiter and the medium-priority thread that ran. Then you fix the program with priority inheritance, confirm the fix in a second trace, and add a CI gate that fails the build if the inversion comes back.
+In this codelab you run a small QNX program that causes a priority inversion on purpose, record it with `tracelogger`, and then find the inversion twice: once by reading the raw trace with `traceprinter`, and once with `ichnos`, a host tool I wrote that names the mutex, the owner, the waiter and the medium-priority thread that ran. Then you fix the program with priority inheritance, confirm the fix in a second trace, repeat the exercise for an inversion through QNX message passing, and add a CI gate that fails the build if an inversion comes back.
 
 ### What priority inversion is
 
-![A messenger with a flag waits at a one-lane bridge while an ox caravan blocks the traveller on it](../docs/img/problem.webp)
+![A messenger with a flag waits at a one-lane bridge while an ox caravan blocks the traveller on it](https://github.com/user-attachments/assets/691002db-d380-4057-b2bb-e334f84e9fa4)
 
 Three threads share one CPU. A low-priority thread takes a mutex. A high-priority thread wakes up and needs the same mutex, so it blocks and waits for the low thread to release it. Before the low thread can finish, a medium-priority thread becomes ready. It does not need the mutex, but it outranks the low thread, so it runs. Now the high thread is waiting on the medium thread, which it should always beat. That is a priority inversion, and it lasts as long as the medium thread keeps the CPU.
 
@@ -25,17 +28,21 @@ Three threads share one CPU. A low-priority thread takes a mutex. A high-priorit
 * How to spot the inversion in `traceprinter` output.
 * How to let `ichnos` find and measure every inversion in the trace.
 * How `PTHREAD_PRIO_INHERIT` fixes it, and what the boost looks like in the trace.
+* How the same inversion happens through QNX message passing, and how a channel without `_NTO_CHF_FIXED_PRIORITY` fixes it.
 * How to gate CI with `ichnos baseline` and `ichnos gate`.
 
-### What you need
+### Prerequisites
 
-* A stable Rust toolchain and a clone of the ichnos repository. Steps 5 to 8 use the two trace files committed in `fixtures/`, so you can do them without any QNX installation.
+* A stable Rust toolchain and a clone of the ichnos repository. Steps 5 to 9 use the four trace files committed in `fixtures/`, so you can do them without any QNX installation.
 * For steps 2 to 4 only: QNX SDP 8.0 (a free non-commercial licence is available from myQNX), Docker, and `qemu-system-aarch64` on your host.
 
-Positive
-: If you only want to see the analysis, skip to step 5. The committed fixtures are real captures from the setup in steps 2 to 4.
+> aside positive
+>
+> If you only want to see the analysis, skip to step 5. The committed fixtures are real captures from the setup in steps 2 to 4.
 
-## Set up QNX SDP 8.0 and a QEMU target
+---
+
+## Set Up Environment
 Duration: 15:00
 
 The capture setup has two halves: the QNX SDP runs inside a Linux container, and QEMU runs on your host.
@@ -116,6 +123,8 @@ qemu-system-aarch64 -machine virt-8.2 -cpu cortex-a710 -smp 2 -m 1G \
 
 The QNX console appears in your terminal. Quit QEMU with `Ctrl+A`, then `X`.
 
+---
+
 ## Build and run the demo workload
 Duration: 12:00
 
@@ -166,8 +175,9 @@ class Mutex {
 * With `PTHREAD_PRIO_NONE` (`--mode bad`), the low thread keeps priority 10 while it holds the mutex. When medium preempts it, high waits out the rest of medium's 25 ms burst.
 * With `PTHREAD_PRIO_INHERIT` (`--mode fixed`), the kernel raises the low thread to the priority of the highest thread blocked on the mutex (30) until it unlocks. Medium cannot preempt it, so high waits only for low's 2 ms critical section.
 
-Negative
-: QNX mutexes already default to `PTHREAD_PRIO_INHERIT`. The bad mode has to ask for `PTHREAD_PRIO_NONE` on purpose. In real code, inversions like this usually come from a mutex attribute someone set explicitly, or from a lock that is not a mutex at all, such as a semaphore or a spin on a flag, where the kernel cannot know who the owner is.
+> aside negative
+>
+> QNX mutexes already default to `PTHREAD_PRIO_INHERIT`. The bad mode has to ask for `PTHREAD_PRIO_NONE` on purpose. In real code, inversions like this usually come from a mutex attribute someone set explicitly, or from a lock that is not a mutex at all, such as a semaphore or a spin on a flag, where the kernel cannot know who the owner is.
 
 ### The trace markers
 
@@ -221,8 +231,10 @@ ichnos-demo mode=fixed loops=300 misses=0 max_wake_us=6997 max_lock_wait_us=1871
 
 Bad mode missed 16 deadlines and the high thread once waited 25 ms for the lock. Fixed mode missed none. The summary tells you that something is wrong, but not why. The trace will.
 
+---
+
 ## Record traces with tracelogger
-Duration: 08:00
+Duration: 8:00
 
 `tracelogger` records kernel events into a `.kev` file. Use wide mode, `-w`. In wide mode each thread event carries the thread's priority and scheduling policy, and each `SYNC_MUTEX_LOCK` kernel call carries the mutex address (`sync_p`) and its current owner. Without those fields you cannot say which mutex a thread blocked on, or who held it.
 
@@ -265,6 +277,8 @@ qnx/capture/capture.sh
 ```
 
 With `--runs 20` it records 20 runs of each mode in one boot into `qnx/capture/out/` and prints the spread of the summary numbers, without touching the fixtures.
+
+---
 
 ## Read the raw trace with traceprinter
 Duration: 10:00
@@ -315,8 +329,10 @@ Read it top to bottom:
 
 The low thread holds the mutex, the high thread waits for it, and the medium thread has the CPU. That is the inversion. To learn how long it lasted you would have to scroll forward until tid 4 runs again and convert the cycle counter (`TRACE_CYCLES_PER_SEC:: 62500000`) to time, then repeat that for every `THMUTEX` hit. The next step does that for you.
 
+---
+
 ## Let ichnos find it
-Duration: 08:00
+Duration: 8:00
 
 `ichnos` parses the `.kev` file directly, so it runs anywhere Rust does and needs no SDP. From the repository root, install it:
 
@@ -399,13 +415,16 @@ This form is easy to `grep` or count. Add `--min-inversion 100us` to hide short 
 
 `ichnos report --format md` prints the same report as Markdown, ready for a pull request comment. `--format json` prints every field, including the rows the text report shortens.
 
-Negative
-: The fixture timings come from QEMU software emulation on a Mac, not real hardware. The timer pulse alone jitters by several milliseconds. Compare bad against fixed from the same setup, and do not read any number here as a hardware latency.
+> aside negative
+>
+> The fixture timings come from QEMU software emulation on a Mac, not real hardware. The timer pulse alone jitters by several milliseconds. Compare bad against fixed from the same setup, and do not read any number here as a hardware latency.
+
+---
 
 ## Fix it with priority inheritance
-Duration: 06:00
+Duration: 6:00
 
-![The traveller on the bridge walks on stilts as tall as the messenger, so the caravan no longer blocks him](../docs/img/fixed.webp)
+![The traveller on the bridge walks on stilts as tall as the messenger, so the caravan no longer blocks him](https://github.com/user-attachments/assets/7be10c22-d527-47dc-a391-bb99a57e91c2)
 
 The fix is one argument: create the mutex with `PTHREAD_PRIO_INHERIT`, which is also the QNX default. In the demo that is `--mode fixed`. In your own code, either remove the `pthread_mutexattr_setprotocol(&attr, PTHREAD_PRIO_NONE)` call or set `PTHREAD_PRIO_INHERIT` explicitly.
 
@@ -470,6 +489,192 @@ t:0x4f2a1109 CPU:00 THREAD          :THRUNNING          pid:602130 tid:2 priorit
 ```
 
 The high thread blocks, and this time the thread that runs next is tid 2 at priority 30, not the medium thread. The low thread finishes its critical section (marker 22, role 0 = low), unlocks, the high thread becomes ready, and tid 2 drops back to priority 10.
+
+---
+
+## Priority inversion through message passing
+Duration: 10:00
+
+A mutex is not the only way a high-priority thread ends up waiting on a low-priority one. On QNX, most services are servers: a client calls `MsgSend()` and stays blocked until the server calls `MsgReply()`. If the server runs at a low priority, a medium-priority thread can preempt it while the client waits, which is the same inversion as before with a channel in place of the mutex.
+
+QNX handles this with priority inheritance over message passing. By default, a server thread that receives a message runs at the priority of the client that sent it. A channel created with `_NTO_CHF_FIXED_PRIORITY` turns that off, and the [`ChannelCreate()` reference](https://www.qnx.com/developers/docs/8.0/com.qnx.doc.neutrino.lib_ref/topic/c/channelcreate.html) describes the flag as "Suppress priority inheritance when receiving messages." The [Priority inversion](https://www.qnx.com/developers/docs/8.0/com.qnx.doc.neutrino.getting_started/topic/s1_msg_prio_interitance.html) section of "Getting Started with the QNX OS" explains the mechanism in more depth.
+
+### The message-passing variant
+
+With `--lock ipc`, the demo turns the low thread (priority 10) into a server on its own channel: `MsgReceive`, spin 2 ms, `MsgReply`. The high thread does one `MsgSend` per period where it took the mutex before. The medium thread bursts as before. `--mode` picks the channel flags, in `qnx/workload/src/ipc.hpp`:
+
+```cpp
+    explicit IpcServer(bool fixed_priority) {
+        chid_ = ChannelCreate(fixed_priority ? _NTO_CHF_FIXED_PRIORITY : 0);
+        if (chid_ == -1) die("ChannelCreate", errno);
+        coid_ = ConnectAttach(0, 0, chid_, _NTO_SIDE_CHANNEL, 0);
+        if (coid_ == -1) die("ConnectAttach", errno);
+    }
+```
+
+* `--mode bad` creates the channel with `_NTO_CHF_FIXED_PRIORITY`. The server picks up high's message at priority 10, medium preempts it, and high waits in `REPLY` for the rest of medium's burst.
+* `--mode fixed` creates it with no flags. The server picks up the message at priority 30, runs ahead of medium and replies within about 2 ms.
+
+### Run and record it
+
+At the target shell, record each mode the way the capture script does:
+
+```sh
+tracelogger -w -n 0 -s 8 -f /tmp/ipc-bad.kev &
+sleep 1
+/data/ichnos-demo --lock ipc --mode bad
+wait
+```
+
+Repeat with `/tmp/ipc-fixed.kev` and `--mode fixed`. `-n 0` lifts tracelogger's buffer cap and `-s 8` outlasts the run, so the run-end marker is always in the trace. To let the script record only these two traces into `fixtures/`, leaving the others alone:
+
+```sh
+CAPTURE_TAGS="ipc-bad ipc-fixed" qnx/capture/capture.sh
+```
+
+These are the summary lines from the runs behind the committed fixtures, as recorded in their run-end markers:
+
+```text
+ichnos-demo lock=ipc loops=299 misses=72 max_wake_us=20742 max_lock_wait_us=27124 max_response_us=27340
+ichnos-demo lock=ipc loops=300 misses=0 max_wake_us=4221 max_lock_wait_us=2098 max_response_us=2338
+```
+
+### The inversion in the raw trace
+
+In `fixtures/inversion-ipc-bad.traceprinter.txt`, the high thread (tid 4) sends its request for loop 2 on connection `0x40000001`:
+
+```text
+t:0x2fc84379 CPU:00 USREVENT        :EVENT:20          , d0:0x00000002 d1:0x00000002
+t:0x2fc844b1 CPU:00 KER_CALL        :MSG_SENDV/11
+                      coid:0x40000001
+                    sparts:1
+                    rparts:0
+                    msg[0]:"" (0x00000000 0x00000000 0x00000000)
+t:0x2fc8456d CPU:00 COMM            :SND_MESSAGE        rcvid:0x00030001 pid:573458
+t:0x2fc845ea CPU:00 THREAD          :THREADY            pid:573458 tid:2 priority:10 policy:1
+t:0x2fc84628 CPU:00 THREAD          :THREPLY            pid:573458 tid:4 priority:30 policy:1
+t:0x2fc84667 CPU:00 THREAD          :THRUNNING          pid:573458 tid:3 priority:20 policy:1
+...
+t:0x2fdb5781 CPU:00 THREAD          :THNANOSLEEP        pid:573458 tid:3 priority:20 policy:1
+t:0x2fdb57c0 CPU:00 THREAD          :THRUNNING          pid:573458 tid:2 priority:10 policy:1
+t:0x2fdb58f8 CPU:00 COMM            :REC_MESSAGE        rcvid:0x00030001 pid:573458
+```
+
+The server, tid 2, becomes ready at priority 10, not 30. The high thread blocks in `REPLY`, and the medium thread, tid 3, gets the CPU. Only when medium goes back to sleep does the server run and receive the message. From `0x2fc84667` to `0x2fdb57c0` is 1,249,625 cycles, which is 19.99 ms at 62,500,000 cycles per second.
+
+### Let ichnos find it
+
+```sh
+ichnos report fixtures/inversion-ipc-bad.kev
+```
+
+```text
+ichnos report: fixtures/inversion-ipc-bad.kev
+  trace: QNX 8.0.0 QEMU_virt, 2 CPU(s), 27023 events over 8.001 s
+  process: pid 573458 (data/ichnos-demo)
+  run: ichnos-demo lock=ipc period_us=10000 deadline_us=5000 mode=bad
+
+Priority inversions: 0
+
+Priority inheritance boosts: 0
+
+Message-passing inversions: 74, worst 25.05 ms, total 1.567 s
+  chid  coid        server         client         medium (ran)   start    duration
+  0x1   0x40000001  tid 2 prio 10  tid 4 prio 30  tid 3 prio 20  1.039 s  19.99 ms
+  0x1   0x40000001  tid 2 prio 10  tid 4 prio 30  tid 3 prio 20  1.079 s  22.42 ms
+  0x1   0x40000001  tid 2 prio 10  tid 4 prio 30  tid 3 prio 20  1.119 s  25.03 ms
+  0x1   0x40000001  tid 2 prio 10  tid 4 prio 30  tid 3 prio 20  1.169 s  16.20 ms
+  0x1   0x40000001  tid 2 prio 10  tid 4 prio 30  tid 3 prio 20  1.201 s  25.02 ms
+  ...
+  0x1   0x40000001  tid 2 prio 10  tid 4 prio 30  tid 3 prio 20  1.829 s  22.47 ms
+  ... 54 more (see --format json)
+  the server kept its own priority while the client waited on it (a channel made with _NTO_CHF_FIXED_PRIORITY); a default channel lets it run at the client's
+
+Marker latency: 299 loops, 72 deadline misses
+  metric        count  p50      p90       p99       max
+  wake latency  299    3.73 ms  17.69 ms  20.17 ms  20.74 ms
+  response      299    2.23 ms  26.53 ms  27.31 ms  27.34 ms
+  lock wait     299    2.03 ms  26.31 ms  27.10 ms  27.13 ms
+
+Worst sync waits
+  kind       waits  worst  object  waiter  holder  at
+  mutex      0      -      -       -       -       -
+  semaphore  0      -      -       -       -       -
+```
+
+I trimmed 14 of the 20 table rows that ichnos prints; the first row is the excerpt above.
+
+* **Message-passing inversions: 74**: each row names the channel (`chid`), the client's connection (`coid`), the server, the client and the thread that ran in between. The demo's server passes no info buffer to `MsgReceive`, so ichnos finds the server from the thread that leaves `RECEIVE` during the client's `MSG_SENDV` on the same CPU.
+* 71 of the 74 are medium's bursts, worst 25.05 ms. The other 3 are pieces under 0.2 ms where priority 21 threads of other processes ran.
+* **72 deadline misses** out of 299 loops, with a p99 response of 27.31 ms against the 5 ms deadline.
+
+`ichnos inversions` prints one line per mutex inversion only, so it prints nothing for this trace. Use `ichnos report --format json` when you need every message-passing row.
+
+### The fix
+
+In your own servers, create the channel without `_NTO_CHF_FIXED_PRIORITY` unless you have a reason to pin the server's priority. In the demo that is `--mode fixed`:
+
+```sh
+ichnos report fixtures/inversion-ipc-fixed.kev
+```
+
+```text
+ichnos report: fixtures/inversion-ipc-fixed.kev
+  trace: QNX 8.0.0 QEMU_virt, 2 CPU(s), 25603 events over 8.001 s
+  process: pid 614418 (data/ichnos-demo)
+  run: ichnos-demo lock=ipc period_us=10000 deadline_us=5000 mode=fixed 
+
+Priority inversions: 0
+
+Priority inheritance boosts: 0
+
+Message-passing boosts: 1
+  chid  server               for client     at
+  0x1   tid 2 prio 10 -> 30  tid 4 prio 30  1.027 s
+
+Marker latency: 300 loops, 0 deadline misses
+  metric        count  p50      p90      p99      max
+  wake latency  300    2.80 ms  3.71 ms  4.16 ms  4.22 ms
+  response      300    2.24 ms  2.26 ms  2.30 ms  2.34 ms
+  lock wait     300    2.03 ms  2.04 ms  2.07 ms  2.11 ms
+
+Worst sync waits
+  kind       waits  worst  object  waiter  holder  at
+  mutex      0      -      -       -       -       -
+  semaphore  0      -      -       -       -       -
+```
+
+No message-passing inversions and no deadline misses. There is only one boost, from priority 10 to 30 on the first message, because QNX leaves the server at the inherited priority while it waits in `RECEIVE` again, so later messages find it at 30 already.
+
+### Gate it
+
+With `--fail-on-inversion`, `ichnos gate` adds a `no_ipc_inversions` check to any run that has message waits. The next step explains the gate in full. Against a baseline from the fixed trace, the bad trace fails that check:
+
+```sh
+ichnos baseline fixtures/inversion-ipc-fixed.kev -o ipc-baseline.json
+ichnos gate fixtures/inversion-ipc-bad.kev --baseline ipc-baseline.json --fail-on-inversion
+```
+
+```text
+ichnos gate: 1 candidate trace(s)
+  result  check                detail
+  pass    no_inversions        no priority inversion in 1 run(s)
+  pass    waits_resolved       every mutex wait judged in 1 run(s)
+  FAIL    no_ipc_inversions    1 of 1 run(s) have message-passing inversions; worst 25.05 ms: client tid 4 prio 30 waited on server tid 2 prio 10 on channel 1 while tid 3 prio 20 ran; a channel without _NTO_CHF_FIXED_PRIORITY lets the server inherit
+  pass    inversions           median 0 (worst 0) vs baseline median 0, limit 0
+  pass    worst_inversion_ns   median 0 ns (worst 0 ns) vs baseline median 0 ns, limit 0 ns
+  FAIL    deadline_misses      median 72 (worst 72) vs baseline median 0, limit 0
+  FAIL    response_p99_ns      median 27.31 ms (worst 27.31 ms) vs baseline median 2.30 ms, limit 2.76 ms
+  FAIL    response_max_ns      median 27.34 ms (worst 27.34 ms) vs baseline median 2.34 ms, limit 2.81 ms
+  FAIL    wake_latency_p99_ns  median 20.17 ms (worst 20.17 ms) vs baseline median 4.16 ms, limit 4.99 ms
+  FAIL    lock_wait_max_ns     median 27.13 ms (worst 27.13 ms) vs baseline median 2.11 ms, limit 2.53 ms
+  skip    mutex_wait_max_ns    not in the baseline
+gate: FAIL, 6 of 11 checks failed
+```
+
+`mutex_wait_max_ns` is skipped because the message-passing runs take no mutex, so the baseline has no value for it. Gating `fixtures/inversion-ipc-fixed.kev` against the same baseline passes, with `pass    no_ipc_inversions    no message-passing inversion in 1 run(s)`.
+
+---
 
 ## Stop the regression in CI
 Duration: 10:00
@@ -538,6 +743,7 @@ gate: PASS
 
 * `no_inversions` (with `--fail-on-inversion`) fails if any candidate trace has a priority inversion.
 * `waits_resolved` fails if some mutex wait could not be judged either way, so a gap in the trace cannot hide an inversion.
+* `no_ipc_inversions` (with `--fail-on-inversion`, for runs with message waits) fails if a client waited on a server running below its priority while another thread ran, as in step 8.
 * Each metric check passes while the median over the candidate traces stays within `--max-regress` (default 20%) of the baseline median. That is where the limits above come from, for example 1.58 ms times 1.2 is about 1.90 ms.
 
 | Exit code | Meaning |
@@ -584,8 +790,10 @@ Change the candidate in the last line to `fixtures/inversion-bad.kev` and the jo
 
 In a real project, commit a `baseline.json` built from several known-good captures, and gate the traces your hardware-in-the-loop or QEMU job records for each change. The `ichnos-gate.xml` file plugs into any CI system that reads JUnit reports.
 
-## Recap and next steps
-Duration: 03:00
+---
+
+## Next Steps
+Duration: 3:00
 
 You:
 
@@ -593,6 +801,7 @@ You:
 * recorded it on a QEMU aarch64 target with `tracelogger -w`,
 * found the high thread blocked in `THMUTEX` while the medium thread ran, first in `traceprinter` output and then with `ichnos report` and `ichnos inversions`,
 * fixed it with `PTHREAD_PRIO_INHERIT` and saw 0 inversions and 40 owner boosts from priority 10 to 30,
+* found 74 message-passing inversions caused by a `_NTO_CHF_FIXED_PRIORITY` channel, and saw them disappear with a default channel,
 * gated CI with `ichnos baseline` and `ichnos gate --fail-on-inversion --junit`.
 
 ### Next steps
@@ -603,11 +812,11 @@ You:
 
 ### Further reading
 
-In the QNX SDP 8.0 documentation at [qnx.com/developers/docs/8.0](https://www.qnx.com/developers/docs/8.0/), look for these pages:
+From the QNX SDP 8.0 documentation:
 
-* "Detecting priority inversion" in the System Analysis Toolkit (SAT) user's guide.
-* The `tracelogger` and `traceprinter` entries in the Utilities Reference.
-* `pthread_mutexattr_setprotocol()` in the C Library Reference, for the mutex protocols.
-* `mkqnximage` in the Utilities Reference, for building QEMU target images.
-
-<!-- TODO(author): add direct links to the pages above once you have checked the URLs. -->
+* [Detecting priority inversion](https://www.qnx.com/developers/docs/8.0/com.qnx.doc.ide.userguide/topic/detecting_priority_inversion.html), in the QNX Momentics IDE User's Guide, for the same hunt with the System Profiler.
+* [tracelogger](https://www.qnx.com/developers/docs/8.0/com.qnx.doc.neutrino.utilities/topic/t/tracelogger.html) and [traceprinter](https://www.qnx.com/developers/docs/8.0/com.qnx.doc.neutrino.utilities/topic/t/traceprinter.html) in the Utilities Reference.
+* [pthread_mutexattr_setprotocol()](https://www.qnx.com/developers/docs/8.0/com.qnx.doc.neutrino.lib_ref/topic/p/pthread_mutexattr_setprotocol.html) in the C Library Reference, for the mutex protocols.
+* [ChannelCreate()](https://www.qnx.com/developers/docs/8.0/com.qnx.doc.neutrino.lib_ref/topic/c/channelcreate.html) in the C Library Reference, for `_NTO_CHF_FIXED_PRIORITY`.
+* [Priority inversion](https://www.qnx.com/developers/docs/8.0/com.qnx.doc.neutrino.getting_started/topic/s1_msg_prio_interitance.html) in "Getting Started with the QNX OS", for priority inheritance over message passing.
+* [mkqnximage](https://www.qnx.com/developers/docs/8.0/com.qnx.doc.neutrino.utilities/topic/m/mkqnximage.html) in the Utilities Reference, for building QEMU target images.
