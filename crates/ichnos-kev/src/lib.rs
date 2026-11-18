@@ -43,6 +43,7 @@ mod msg;
 mod reader;
 mod slot;
 mod sorted;
+mod sync;
 mod text;
 mod thread;
 
@@ -52,8 +53,9 @@ pub use event::{
     UserData,
 };
 pub use header::TraceHeader;
-pub use kercall::{KernelCall, MutexArgs, Phase};
+pub use kercall::{KernelCall, Phase};
 pub use msg::MsgCall;
 pub use reader::KevReader;
 pub use sorted::SortedReader;
+pub use sync::{MutexArgs, SyncCall};
 pub use thread::ThreadState;

@@ -19,7 +19,7 @@
 mod common;
 
 use common::{assert_same_events, fixture, our_fields, parse_int, printed, Printed};
-use ichnos_kev::{Event, EventKind, KevReader, SortedReader, ThreadState, UserData};
+use ichnos_kev::{Event, EventKind, KevReader, SortedReader, SyncCall, ThreadState, UserData};
 use std::collections::BTreeMap;
 
 struct Capture {
@@ -146,8 +146,10 @@ fn assert_mutex_fields(c: &Capture) -> BTreeMap<u64, Vec<u32>> {
         let EventKind::KernelCall(call) = &e.kind else {
             continue;
         };
-        let Some(args) = call.mutex_args() else {
-            continue;
+        let (args, lock) = match call.sync_call() {
+            Some(SyncCall::MutexLock(Some(a))) => (a, true),
+            Some(SyncCall::MutexUnlock(Some(a))) => (a, false),
+            _ => continue,
         };
         let field = |name: &str| {
             let prefix = format!("{name}:");
@@ -158,7 +160,7 @@ fn assert_mutex_fields(c: &Capture) -> BTreeMap<u64, Vec<u32>> {
         assert_eq!(field("sync_p"), format!("0x{:016x}", args.sync_p), "{e}");
         assert_eq!(parse_int(&field("count")), args.count as i32, "{e}");
         assert_eq!(parse_int(&field("owner")), args.owner as i32, "{e}");
-        if call.name() == Some("SYNC_MUTEX_LOCK") {
+        if lock {
             owners
                 .entry(args.sync_p)
                 .or_default()
@@ -195,7 +197,7 @@ fn sem_events_and_wait_addresses_match() {
         let EventKind::KernelCall(call) = &e.kind else {
             continue;
         };
-        if let Some(sync_p) = call.sem_wait_sync_p() {
+        if let Some(SyncCall::SemWait(Some(sync_p))) = call.sync_call() {
             let want = format!("sync_p:0x{sync_p:016x}");
             assert!(p.fields.contains(&want), "{e}: {:?}", p.fields);
             checked += 1;

@@ -21,7 +21,7 @@
 //! `SYNC_SEM_WAIT` entry records the semaphore address before `THSEM`.
 
 use crate::timeline::{ThreadKey, Timeline, Transition};
-use ichnos_kev::{KernelCall, ThreadState};
+use ichnos_kev::{KernelCall, SyncCall, ThreadState};
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 
@@ -101,9 +101,11 @@ impl SyncModel {
         caller: Option<ThreadKey>,
         timeline: &Timeline,
     ) {
-        let pending = match call.name() {
-            Some("SYNC_MUTEX_LOCK") => caller.zip(call.mutex_args()).map(|(caller, args)| {
-                let owner = owner_tid(args.owner).map(|tid| ThreadKey {
+        // any other record of a lock or wait (an exit, a narrow layout, no
+        // caller) ends the CPU's pending call
+        let pending = match call.sync_call() {
+            Some(SyncCall::MutexLock(args)) => caller.zip(args).map(|(caller, args)| {
+                let owner = args.owner_tid().map(|tid| ThreadKey {
                     // shortcut: assumes a process-private mutex; owner words carry no pid
                     pid: caller.pid,
                     tid,
@@ -116,17 +118,13 @@ impl SyncModel {
                     owner_priority: owner.and_then(|o| timeline.priority(o)),
                 }
             }),
-            Some("SYNC_SEM_WAIT") => {
-                caller
-                    .zip(call.sem_wait_sync_p())
-                    .map(|(caller, sync_p)| Pending {
-                        caller,
-                        kind: SyncKind::Semaphore,
-                        sync_p,
-                        owner: None,
-                        owner_priority: None,
-                    })
-            }
+            Some(SyncCall::SemWait(sync_p)) => caller.zip(sync_p).map(|(caller, sync_p)| Pending {
+                caller,
+                kind: SyncKind::Semaphore,
+                sync_p,
+                owner: None,
+                owner_priority: None,
+            }),
             _ => return,
         };
         match pending {
@@ -189,28 +187,5 @@ impl SyncModel {
         let mut blocks: Vec<Block> = self.blocks.values().copied().collect();
         blocks.sort_by_key(|b| b.waiter);
         blocks
-    }
-}
-
-/// The owner's tid from `sync_t.__owner`: low 16 bits, top bit marks waiters.
-/// The kernel's special values (`_NTO_SYNC_*`, all near `u32::MAX`) and 0 are
-/// not threads.
-fn owner_tid(owner: u32) -> Option<u32> {
-    let tid = owner & 0xffff;
-    (owner | 0x8000_0000 < 0xffff_ff00 && tid != 0).then_some(tid)
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn decodes_owner_words_seen_in_fixtures() {
-        assert_eq!(owner_tid(0x3012_0002), Some(2));
-        assert_eq!(owner_tid(0xb012_0002), Some(2));
-        assert_eq!(owner_tid(0xf00c_000f), Some(15));
-        assert_eq!(owner_tid(u32::MAX), None);
-        assert_eq!(owner_tid(-5i32 as u32), None);
-        assert_eq!(owner_tid(0), None);
     }
 }
