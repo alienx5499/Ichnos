@@ -16,6 +16,7 @@
 //! to 64 bits. Pure state machine, no I/O.
 
 use crate::error::{KevError, Result};
+use crate::event::CONTROL_TIME;
 use crate::header::MAX_CPUS;
 use crate::slot::{Part, Slot};
 use std::collections::VecDeque;
@@ -26,9 +27,6 @@ pub const MAX_COMBINE_BYTES: usize = 64 * 1024;
 /// another CPU at a buffer boundary, so finished events wait behind open ones.
 const MAX_QUEUED: usize = 4096;
 const MAX_OPEN: usize = 64;
-
-const CONTROL_CLASS: u8 = 1;
-const CONTROL_TIME: u16 = 1;
 
 /// A whole event before class-specific decoding.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -156,7 +154,7 @@ impl Assembler {
     fn timestamp(&mut self, slot: &Slot) -> u64 {
         let cpu = if self.one_clock { 0 } else { slot.cpu() };
         let clock = &mut self.clocks[usize::from(cpu)];
-        let is_time = slot.class() == CONTROL_CLASS && slot.code() == CONTROL_TIME;
+        let is_time = slot.is_control(CONTROL_TIME);
         if is_time && slot.part() == Part::Simple {
             clock.msb = slot.data[0];
         } else if clock

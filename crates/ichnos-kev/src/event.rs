@@ -47,6 +47,13 @@ impl Timestamp {
     }
 }
 
+/// The control class number and its event codes (`_TRACE_CONTROL_*`).
+pub(crate) const CONTROL_CLASS: u8 = 1;
+pub(crate) const CONTROL_TIME: u16 = 1;
+pub(crate) const CONTROL_BUFFER: u16 = 2;
+pub(crate) const CONTROL_BUFFER_END: u16 = 4;
+pub(crate) const CONTROL_DROPPED: u16 = 8;
+
 /// The internal event class from the slot header.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Class {
@@ -70,7 +77,7 @@ impl Class {
     pub fn from_raw(class: u8) -> Self {
         match class {
             0 => Self::Empty,
-            1 => Self::Control,
+            CONTROL_CLASS => Self::Control,
             2 => Self::KernelCall,
             3 => Self::Interrupt,
             4 => Self::ProcessThread,

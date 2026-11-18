@@ -20,7 +20,7 @@
 
 use crate::assemble::Assembler;
 use crate::error::{KevError, Result};
-use crate::event::Event;
+use crate::event::{Event, CONTROL_BUFFER, CONTROL_BUFFER_END, CONTROL_TIME};
 use crate::header::{read_header, TraceHeader};
 use crate::reader::Pipeline;
 use crate::slot::{Slot, SlotReader, SLOT_LEN};
@@ -28,10 +28,6 @@ use std::fs::File;
 use std::io::{self, BufReader, Read, Seek, SeekFrom};
 use std::path::Path;
 
-const CONTROL_CLASS: u8 = 1;
-const TIME: u16 = 1;
-const BUFFER: u16 = 2;
-const BUFFER_END: u16 = 4;
 /// A kernel trace buffer is 16 KiB of 16-byte slots, minus its own header.
 const MAX_BUFFER_EVENTS: u32 = 1024;
 /// Holds a whole kernel buffer and more, so checking its framing seeks in memory.
@@ -166,7 +162,7 @@ impl<R: Read + Seek> CpuSlots<R> {
             }
         };
         let num_events = next.data[1];
-        let frames_buffer = is_control(&next, BUFFER)
+        let frames_buffer = next.is_control(CONTROL_BUFFER)
             && next.cpu() == time.cpu()
             && (3..=MAX_BUFFER_EVENTS).contains(&num_events);
         self.peeked = Some(Ok(next));
@@ -177,7 +173,7 @@ impl<R: Read + Seek> CpuSlots<R> {
         let to_last = i64::from(num_events - 3) * SLOT_LEN as i64;
         self.slots.seek_relative(to_last)?;
         let ends_buffer = match self.slots.next() {
-            Some(Ok(last)) => is_control(&last, BUFFER_END) && last.cpu() == time.cpu(),
+            Some(Ok(last)) => last.is_control(CONTROL_BUFFER_END) && last.cpu() == time.cpu(),
             Some(Err(err @ KevError::Io(_))) => return Err(err),
             // Past the end, maybe mid-slot: rescan from the body to report it.
             _ => return Ok(self.slots.seek_to(body)?),
@@ -209,7 +205,7 @@ impl<R: Read + Seek> Iterator for CpuSlots<R> {
                 return Some(Ok(slot));
             }
             let cpu = slot.cpu();
-            if cpu < self.cpu_num && is_control(&slot, TIME) {
+            if cpu < self.cpu_num && slot.is_control(CONTROL_TIME) {
                 if let Err(err) = self.enter_buffer(&slot) {
                     return self.surface(err);
                 }
@@ -219,8 +215,4 @@ impl<R: Read + Seek> Iterator for CpuSlots<R> {
             }
         }
     }
-}
-
-fn is_control(slot: &Slot, code: u16) -> bool {
-    slot.class() == CONTROL_CLASS && slot.code() == code
 }

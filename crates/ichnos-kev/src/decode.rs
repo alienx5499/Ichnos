@@ -17,7 +17,7 @@
 use crate::assemble::RawEvent;
 use crate::event::{
     Class, Control, Event, EventKind, Interrupt, ProcessEvent, Sched, ThreadEvent, Timestamp,
-    UserData,
+    UserData, CONTROL_BUFFER, CONTROL_BUFFER_END, CONTROL_DROPPED, CONTROL_TIME,
 };
 use crate::kercall::KernelCall;
 use crate::thread::ThreadState;
@@ -69,16 +69,16 @@ fn decode_kind(class: Class, code: u16, combine: bool, mut words: Vec<u32>) -> E
 
 fn control(code: u16, words: Vec<u32>) -> Control {
     match code {
-        1 => Control::Time {
+        CONTROL_TIME => Control::Time {
             msb: words[0],
             lsb: words[1],
         },
-        2 => Control::Buffer {
+        CONTROL_BUFFER => Control::Buffer {
             sequence: words[0],
             num_events: words[1],
         },
-        4 => Control::BufferEnd,
-        8 => Control::Dropped { count: words[0] },
+        CONTROL_BUFFER_END => Control::BufferEnd,
+        CONTROL_DROPPED => Control::Dropped { count: words[0] },
         _ => Control::Unknown(words),
     }
 }

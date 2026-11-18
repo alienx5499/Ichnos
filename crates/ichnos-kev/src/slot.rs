@@ -15,6 +15,7 @@
 //! One 16-byte event buffer slot (`traceevent_t`) and its header bit fields.
 
 use crate::error::{KevError, Result};
+use crate::event::CONTROL_CLASS;
 use std::io::{self, BufReader, ErrorKind, Read, Seek, SeekFrom};
 
 pub const SLOT_LEN: usize = 16;
@@ -70,6 +71,11 @@ impl Slot {
 
     pub fn code(&self) -> u16 {
         (self.header & 0x3ff) as u16
+    }
+
+    /// Whether this is the control event `code` (`CONTROL_*` in `event`).
+    pub fn is_control(&self, code: u16) -> bool {
+        self.class() == CONTROL_CLASS && self.code() == code
     }
 
     /// Set on events a process inserted itself (`_NTO_TRACE_PROCESS_INJECTED`).
