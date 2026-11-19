@@ -14,7 +14,7 @@
 
 use super::*;
 use ichnos_core::ThreadPrio;
-use ichnos_kev::{Class, Sched, ThreadEvent, Timestamp};
+use ichnos_kev::{Class, ProcessEvent, Sched, ThreadEvent, Timestamp};
 
 fn at(us: u64, cpu: u8, code: u16, kind: EventKind) -> Event {
     let time = Timestamp {
@@ -56,10 +56,13 @@ fn run(events: &[Event], inversions: &[Inversion]) -> Vec<Record> {
     out
 }
 
+fn args(r: &Record) -> Value {
+    serde_json::to_value(&r.args).unwrap()
+}
+
 fn slices(records: &[Record]) -> Vec<(&str, u32, f64, f64)> {
     let x = records.iter().filter(|r| r.ph == "X");
-    x.map(|r| (r.name.as_str(), r.tid, r.ts, r.dur.unwrap()))
-        .collect()
+    x.map(|r| (&*r.name, r.tid, r.ts, r.dur.unwrap())).collect()
 }
 
 #[test]
@@ -77,7 +80,7 @@ fn running_slice_opens_and_closes_on_the_next_state() {
     // the mutex wait is still open at the last event, so it ends there
     assert!(x.contains(&("MUTEX", 2, 50.0, 250.0)));
     assert!(x.contains(&("READY", 3, 300.0, 0.0)));
-    assert_eq!(out[0].args, json!({ "cpu": 0, "priority": 10 }));
+    assert_eq!(args(&out[0]), json!({ "cpu": 0, "priority": 10 }));
 }
 
 #[test]
@@ -93,8 +96,8 @@ fn priority_and_cpu_changes_split_a_running_slice() {
     );
     let x: Vec<_> = out.iter().filter(|r| r.ph == "X").collect();
     assert_eq!(x.len(), 3, "a dead thread opens no slice");
-    assert_eq!(x[1].args, json!({ "cpu": 0, "priority": 30 }));
-    assert_eq!(x[2].args, json!({ "cpu": 1, "priority": 30 }));
+    assert_eq!(args(x[1]), json!({ "cpu": 0, "priority": 30 }));
+    assert_eq!(args(x[2]), json!({ "cpu": 1, "priority": 30 }));
 }
 
 #[test]
@@ -120,7 +123,7 @@ fn names_each_thread_and_process_once() {
         &[],
     );
     let meta: Vec<_> = out.iter().filter(|r| r.ph == "M").collect();
-    let names: Vec<_> = meta.iter().map(|r| r.args["name"].clone()).collect();
+    let names: Vec<_> = meta.iter().map(|r| args(r)["name"].clone()).collect();
     assert_eq!(
         names,
         [
@@ -144,12 +147,12 @@ fn markers_go_to_the_running_thread_or_the_global_track() {
         &[],
     );
     let i: Vec<_> = out.iter().filter(|r| r.ph == "i").collect();
-    assert_eq!((i[0].name.as_str(), i[0].s), ("loop start", Some("g")));
+    assert_eq!((&*i[0].name, i[0].s), ("loop start", Some("g")));
     assert_eq!(
-        (i[1].name.as_str(), i[1].tid, i[1].s),
+        (&*i[1].name, i[1].tid, i[1].s),
         ("deadline miss", 4, Some("t"))
     );
-    assert_eq!(i[1].args, json!({ "d0": 5, "d1": 900 }));
+    assert_eq!(args(i[1]), json!({ "d0": 5, "d1": 900 }));
 }
 
 #[test]
@@ -174,12 +177,12 @@ fn inversions_get_their_own_track() {
     let x = out.iter().find(|r| r.pid == INVERSIONS_PID && r.ph == "X");
     let x = x.unwrap();
     assert_eq!(
-        (x.name.as_str(), x.ts, x.dur),
+        (&*x.name, x.ts, x.dur),
         ("priority inversion", 2.0, Some(1.5))
     );
-    assert_eq!(x.args["mutex"], "0x1ecbaf8af0");
+    assert_eq!(args(x)["mutex"], "0x1ecbaf8af0");
     assert_eq!(
-        x.args["waiter"],
+        args(x)["waiter"],
         json!({ "pid": 7, "tid": 4, "priority": 30 })
     );
 }
@@ -192,8 +195,18 @@ fn hostile_names_stay_escaped_json() {
         tid: 2,
         name: hostile.into(),
     });
+    // names attach to threads the trace has shown, as in the analysis
+    let created = EventKind::Thread(ThreadEvent {
+        state: ThreadState::Create,
+        pid: 7,
+        tid: 2,
+        sched: None,
+    });
     let text = EventKind::User(UserData::Text(hostile.into()));
-    let out = run(&[at(0, 0, 0, kind), at(1, 0, 1, text)], &[]);
+    let out = run(
+        &[at(0, 0, 0, created), at(0, 0, 0, kind), at(1, 0, 1, text)],
+        &[],
+    );
     let json = serde_json::to_string(&out).unwrap();
     let back: Vec<Value> = serde_json::from_str(&json).unwrap();
     assert_eq!(back.len(), out.len());

@@ -170,6 +170,11 @@ impl Timeline {
     pub fn process_name(&self, pid: u32) -> Option<&str> {
         self.process_names.get(&pid).map(String::as_str)
     }
+
+    /// Every process name the trace gave, by pid.
+    pub fn process_names(&self) -> impl Iterator<Item = (u32, &str)> {
+        self.process_names.iter().map(|(&pid, n)| (pid, n.as_str()))
+    }
 }
 
 #[cfg(test)]

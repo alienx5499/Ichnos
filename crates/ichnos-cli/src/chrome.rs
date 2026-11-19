@@ -16,10 +16,11 @@
 //! ui.perfetto.dev and chrome://tracing open). Each thread state becomes a
 //! slice on the thread's track, closed by the thread's next state event.
 
-use ichnos_core::{Inversion, Marker};
-use ichnos_kev::{Event, EventKind, ProcessEvent, ThreadState, UserData};
+use ichnos_core::{Inversion, Marker, ThreadKey, Timeline};
+use ichnos_kev::{Event, EventKind, ThreadState, UserData};
 use serde::Serialize;
 use serde_json::{json, Value};
+use std::borrow::Cow;
 use std::collections::HashMap;
 
 /// The fake process that holds the inversions track.
@@ -28,7 +29,7 @@ pub const INVERSIONS_PID: u32 = 0x7fff_ffff;
 /// One trace event of the Chrome format; `ts` and `dur` in microseconds.
 #[derive(Debug, Serialize)]
 pub struct Record {
-    pub name: String,
+    pub name: Cow<'static, str>,
     pub ph: &'static str,
     pub ts: f64,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -38,10 +39,34 @@ pub struct Record {
     /// Instant scope; `g` (global) when the writing thread is unknown.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub s: Option<&'static str>,
-    pub args: Value,
+    pub args: Args,
 }
 
-type Key = (u32, u32);
+/// A record's `args` object; fields in name order, as the format's
+/// viewers and earlier exports list them.
+#[derive(Debug, Serialize)]
+#[serde(untagged)]
+pub enum Args {
+    State {
+        cpu: u8,
+        priority: Option<u32>,
+    },
+    Pair {
+        d0: u32,
+        d1: u32,
+    },
+    Text {
+        text: String,
+    },
+    Words {
+        words: Vec<u32>,
+    },
+    Name {
+        name: String,
+    },
+    /// Rare records whose fields are built as JSON.
+    Json(Value),
+}
 
 /// A thread state that has begun and not yet ended.
 struct Open {
@@ -52,19 +77,11 @@ struct Open {
 }
 
 #[derive(Default)]
-struct Seen {
-    name: Option<String>,
-    priority: Option<u32>,
-}
-
-#[derive(Default)]
 pub struct ChromeMapper {
     origin: Option<u64>,
     last_ns: u64,
-    open: HashMap<Key, Open>,
-    threads: HashMap<Key, Seen>,
-    processes: HashMap<u32, String>,
-    running: Vec<Option<Key>>,
+    timeline: Timeline,
+    open: HashMap<ThreadKey, Open>,
 }
 
 impl ChromeMapper {
@@ -77,77 +94,59 @@ impl ChromeMapper {
         let now = event.time.ns;
         self.origin.get_or_insert(now);
         self.last_ns = self.last_ns.max(now);
-        match &event.kind {
-            EventKind::Thread(t) => {
-                let key = (t.pid, t.tid);
-                if let Some(open) = self.open.remove(&key) {
-                    out.push(self.slice(key, open, now));
-                }
-                let seen = self.threads.entry(key).or_default();
-                if let Some(sched) = t.sched {
-                    seen.priority = Some(sched.priority);
-                }
-                let priority = seen.priority;
-                for slot in self.running.iter_mut().filter(|s| **s == Some(key)) {
-                    *slot = None;
-                }
-                if t.state == ThreadState::Running {
-                    let cpu = usize::from(event.cpu);
-                    if self.running.len() <= cpu {
-                        self.running.resize(cpu + 1, None);
-                    }
-                    self.running[cpu] = Some(key);
-                }
-                if t.state != ThreadState::Dead {
-                    let open = Open {
-                        state: t.state,
-                        start_ns: now,
-                        cpu: event.cpu,
-                        priority,
-                    };
-                    self.open.insert(key, open);
-                }
+        if let Some(t) = self.timeline.apply(event) {
+            if let Some(open) = self.open.remove(&t.key) {
+                out.push(self.slice(t.key, open, now));
             }
-            EventKind::Process(ProcessEvent::ThreadName { pid, tid, name }) => {
-                self.threads.entry((*pid, *tid)).or_default().name = Some(name.clone());
-            }
-            EventKind::Process(ProcessEvent::CreateName { pid, name, .. }) => {
-                self.processes.insert(*pid, name.clone());
-            }
-            EventKind::User(data) => {
-                // user events carry no thread id: they belong to the thread on their CPU
-                let writer = self.running.get(usize::from(event.cpu)).copied().flatten();
-                let ((pid, tid), s) = writer.map_or(((0, 0), Some("g")), |k| (k, Some("t")));
-                let args = match data {
-                    UserData::Pair(d0, d1) => json!({ "d0": d0, "d1": d1 }),
-                    UserData::Text(text) => json!({ "text": text }),
-                    UserData::Words(words) => json!({ "words": words }),
+            if t.to != ThreadState::Dead {
+                let open = Open {
+                    state: t.to,
+                    start_ns: now,
+                    cpu: t.cpu,
+                    priority: t.priority,
                 };
-                out.push(Record {
-                    name: marker_name(event.code),
-                    ph: "i",
-                    ts: self.us(now),
-                    dur: None,
-                    pid,
-                    tid,
-                    s,
-                    args,
-                });
+                self.open.insert(t.key, open);
             }
-            _ => {}
+            return;
         }
+        let EventKind::User(data) = &event.kind else {
+            return;
+        };
+        // user events carry no thread id: they belong to the thread on their CPU
+        let writer = self.timeline.running_on(event.cpu);
+        let (pid, tid, s) = writer.map_or((0, 0, "g"), |k| (k.pid, k.tid, "t"));
+        let args = match data {
+            UserData::Pair(d0, d1) => Args::Pair { d0: *d0, d1: *d1 },
+            UserData::Text(text) => Args::Text { text: text.clone() },
+            UserData::Words(words) => Args::Words {
+                words: words.clone(),
+            },
+        };
+        out.push(Record {
+            name: marker_name(event.code),
+            ph: "i",
+            ts: self.us(now),
+            dur: None,
+            pid,
+            tid,
+            s: Some(s),
+            args,
+        });
     }
 
-    fn slice(&self, (pid, tid): Key, open: Open, end_ns: u64) -> Record {
+    fn slice(&self, key: ThreadKey, open: Open, end_ns: u64) -> Record {
         Record {
-            name: open.state.name().to_owned(),
+            name: Cow::Borrowed(open.state.name()),
             ph: "X",
             ts: self.us(open.start_ns),
             dur: Some(end_ns.saturating_sub(open.start_ns) as f64 / 1000.0),
-            pid,
-            tid,
+            pid: key.pid,
+            tid: key.tid,
             s: None,
-            args: json!({ "cpu": open.cpu, "priority": open.priority }),
+            args: Args::State {
+                cpu: open.cpu,
+                priority: open.priority,
+            },
         }
     }
 
@@ -162,65 +161,70 @@ impl ChromeMapper {
         }
         for inv in inversions {
             out.push(Record {
-                name: "priority inversion".to_owned(),
+                name: Cow::Borrowed("priority inversion"),
                 ph: "X",
                 ts: self.us(inv.start_ns),
                 dur: Some(inv.duration_ns as f64 / 1000.0),
                 pid: INVERSIONS_PID,
                 tid: INVERSIONS_PID,
                 s: None,
-                args: json!({
+                args: Args::Json(json!({
                     "mutex": format!("{:#x}", inv.sync_p),
                     "waiter": inv.waiter,
                     "owner": inv.owner,
                     "medium": inv.medium,
                     "medium_cpu": inv.cpu,
                     "duration_us": inv.duration_ns as f64 / 1000.0,
-                }),
+                })),
             });
         }
         out.push(meta(
             "process_name",
             INVERSIONS_PID,
             0,
-            "ichnos: inversions",
+            "ichnos: inversions".to_owned(),
         ));
-        let mut threads: Vec<_> = self.threads.into_iter().collect();
-        threads.sort_by_key(|(key, _)| *key);
-        for ((pid, tid), seen) in threads {
-            let mut name = seen
+        let mut threads: Vec<_> = self.timeline.threads().collect();
+        threads.sort_by_key(|(key, _)| **key);
+        for (key, info) in threads {
+            let tid = key.tid;
+            let mut name = info
                 .name
+                .as_ref()
                 .map_or(format!("tid {tid}"), |n| format!("{n} (tid {tid})"));
-            if let Some(p) = seen.priority {
+            if let Some(p) = info.priority {
                 name.push_str(&format!(" prio {p}"));
             }
-            out.push(meta("thread_name", pid, tid, &name));
+            out.push(meta("thread_name", key.pid, tid, name));
         }
-        let mut processes: Vec<_> = self.processes.into_iter().collect();
+        let mut processes: Vec<_> = self.timeline.process_names().collect();
         processes.sort();
         for (pid, name) in processes {
-            out.push(meta("process_name", pid, 0, &name));
+            out.push(meta("process_name", pid, 0, name.to_owned()));
         }
         out
     }
 }
 
-fn meta(kind: &str, pid: u32, tid: u32, name: &str) -> Record {
+fn meta(kind: &'static str, pid: u32, tid: u32, name: String) -> Record {
     Record {
-        name: kind.to_owned(),
+        name: Cow::Borrowed(kind),
         ph: "M",
         ts: 0.0,
         dur: None,
         pid,
         tid,
         s: None,
-        args: json!({ "name": name }),
+        args: Args::Name { name },
     }
 }
 
 /// Names from the workload's marker table (qnx/README.md).
-fn marker_name(code: u16) -> String {
-    Marker::from_code(code).map_or_else(|| format!("user event {code}"), |m| m.name().to_owned())
+fn marker_name(code: u16) -> Cow<'static, str> {
+    Marker::from_code(code).map_or_else(
+        || Cow::Owned(format!("user event {code}")),
+        |m| Cow::Borrowed(m.name()),
+    )
 }
 
 #[cfg(test)]
