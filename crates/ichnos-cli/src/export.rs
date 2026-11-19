@@ -13,8 +13,9 @@
 // limitations under the License.
 
 //! Writes a trace as a Chrome trace JSON array in one pass: records stream
-//! out as events are read, and the analyser's inversions follow at the end.
+//! out as events are read, and the analyser's findings follow at the end.
 
+use crate::chrome::findings::Findings;
 use crate::chrome::{ChromeMapper, Record};
 use anyhow::{Context, Result};
 use ichnos_core::{Analyzer, Config};
@@ -88,15 +89,19 @@ fn write(
         out.write(batch.drain(..))?;
     }
     // a trace without a run marker still exports; only its inversions are missing
-    let inversions = match analyzer.finish(&header) {
-        Ok(summary) => summary.inversions,
+    let findings = match analyzer.finish(&header) {
+        Ok(summary) => Findings {
+            inversions: summary.inversions,
+            ipc: summary.ipc_inversions,
+            sem: summary.sem_stalls,
+        },
         Err(err) => {
             let err = crate::load::with_hint(err);
             eprintln!("ichnos: warning: {shown}: no inversions track: {err}");
-            Vec::new()
+            Findings::default()
         }
     };
-    out.write(mapper.finish(&inversions))?;
+    out.write(mapper.finish(&findings))?;
     out.writer
         .write_all(if out.count == 0 { b"[]\n" } else { b"\n]\n" })?;
     out.writer

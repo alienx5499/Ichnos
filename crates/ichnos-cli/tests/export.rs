@@ -76,6 +76,52 @@ fn chrome_export_holds_slices_markers_and_every_inversion() {
     assert_eq!(records.iter().filter(track).count(), 1);
 }
 
+/// Exports a fixture and returns its records.
+fn export(name: &str) -> Vec<Value> {
+    let path = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join(format!("{name}.chrome.json"));
+    let out = ichnos(&["export", &fixture(name), "-o", path.to_str().unwrap()]);
+    assert_eq!(out.status.code(), Some(0), "{out:?}");
+    let json: Value = serde_json::from_slice(&std::fs::read(&path).unwrap()).unwrap();
+    json.as_array()
+        .expect("a JSON array of trace events")
+        .clone()
+}
+
+#[test]
+fn chrome_export_draws_ipc_inversions_and_sem_stalls_on_their_tracks() {
+    for (name, slice, track, expected) in [
+        (
+            "inversion-ipc-bad.kev",
+            "message-passing inversion",
+            "ichnos: message passing",
+            74,
+        ),
+        (
+            "inversion-sem.kev",
+            "semaphore stall",
+            "ichnos: semaphores",
+            13,
+        ),
+    ] {
+        let records = export(name);
+        for r in records.iter().filter(|r| r["ph"] == "X") {
+            assert!(r["ts"].as_f64().unwrap() >= 0.0, "{r}");
+            assert!(r["dur"].as_f64().unwrap() >= 0.0, "{r}");
+        }
+        let named = |n: &str| {
+            let hit = |r: &&Value| r["name"] == n || r["args"]["name"] == n;
+            records.iter().filter(hit).cloned().collect::<Vec<_>>()
+        };
+        let slices = named(slice);
+        assert_eq!(slices.len(), expected, "{name}");
+        let tracks = named(track);
+        assert_eq!(tracks.len(), 1, "{name}");
+        let on_track = |r: &Value| r["pid"] == tracks[0]["pid"] && r["ph"] == "X";
+        assert!(slices.iter().all(on_track), "{name}");
+        assert_eq!(named("priority inversion").len(), 0, "{name}");
+    }
+}
+
 #[test]
 fn failed_export_leaves_no_partial_file_and_keeps_old_output() {
     let dir = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("export-truncated");

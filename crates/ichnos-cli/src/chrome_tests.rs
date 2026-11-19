@@ -13,8 +13,9 @@
 // limitations under the License.
 
 use super::*;
-use ichnos_core::ThreadPrio;
+use ichnos_core::{Inversion, ThreadPrio};
 use ichnos_kev::{Class, ProcessEvent, Sched, ThreadEvent, Timestamp};
+use serde_json::json;
 
 fn at(us: u64, cpu: u8, code: u16, kind: EventKind) -> Event {
     let time = Timestamp {
@@ -52,7 +53,11 @@ fn run(events: &[Event], inversions: &[Inversion]) -> Vec<Record> {
     for event in events {
         mapper.push(event, &mut out);
     }
-    out.extend(mapper.finish(inversions));
+    let findings = Findings {
+        inversions: inversions.to_vec(),
+        ..Findings::default()
+    };
+    out.extend(mapper.finish(&findings));
     out
 }
 

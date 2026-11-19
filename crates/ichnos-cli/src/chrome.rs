@@ -16,12 +16,16 @@
 //! ui.perfetto.dev and chrome://tracing open). Each thread state becomes a
 //! slice on the thread's track, closed by the thread's next state event.
 
-use ichnos_core::{Inversion, Marker, ThreadKey, Timeline};
+use ichnos_core::{Marker, ThreadKey, Timeline};
 use ichnos_kev::{Event, EventKind, ThreadState, UserData};
 use serde::Serialize;
-use serde_json::{json, Value};
+use serde_json::Value;
 use std::borrow::Cow;
 use std::collections::HashMap;
+
+#[path = "chrome_findings.rs"]
+pub mod findings;
+use findings::{Findings, IpcArgs, SemArgs};
 
 /// The fake process that holds the inversions track.
 pub const INVERSIONS_PID: u32 = 0x7fff_ffff;
@@ -64,6 +68,8 @@ pub enum Args {
     Name {
         name: String,
     },
+    Ipc(IpcArgs),
+    Sem(SemArgs),
     /// Rare records whose fields are built as JSON.
     Json(Value),
 }
@@ -151,39 +157,15 @@ impl ChromeMapper {
     }
 
     /// Closes the states still open at the last event, then adds the
-    /// inversion slices and the name metadata, one per process and thread.
-    pub fn finish(mut self, inversions: &[Inversion]) -> Vec<Record> {
+    /// findings' slices and the name metadata, one per process and thread.
+    pub fn finish(mut self, findings: &Findings) -> Vec<Record> {
         let mut out = Vec::new();
         let mut open: Vec<_> = self.open.drain().collect();
         open.sort_by_key(|(key, _)| *key);
         for (key, state) in open {
             out.push(self.slice(key, state, self.last_ns));
         }
-        for inv in inversions {
-            out.push(Record {
-                name: Cow::Borrowed("priority inversion"),
-                ph: "X",
-                ts: self.us(inv.start_ns),
-                dur: Some(inv.duration_ns as f64 / 1000.0),
-                pid: INVERSIONS_PID,
-                tid: INVERSIONS_PID,
-                s: None,
-                args: Args::Json(json!({
-                    "mutex": format!("{:#x}", inv.sync_p),
-                    "waiter": inv.waiter,
-                    "owner": inv.owner,
-                    "medium": inv.medium,
-                    "medium_cpu": inv.cpu,
-                    "duration_us": inv.duration_ns as f64 / 1000.0,
-                })),
-            });
-        }
-        out.push(meta(
-            "process_name",
-            INVERSIONS_PID,
-            0,
-            "ichnos: inversions".to_owned(),
-        ));
+        findings::push(findings, |ns| self.us(ns), &mut out);
         let mut threads: Vec<_> = self.timeline.threads().collect();
         threads.sort_by_key(|(key, _)| **key);
         for (key, info) in threads {
