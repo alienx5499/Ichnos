@@ -32,8 +32,6 @@
 // _NTO_CHF_FIXED_PRIORITY, --mode fixed lets the server inherit high's priority.
 
 #include <pthread.h>
-#include <sched.h>
-#include <sys/neutrino.h>
 
 #include <algorithm>
 #include <atomic>
@@ -99,10 +97,6 @@ struct Shared {
     std::atomic<bool>        running{true};
     Stats                    high;
 };
-
-void pin_to_cpu0() {
-    if (ThreadCtl(_NTO_TCTL_RUNMASK, reinterpret_cast<void *>(0x1)) == -1) die("ThreadCtl(RUNMASK)", errno);
-}
 
 unsigned us_between(std::uint64_t from_ns, std::uint64_t to_ns) {
     return to_ns > from_ns ? static_cast<unsigned>((to_ns - from_ns) / 1000) : 0;
@@ -178,18 +172,42 @@ void *high_thread(void *arg) {
     return nullptr;
 }
 
-pthread_t start_fifo_thread(void *(*body)(void *), int priority, Shared &shared) {
-    pthread_attr_t attr;
-    pthread_attr_init(&attr);
-    pthread_attr_setinheritsched(&attr, PTHREAD_EXPLICIT_SCHED);
-    pthread_attr_setschedpolicy(&attr, SCHED_FIFO);
-    sched_param param{};
-    param.sched_priority = priority;
-    pthread_attr_setschedparam(&attr, &param);
-    pthread_t tid;
-    if (int err = pthread_create(&tid, &attr, body, &shared)) die("pthread_create", err);
-    pthread_attr_destroy(&attr);
-    return tid;
+struct Options {
+    bool use_sem = false;
+    bool use_ipc = false;
+    bool fixed   = false;
+
+    // The run's marker label.
+    const char *label() const {
+        return use_sem ? "lock=sem" : use_ipc ? "lock=ipc" : fixed ? "mode=fixed" : "mode=bad";
+    }
+    // ipc names its mode at the end of the run-start line only: TraceEvent cuts
+    // strings at 112 bytes and the summary line is close to that.
+    const char *suffix() const { return !use_ipc ? "" : fixed ? " mode=fixed" : " mode=bad"; }
+};
+
+// The options in `--mode bad|fixed [--lock mutex|ipc] | --lock sem`; nothing on bad usage.
+std::optional<Options> parse_args(int argc, char **argv) {
+    const char *mode = nullptr;
+    const char *lock = "mutex";
+    if (argc % 2 == 0) return std::nullopt;
+    for (int i = 1; i < argc; i += 2) {
+        if (std::strcmp(argv[i], "--mode") == 0) {
+            mode = argv[i + 1];
+        } else if (std::strcmp(argv[i], "--lock") == 0) {
+            lock = argv[i + 1];
+        } else {
+            return std::nullopt;
+        }
+    }
+    Options opts;
+    opts.use_sem = std::strcmp(lock, "sem") == 0;
+    opts.use_ipc = std::strcmp(lock, "ipc") == 0;
+    if (!opts.use_sem && !opts.use_ipc && std::strcmp(lock, "mutex") != 0) return std::nullopt;
+    // --mode is required for the mutex and ipc, and optional (and ignored) for sem.
+    opts.fixed = mode != nullptr && std::strcmp(mode, "fixed") == 0;
+    if (mode == nullptr ? !opts.use_sem : (!opts.fixed && std::strcmp(mode, "bad") != 0)) return std::nullopt;
+    return opts;
 }
 
 int usage() {
@@ -200,46 +218,26 @@ int usage() {
 }  // namespace
 
 int main(int argc, char **argv) {
-    const char *mode = nullptr;
-    const char *lock = "mutex";
-    if (argc % 2 == 0) return usage();
-    for (int i = 1; i < argc; i += 2) {
-        if (std::strcmp(argv[i], "--mode") == 0) {
-            mode = argv[i + 1];
-        } else if (std::strcmp(argv[i], "--lock") == 0) {
-            lock = argv[i + 1];
-        } else {
-            return usage();
-        }
-    }
-    const bool use_sem = std::strcmp(lock, "sem") == 0;
-    const bool use_ipc = std::strcmp(lock, "ipc") == 0;
-    if (!use_sem && !use_ipc && std::strcmp(lock, "mutex") != 0) return usage();
-    // --mode is required for the mutex and ipc, and optional (and ignored) for sem.
-    const bool fixed = mode != nullptr && std::strcmp(mode, "fixed") == 0;
-    if (mode == nullptr ? !use_sem : (!fixed && std::strcmp(mode, "bad") != 0)) return usage();
-    const char *label = use_sem ? "lock=sem" : use_ipc ? "lock=ipc" : fixed ? "mode=fixed" : "mode=bad";
-    // ipc names its mode at the end of the run-start line only: TraceEvent cuts
-    // strings at 112 bytes and the summary line is close to that.
-    const char *suffix = !use_ipc ? "" : fixed ? " mode=fixed" : " mode=bad";
+    const std::optional<Options> opts = parse_args(argc, argv);
+    if (!opts) return usage();
+    const char *label = opts->label();
 
     // Run main above the workers so thread start-up is not delayed by them.
-    sched_param main_param{};
-    main_param.sched_priority = kMainPriority;
-    if (int err = pthread_setschedparam(pthread_self(), SCHED_FIFO, &main_param)) die("pthread_setschedparam", err);
+    set_fifo_priority(kMainPriority);
 
-    Shared shared(fixed ? PTHREAD_PRIO_INHERIT : PTHREAD_PRIO_NONE, use_sem);
-    if (use_ipc) shared.ipc.emplace(!fixed);
+    Shared shared(opts->fixed ? PTHREAD_PRIO_INHERIT : PTHREAD_PRIO_NONE, opts->use_sem);
+    if (opts->use_ipc) shared.ipc.emplace(!opts->fixed);
 
     char line[160];
     std::snprintf(line, sizeof line, "ichnos-demo %s period_us=%llu deadline_us=%llu%s", label,
-                  static_cast<unsigned long long>(kPeriodUs), static_cast<unsigned long long>(kDeadlineUs), suffix);
+                  static_cast<unsigned long long>(kPeriodUs), static_cast<unsigned long long>(kDeadlineUs),
+                  opts->suffix());
     mark(Marker::RunStart, line);
     std::printf("%s\n", line);
 
-    const pthread_t low    = start_fifo_thread(low_thread, kLowPriority, shared);
-    const pthread_t medium = start_fifo_thread(medium_thread, kMediumPriority, shared);
-    const pthread_t high   = start_fifo_thread(high_thread, kHighPriority, shared);
+    const pthread_t low    = start_fifo_thread(low_thread, kLowPriority, &shared);
+    const pthread_t medium = start_fifo_thread(medium_thread, kMediumPriority, &shared);
+    const pthread_t high   = start_fifo_thread(high_thread, kHighPriority, &shared);
 
     sleep_us(kRunUs);
     shared.running.store(false);

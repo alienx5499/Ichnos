@@ -14,11 +14,13 @@
  * limitations under the License.
  */
 
-// Thin RAII owners for the QNX kernel objects the demo uses. Each constructor
-// makes the native call directly so the QNX API stays visible.
+// Thin wrappers for the QNX and pthread calls the demo makes, and RAII owners
+// for its kernel objects. Each makes the native call directly so the QNX API
+// stays visible.
 #pragma once
 
 #include <pthread.h>
+#include <sched.h>
 #include <semaphore.h>
 #include <sys/neutrino.h>
 #include <sys/siginfo.h>
@@ -53,6 +55,33 @@ inline void spin_for_us(std::uint64_t us) {
 inline void sleep_us(std::uint64_t us) {
     const timespec ts{static_cast<time_t>(us / 1'000'000), static_cast<long>(us % 1'000'000) * 1000};
     nanosleep(&ts, nullptr);
+}
+
+// Restricts the calling thread's runmask to CPU 0.
+inline void pin_to_cpu0() {
+    if (ThreadCtl(_NTO_TCTL_RUNMASK, reinterpret_cast<void *>(0x1)) == -1) die("ThreadCtl(RUNMASK)", errno);
+}
+
+// Switches the calling thread to SCHED_FIFO at `priority`.
+inline void set_fifo_priority(int priority) {
+    sched_param param{};
+    param.sched_priority = priority;
+    if (int err = pthread_setschedparam(pthread_self(), SCHED_FIFO, &param)) die("pthread_setschedparam", err);
+}
+
+// Starts body(arg) in a new SCHED_FIFO thread at `priority`.
+inline pthread_t start_fifo_thread(void *(*body)(void *), int priority, void *arg) {
+    pthread_attr_t attr;
+    pthread_attr_init(&attr);
+    pthread_attr_setinheritsched(&attr, PTHREAD_EXPLICIT_SCHED);
+    pthread_attr_setschedpolicy(&attr, SCHED_FIFO);
+    sched_param param{};
+    param.sched_priority = priority;
+    pthread_attr_setschedparam(&attr, &param);
+    pthread_t tid;
+    if (int err = pthread_create(&tid, &attr, body, arg)) die("pthread_create", err);
+    pthread_attr_destroy(&attr);
+    return tid;
 }
 
 // Private channel plus a side-channel connection to it, for timer pulses.
