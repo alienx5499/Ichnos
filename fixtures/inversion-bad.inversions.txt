@@ -1,0 +1,16 @@
+at 1.079 s for 20.42 ms: mutex 0x1ecbaf8af0, owner tid 2 prio 10, waiter tid 4 prio 30, medium tid 3 prio 20 on cpu 0
+at 1.249 s for 15.26 ms: mutex 0x1ecbaf8af0, owner tid 2 prio 10, waiter tid 4 prio 30, medium tid 3 prio 20 on cpu 0
+at 1.329 s for 20.42 ms: mutex 0x1ecbaf8af0, owner tid 2 prio 10, waiter tid 4 prio 30, medium tid 3 prio 20 on cpu 0
+at 1.367 s for 23.46 ms: mutex 0x1ecbaf8af0, owner tid 2 prio 10, waiter tid 4 prio 30, medium tid 3 prio 20 on cpu 0
+at 1.617 s for 23.45 ms: mutex 0x1ecbaf8af0, owner tid 2 prio 10, waiter tid 4 prio 30, medium tid 3 prio 20 on cpu 0
+at 1.827 s for 23.42 ms: mutex 0x1ecbaf8af0, owner tid 2 prio 10, waiter tid 4 prio 30, medium tid 3 prio 20 on cpu 0
+at 2.037 s for 25.01 ms: mutex 0x1ecbaf8af0, owner tid 2 prio 10, waiter tid 4 prio 30, medium tid 3 prio 20 on cpu 0
+at 2.248 s for 23.47 ms: mutex 0x1ecbaf8af0, owner tid 2 prio 10, waiter tid 4 prio 30, medium tid 3 prio 20 on cpu 0
+at 2.589 s for 18.91 ms: mutex 0x1ecbaf8af0, owner tid 2 prio 10, waiter tid 4 prio 30, medium tid 3 prio 20 on cpu 0
+at 2.877 s for 25.01 ms: mutex 0x1ecbaf8af0, owner tid 2 prio 10, waiter tid 4 prio 30, medium tid 3 prio 20 on cpu 0
+at 2.932 s for 11.43 ms: mutex 0x1ecbaf8af0, owner tid 2 prio 10, waiter tid 4 prio 30, medium tid 3 prio 20 on cpu 0
+at 3.390 s for 13.13 ms: mutex 0x1ecbaf8af0, owner tid 2 prio 10, waiter tid 4 prio 30, medium tid 3 prio 20 on cpu 0
+at 3.429 s for 15.92 ms: mutex 0x1ecbaf8af0, owner tid 2 prio 10, waiter tid 4 prio 30, medium tid 3 prio 20 on cpu 0
+at 3.640 s for 17.38 ms: mutex 0x1ecbaf8af0, owner tid 2 prio 10, waiter tid 4 prio 30, medium tid 3 prio 20 on cpu 0
+at 3.967 s for 25.01 ms: mutex 0x1ecbaf8af0, owner tid 2 prio 10, waiter tid 4 prio 30, medium tid 3 prio 20 on cpu 0
+at 4.020 s for 14.69 ms: mutex 0x1ecbaf8af0, owner tid 2 prio 10, waiter tid 4 prio 30, medium tid 3 prio 20 on cpu 0

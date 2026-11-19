@@ -99,9 +99,30 @@ fn inversions_prints_one_line_each() {
     let bad = ichnos(&["inversions", &fixture("inversion-bad.kev")]);
     assert_eq!(bad.status.code(), Some(0));
     assert_eq!(stdout(&bad).lines().count(), 16);
-    let fixed = ichnos(&["inversions", &fixture("inversion-fixed.kev")]);
-    assert_eq!(fixed.status.code(), Some(0));
-    assert_eq!(stdout(&fixed), "");
+    // README and the codelab quote these lines, so they must not drift.
+    let quoted = std::fs::read_to_string(fixture("inversion-bad.inversions.txt")).unwrap();
+    assert_eq!(stdout(&bad), quoted);
+    for clean in ["inversion-fixed.kev", "inversion-ipc-fixed.kev"] {
+        let out = ichnos(&["inversions", &fixture(clean)]);
+        assert_eq!(out.status.code(), Some(0));
+        assert_eq!(stdout(&out), "", "{clean}");
+    }
+}
+
+#[test]
+fn inversions_lists_message_passing_and_semaphore_kinds() {
+    let ipc = stdout(&ichnos(&["inversions", &fixture("inversion-ipc-bad.kev")]));
+    assert_eq!(ipc.lines().count(), 74);
+    assert!(ipc.lines().all(|l| l.starts_with("ipc: at ")), "{ipc}");
+    assert!(ipc.starts_with(
+        "ipc: at 1.039 s for 19.99 ms: message to chid 0x1 (coid 0x40000001), client tid 4 prio 30 waited on server tid 2 prio 10, medium tid 3 prio 20 on cpu 0\n"
+    ));
+    let sem = stdout(&ichnos(&["inversions", &fixture("inversion-sem.kev")]));
+    assert_eq!(sem.lines().count(), 13);
+    assert!(sem.lines().all(|l| l.starts_with("sem: at ")), "{sem}");
+    assert!(sem.starts_with(
+        "sem: at 1.377 s for 21.18 ms: semaphore 0x2b2ec24c48, waiter tid 4 prio 30, ran tid 3 prio 20 on cpu 0, likely holder tid 2 prio 10\n"
+    ));
 }
 
 #[test]

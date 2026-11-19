@@ -36,24 +36,6 @@ pub fn report(path: &Path, s: &Summary) -> Vec<Block> {
     out
 }
 
-pub fn inversion_lines(s: &Summary) -> Vec<String> {
-    s.inversions
-        .iter()
-        .map(|i| {
-            format!(
-                "at {} for {}: mutex {:#x}, owner {}, waiter {}, medium {} on cpu {}",
-                ns(s.trace.since_start(i.start_ns)),
-                ns(i.duration_ns),
-                i.sync_p,
-                owner(i),
-                thread(&i.waiter),
-                thread(&i.medium),
-                i.cpu
-            )
-        })
-        .collect()
-}
-
 fn facts(s: &Summary) -> Vec<Block> {
     let t = &s.trace;
     let system: Vec<&str> = [&t.sysname, &t.release, &t.machine]

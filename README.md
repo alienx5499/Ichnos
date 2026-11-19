@@ -89,7 +89,7 @@ On `inversion-sem.kev` it shows 0 inversions and 13 semaphore stalls instead (wo
 
 On `inversion-ipc-bad.kev`, where high sends a QNX message to a priority 10 server on a `_NTO_CHF_FIXED_PRIORITY` channel, it shows 74 message-passing inversions (worst 25.05 ms) with the channel, connection, server, client and medium; `inversion-ipc-fixed.kev` shows none and the server boosted from 10 to 30.
 
-`--format md` prints the same report as Markdown for a PR comment, `--format json` prints every field. `ichnos inversions <trace>` prints one line per inversion. `--pid N` or `--all` choose the process (default: the one that wrote the run-start marker), and `--min-inversion 100us` hides shorter episodes.
+`--format md` prints the same report as Markdown for a PR comment, `--format json` prints every field. `ichnos inversions <trace>` prints one line per inversion in time order; message-passing inversions and semaphore stalls get an `ipc:` or `sem:` prefix (and mutex ones `mutex:` beside them). `--pid N` or `--all` choose the process (default: the one that wrote the run-start marker), and `--min-inversion 100us` hides shorter episodes.
 
 ### Record a baseline, then gate
 

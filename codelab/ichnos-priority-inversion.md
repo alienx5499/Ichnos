@@ -608,7 +608,21 @@ I trimmed 14 of the 20 table rows that ichnos prints; the first row is the excer
 * 71 of the 74 are medium's bursts, worst 25.05 ms. The other 3 are pieces under 0.2 ms where priority 21 threads of other processes ran.
 * **72 deadline misses** out of 299 loops, with a p99 response of 27.31 ms against the 5 ms deadline.
 
-`ichnos inversions` prints one line per mutex inversion only, so it prints nothing for this trace. Use `ichnos report --format json` when you need every message-passing row.
+`ichnos inversions` lists message-passing inversions too, one line each, with an `ipc:` prefix:
+
+```sh
+ichnos inversions fixtures/inversion-ipc-bad.kev
+```
+
+```text
+ipc: at 1.039 s for 19.99 ms: message to chid 0x1 (coid 0x40000001), client tid 4 prio 30 waited on server tid 2 prio 10, medium tid 3 prio 20 on cpu 0
+ipc: at 1.079 s for 22.42 ms: message to chid 0x1 (coid 0x40000001), client tid 4 prio 30 waited on server tid 2 prio 10, medium tid 3 prio 20 on cpu 0
+ipc: at 1.119 s for 25.03 ms: message to chid 0x1 (coid 0x40000001), client tid 4 prio 30 waited on server tid 2 prio 10, medium tid 3 prio 20 on cpu 0
+...
+ipc: at 3.999 s for 18.72 ms: message to chid 0x1 (coid 0x40000001), client tid 4 prio 30 waited on server tid 2 prio 10, medium tid 3 prio 20 on cpu 0
+```
+
+I trimmed 70 of the 74 lines. Semaphore stalls get a `sem:` prefix the same way. A trace with mutex inversions only keeps the unprefixed lines shown in step 6.
 
 ### The fix
 

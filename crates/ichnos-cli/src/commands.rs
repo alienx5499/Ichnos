@@ -15,7 +15,7 @@
 //! One function per subcommand: read the traces, print or write the result,
 //! return the exit code.
 
-use crate::{ci, doc, export, gate, load, report, Format};
+use crate::{ci, doc, export, gate, inversion_lines, load, report, Format};
 use anyhow::{Context, Result};
 use ichnos_core::{Config, GateOptions};
 use std::path::{Path, PathBuf};
@@ -34,7 +34,7 @@ pub fn cmd_report(trace: &Path, format: Format, config: &Config) -> Result<ExitC
 
 pub fn cmd_inversions(trace: &Path, config: &Config) -> Result<ExitCode> {
     let summary = load::summarize(trace, config)?;
-    for line in report::inversion_lines(&summary) {
+    for line in inversion_lines::inversion_lines(&summary) {
         println!("{line}");
     }
     Ok(ExitCode::SUCCESS)
