@@ -252,7 +252,7 @@ int main(int argc, char **argv) {
                   label, s.loops, s.misses, static_cast<unsigned long long>(s.max_wake_us),
                   static_cast<unsigned long long>(s.max_lock_wait_us),
                   static_cast<unsigned long long>(s.max_response_us));
-    mark(Marker::RunEnd, line);
+    mark(Marker::RunSummary, line);
     std::printf("%s\n", line);
     return 0;
 }
