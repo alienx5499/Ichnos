@@ -18,7 +18,7 @@
 
 use ichnos_kev::{Event, EventKind, ProcessEvent, ThreadState};
 use serde::{Deserialize, Serialize};
-use std::collections::HashMap;
+use std::collections::hash_map::{Entry, HashMap};
 
 /// A thread, unique within the trace.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
@@ -98,14 +98,19 @@ impl Timeline {
                     pid: t.pid,
                     tid: t.tid,
                 };
-                let from = self.threads.get(&key).map(|info| info.state);
-                let info = self.threads.entry(key).or_insert_with(|| ThreadInfo {
-                    state: t.state,
-                    priority: None,
-                    policy: None,
-                    cpu: None,
-                    name: None,
-                });
+                let (from, info) = match self.threads.entry(key) {
+                    Entry::Occupied(e) => (Some(e.get().state), e.into_mut()),
+                    Entry::Vacant(e) => (
+                        None,
+                        e.insert(ThreadInfo {
+                            state: t.state,
+                            priority: None,
+                            policy: None,
+                            cpu: None,
+                            name: None,
+                        }),
+                    ),
+                };
                 info.state = t.state;
                 if let Some(sched) = t.sched {
                     info.priority = Some(sched.priority);

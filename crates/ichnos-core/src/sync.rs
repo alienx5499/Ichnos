@@ -23,7 +23,7 @@
 use crate::timeline::{ThreadKey, Timeline, Transition};
 use ichnos_kev::{KernelCall, SyncCall, ThreadState};
 use serde::{Deserialize, Serialize};
-use std::collections::HashMap;
+use std::collections::hash_map::{Entry, HashMap};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -86,8 +86,8 @@ struct Pending {
 
 #[derive(Debug, Default)]
 pub struct SyncModel {
-    /// The last contended lock call per CPU.
-    pending: HashMap<u8, Pending>,
+    /// The last contended lock call, by CPU.
+    pending: Vec<Option<Pending>>,
     blocks: HashMap<ThreadKey, Block>,
 }
 
@@ -127,10 +127,11 @@ impl SyncModel {
             }),
             _ => return,
         };
-        match pending {
-            Some(p) => self.pending.insert(cpu, p),
-            None => self.pending.remove(&cpu),
-        };
+        let cpu = usize::from(cpu);
+        if self.pending.len() <= cpu {
+            self.pending.resize(cpu + 1, None);
+        }
+        self.pending[cpu] = pending;
     }
 
     /// Applies `t` and returns the waits it began or ended in one step, valid only for this state.
@@ -142,20 +143,14 @@ impl SyncModel {
         };
         // a lock call is its caller's until the caller blocks or stops
         // running, or another thread runs on that CPU
-        let pending = self.pending.get(&t.cpu).copied();
+        let cpu = usize::from(t.cpu);
+        let pending = self.pending.get(cpu).copied().flatten();
         let stale = |p: &Pending| (p.caller == t.key) != (t.to == ThreadState::Running);
         if pending.is_some_and(|p| stale(&p)) {
-            self.pending.remove(&t.cpu);
+            self.pending[cpu] = None;
         }
-        if let Some(block) = self.blocks.get_mut(&t.key) {
-            if Some(block.kind) == kind {
-                // the same wait logged again, e.g. on a priority change
-                block.waiter_priority = t.priority.or(block.waiter_priority);
-                return Change::default();
-            }
-        }
-        let ended = self.blocks.remove(&t.key).map(|b| (b, t.time_ns));
         let Some(kind) = kind else {
+            let ended = self.blocks.remove(&t.key).map(|b| (b, t.time_ns));
             return Change { ended, began: None };
         };
         let lock = pending.filter(|p| p.caller == t.key && p.kind == kind);
@@ -175,7 +170,19 @@ impl SyncModel {
                 && t.from == Some(ThreadState::Condvar),
             kernel: t.to == ThreadState::MuonMutex,
         };
-        self.blocks.insert(t.key, block);
+        let ended = match self.blocks.entry(t.key) {
+            Entry::Occupied(mut e) if e.get().kind == kind => {
+                // the same wait logged again, e.g. on a priority change
+                let same = e.get_mut();
+                same.waiter_priority = t.priority.or(same.waiter_priority);
+                return Change::default();
+            }
+            Entry::Occupied(mut e) => Some((std::mem::replace(e.get_mut(), block), t.time_ns)),
+            Entry::Vacant(e) => {
+                e.insert(block);
+                None
+            }
+        };
         Change {
             ended,
             began: Some(block),
