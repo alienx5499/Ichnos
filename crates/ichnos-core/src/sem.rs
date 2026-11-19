@@ -40,7 +40,9 @@ pub struct SemStall {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub sync_p: Option<u64>,
     pub waiter: ThreadPrio,
-    /// The lower thread that ran longest during the stall.
+    /// The lower thread that ran longest during the stall. Called `ran`, not
+    /// `medium`: a medium sits between an owner and the waiter, and a
+    /// semaphore has no owner to place it against.
     pub ran: ThreadPrio,
     /// The one Ready thread of the waiter's process below `ran` while it
     /// ran, if only one was seen. A holder, not an owner: a semaphore has no
