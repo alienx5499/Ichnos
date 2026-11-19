@@ -60,7 +60,7 @@ fn fixed_priority_channel_shows_message_passing_inversions() {
         );
     }
     // medium's bursts, one per deadline miss but one that just made it; the
-    // rest are short pieces of other processes' priority 21 threads
+    // rest are short slices of other processes' priority 21 threads
     let long: Vec<_> = (s.ipc_inversions.iter())
         .filter(|x| x.duration_ns > 1_000_000)
         .collect();

@@ -43,7 +43,7 @@ pub(crate) struct Episode {
     pub(crate) waiter: ThreadPrio,
     pub(crate) owner: ThreadKey,
     pub(crate) owner_priority: u32,
-    /// As they are now, for judging the next piece of time.
+    /// As they are now, for judging the next slice of time.
     owner_state: Option<ThreadState>,
     owner_now: u32,
     waiter_now: u32,
@@ -55,7 +55,7 @@ pub(crate) struct Episode {
     pub(crate) boosted: bool,
 }
 
-/// The owner a wait depends on during one piece of time: the direct owner,
+/// The owner a wait depends on during one slice of time: the direct owner,
 /// or the end of its chain when it waits itself.
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct OwnerNow {

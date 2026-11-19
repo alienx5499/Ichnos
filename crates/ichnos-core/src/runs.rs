@@ -12,8 +12,8 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-//! The run open on each CPU, cut into pieces at every thread state event so
-//! each piece can be judged against the state that held during it.
+//! The run open on each CPU, cut into slices at every thread state event so
+//! each slice can be judged against the state that held during it.
 
 use crate::timeline::{ThreadKey, Transition};
 use ichnos_kev::ThreadState;
@@ -35,9 +35,10 @@ struct Open {
     start_ns: u64,
 }
 
-/// A judged piece of one thread's run on one CPU.
+/// A judged slice of one thread's run on one CPU. Not a lanes `Segment`,
+/// which is a stretch of one thread's state drawn in a swimlane.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) struct Piece {
+pub(crate) struct Slice {
     pub(crate) key: ThreadKey,
     pub(crate) priority: u32,
     pub(crate) cpu: u8,
@@ -49,7 +50,7 @@ pub(crate) struct Piece {
 pub(crate) struct OpenRuns {
     open: Vec<Option<Open>>,
     /// Reused per cut.
-    pieces: Vec<Piece>,
+    slices: Vec<Slice>,
 }
 
 impl OpenRuns {
@@ -75,9 +76,9 @@ impl OpenRuns {
     }
 
     /// Cuts every open run at `now_ns` and restarts it there. Returns the
-    /// pieces with a known priority and positive length, by CPU.
-    pub(crate) fn cut(&mut self, now_ns: u64) -> &[Piece] {
-        self.pieces.clear();
+    /// slices with a known priority and positive length, by CPU.
+    pub(crate) fn cut(&mut self, now_ns: u64) -> &[Slice] {
+        self.slices.clear();
         for (cpu, run) in self.open.iter_mut().enumerate() {
             let Some(run) = run.as_mut() else { continue };
             let start_ns = run.start_ns;
@@ -86,7 +87,7 @@ impl OpenRuns {
             let Some(priority) = run.priority.filter(|_| now_ns > start_ns) else {
                 continue;
             };
-            self.pieces.push(Piece {
+            self.slices.push(Slice {
                 key: run.key,
                 priority,
                 cpu: cpu as u8,
@@ -94,7 +95,7 @@ impl OpenRuns {
                 end_ns: now_ns,
             });
         }
-        &self.pieces
+        &self.slices
     }
 
     /// The priority running on each CPU; `None` for a free CPU or an
@@ -119,8 +120,8 @@ mod tests {
         }
     }
 
-    fn piece(tid: u32, priority: u32, cpu: u8, start_ns: u64, end_ns: u64) -> Piece {
-        Piece {
+    fn slice(tid: u32, priority: u32, cpu: u8, start_ns: u64, end_ns: u64) -> Slice {
+        Slice {
             key: ThreadKey { pid: 1, tid },
             priority,
             cpu,
@@ -136,11 +137,11 @@ mod tests {
         runs.on_transition(&t(2, 0, 20, ThreadState::Running, Some(7)));
         assert_eq!(
             runs.cut(30),
-            [piece(2, 7, 0, 20, 30), piece(1, 5, 1, 10, 30)]
+            [slice(2, 7, 0, 20, 30), slice(1, 5, 1, 10, 30)]
         );
         assert_eq!(
             runs.cut(35),
-            [piece(2, 7, 0, 30, 35), piece(1, 5, 1, 30, 35)]
+            [slice(2, 7, 0, 30, 35), slice(1, 5, 1, 30, 35)]
         );
         assert_eq!(runs.priorities().collect::<Vec<_>>(), [Some(7), Some(5)]);
     }
@@ -162,11 +163,11 @@ mod tests {
         let mut runs = OpenRuns::default();
         runs.on_transition(&t(1, 0, 10, ThreadState::Running, None));
         runs.on_transition(&t(2, 1, 10, ThreadState::Running, Some(5)));
-        assert_eq!(runs.cut(20), [piece(2, 5, 1, 10, 20)]);
+        assert_eq!(runs.cut(20), [slice(2, 5, 1, 10, 20)]);
         assert!(runs.cut(20).is_empty());
         assert!(runs.cut(15).is_empty());
         // time judged up to 20 is not judged again
-        assert_eq!(runs.cut(25), [piece(2, 5, 1, 20, 25)]);
+        assert_eq!(runs.cut(25), [slice(2, 5, 1, 20, 25)]);
     }
 
     #[test]

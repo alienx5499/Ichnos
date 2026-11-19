@@ -21,13 +21,13 @@
 //! 2. a thread of the waiter's process below that running thread is Ready:
 //!    likely the holder, preempted.
 //!
-//! Every open run is cut at each thread state event and each piece is judged
-//! against the state that held during it. All stalled pieces within one wait
-//! form one stall, from the first piece's start to the last's end. The lower
+//! Every open run is cut at each thread state event and each slice is judged
+//! against the state that held during it. All stalled slices within one wait
+//! form one stall, from the first slice's start to the last's end. The lower
 //! thread that ran longest is reported; a Ready thread below it is named the
 //! likely holder only when it was the only one seen while that thread ran.
 
-use crate::runs::{cpu_bit, CpuSet, OpenRuns, Piece};
+use crate::runs::{cpu_bit, CpuSet, OpenRuns, Slice};
 use crate::sync::{Change, SyncKind, Wait};
 use crate::timeline::{ThreadKey, ThreadPrio, Transition};
 use ichnos_kev::ThreadState;
@@ -164,7 +164,7 @@ impl SemStallFinder {
     /// Credits every run's unjudged part up to `now_ns` to the stalls it
     /// causes, then restarts it at `now_ns`.
     fn credit(&mut self, now_ns: u64) {
-        for &Piece {
+        for &Slice {
             key,
             priority,
             cpu,

@@ -19,7 +19,8 @@
 use crate::timeline::ThreadKey;
 use ichnos_kev::{Event, EventKind, ThreadState};
 
-/// A stretch of time one thread spent in one state at one priority.
+/// A stretch of time one thread spent in one state at one priority, drawn in
+/// a swimlane. Not a run `Slice`, which is a cut of a run judged by a finder.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Segment {
     pub start_ns: u64,

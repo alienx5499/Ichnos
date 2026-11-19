@@ -24,7 +24,7 @@
 //! The trace has no runmask. A Ready thread that a free or lower CPU did not
 //! pick up cannot run there, so its last CPU stands in for where it may run;
 //! all CPUs it ever ran on would count the one it started on before pinning.
-//! Pieces are judged as in the mutex rule: every open run is cut at each
+//! Slices are judged as in the mutex rule: every open run is cut at each
 //! thread state event and judged against the state that held during it.
 //! A server seen at or above its blocked client's priority after waiting
 //! below it is a boost: inheritance at work.
@@ -41,7 +41,7 @@ use std::collections::{BTreeMap, HashMap};
 pub struct IpcInversion {
     /// The client at its priority when it blocked.
     pub client: ThreadPrio,
-    /// The server at its priority in the first inverted piece.
+    /// The server at its priority in the first inverted slice.
     pub server: ThreadPrio,
     /// The in-between thread that ran longest during the wait.
     pub medium: ThreadPrio,

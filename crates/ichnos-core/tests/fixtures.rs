@@ -128,7 +128,7 @@ fn sem_run_shows_stalls_and_no_mutex_inversion() {
         assert_eq!((stall.waiter, stall.sync_p), (t(4, 30), sync_p));
         assert_eq!(stall.likely_holder, Some(t(2, 10)));
     }
-    // one sub-microsecond piece on CPU 1 ran another process's thread; the
+    // one sub-microsecond slice on CPU 1 ran another process's thread; the
     // rest are medium's bursts on CPU 0, one per deadline miss
     let long: Vec<_> = s
         .sem_stalls

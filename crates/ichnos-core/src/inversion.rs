@@ -28,12 +28,12 @@
 //!   the trace; the reported CPU is the one the named medium ran on. For the
 //!   owner, the CPUs it was seen on stand in for its runmask: a workload
 //!   pinned to one CPU next to an idle one is still inverted.
-//! - Every open run is cut at each thread state event, and each piece is
+//! - Every open run is cut at each thread state event, and each slice is
 //!   judged against the owner's state, CPU and priority and the waiter's
 //!   priority as they held during it, so a change mid-run splits the run.
 //!
-//! Each piece that inverts a wait is a slice; all slices within one wait form
-//! one episode, from the first slice's start to the last's end.
+//! All slices that invert one wait form one episode, from the first slice's
+//! start to the last's end.
 
 use crate::episode::{Episode, OwnerNow};
 use crate::runs::{cpu_bit, CpuSet, OpenRuns};
