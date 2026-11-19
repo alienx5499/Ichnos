@@ -17,7 +17,7 @@
 
 use crate::inversion::Inversion;
 use crate::runs::CpuSet;
-use crate::sync::Block;
+use crate::sync::Wait;
 use crate::timeline::{ThreadKey, ThreadPrio, Timeline, Transition};
 use ichnos_kev::ThreadState;
 use std::collections::BTreeMap;
@@ -39,7 +39,7 @@ struct MediumRun {
 #[derive(Debug)]
 pub(crate) struct Episode {
     pub(crate) sync_p: u64,
-    /// As reported: the priorities at the lock call and the block.
+    /// As reported: the priorities at the lock call and on blocking.
     pub(crate) waiter: ThreadPrio,
     pub(crate) owner: ThreadKey,
     pub(crate) owner_priority: u32,
@@ -65,15 +65,15 @@ pub(crate) struct OwnerNow {
 }
 
 impl Episode {
-    /// `None` when the block lacks what the rule needs (an unresolved wait).
-    pub(crate) fn new(block: &Block, timeline: &Timeline) -> Option<Self> {
-        let owner = block.owner?;
-        let owner_priority = block.owner_priority?;
-        let priority = block.waiter_priority?;
+    /// `None` when the wait lacks what the rule needs (an unresolved wait).
+    pub(crate) fn new(wait: &Wait, timeline: &Timeline) -> Option<Self> {
+        let owner = wait.owner?;
+        let owner_priority = wait.owner_priority?;
+        let priority = wait.waiter_priority?;
         let known = timeline.thread(owner);
         Some(Self {
-            sync_p: block.sync_p?,
-            waiter: block.waiter.at(priority),
+            sync_p: wait.sync_p?,
+            waiter: wait.waiter.at(priority),
             owner,
             owner_priority,
             owner_state: known.map(|o| o.state),

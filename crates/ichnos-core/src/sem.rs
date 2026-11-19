@@ -28,7 +28,7 @@
 //! likely holder only when it was the only one seen while that thread ran.
 
 use crate::runs::{cpu_bit, CpuSet, OpenRuns, Piece};
-use crate::sync::{Block, Change, SyncKind};
+use crate::sync::{Change, SyncKind, Wait};
 use crate::timeline::{ThreadKey, ThreadPrio, Transition};
 use ichnos_kev::ThreadState;
 use serde::{Deserialize, Serialize};
@@ -58,7 +58,7 @@ pub struct SemStall {
 /// A semaphore wait and what stalled it so far.
 #[derive(Debug)]
 struct Open {
-    block: Block,
+    wait: Wait,
     waiter_priority: u32,
     span: Option<(u64, u64)>,
     ran: HashMap<ThreadKey, Run>,
@@ -104,18 +104,18 @@ impl SemStallFinder {
             Some(priority) => self.ready.insert(t.key, priority),
             None => self.ready.remove(&t.key),
         };
-        if let Some((block, _)) = change.ended {
-            self.close(block.waiter);
+        if let Some((wait, _)) = change.ended {
+            self.close(wait.waiter);
         }
         let began = change.began.filter(|b| b.kind == SyncKind::Semaphore);
-        if let Some((block, priority)) = began.and_then(|b| Some((b, b.waiter_priority?))) {
+        if let Some((wait, priority)) = began.and_then(|b| Some((b, b.waiter_priority?))) {
             let open = Open {
-                block,
+                wait,
                 waiter_priority: priority,
                 span: None,
                 ran: HashMap::new(),
             };
-            self.open.insert(block.waiter, open);
+            self.open.insert(wait.waiter, open);
         }
     }
 
@@ -151,7 +151,7 @@ impl SemStallFinder {
             _ => None,
         };
         self.found.push(SemStall {
-            sync_p: open.block.sync_p,
+            sync_p: open.wait.sync_p,
             waiter: waiter.at(open.waiter_priority),
             ran: key.at(run.priority),
             likely_holder,
@@ -173,7 +173,7 @@ impl SemStallFinder {
         } in self.runs.cut(now_ns)
         {
             for open in self.open.values_mut() {
-                let pid = open.block.waiter.pid;
+                let pid = open.wait.waiter.pid;
                 let on_cpu = self.cpus.get(&pid).copied().unwrap_or(0) & cpu_bit(cpu);
                 if priority >= open.waiter_priority || on_cpu == 0 {
                     continue;

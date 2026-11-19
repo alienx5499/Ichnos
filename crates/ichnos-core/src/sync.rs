@@ -34,7 +34,7 @@ pub enum SyncKind {
 
 /// A thread blocked on a sync object, from the moment it blocked.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct Block {
+pub struct Wait {
     pub waiter: ThreadKey,
     pub waiter_priority: Option<u32>,
     pub kind: SyncKind,
@@ -52,7 +52,7 @@ pub struct Block {
     pub kernel: bool,
 }
 
-impl Block {
+impl Wait {
     /// A mutex wait the trace does not say enough about to judge for
     /// inversion: no address, no owner, or an unknown priority. A condvar
     /// requeue and a kernel-internal mutex are not: no lock call exists for them.
@@ -69,8 +69,8 @@ impl Block {
 #[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
 pub struct Change {
     /// A wait that ended, with its end time.
-    pub ended: Option<(Block, u64)>,
-    pub began: Option<Block>,
+    pub ended: Option<(Wait, u64)>,
+    pub began: Option<Wait>,
 }
 
 /// A contended lock or semaphore wait call, until its caller blocks.
@@ -88,7 +88,7 @@ struct Pending {
 pub struct SyncModel {
     /// The last contended lock call, by CPU.
     pending: Vec<Option<Pending>>,
-    blocks: HashMap<ThreadKey, Block>,
+    waits: HashMap<ThreadKey, Wait>,
 }
 
 impl SyncModel {
@@ -150,11 +150,11 @@ impl SyncModel {
             self.pending[cpu] = None;
         }
         let Some(kind) = kind else {
-            let ended = self.blocks.remove(&t.key).map(|b| (b, t.time_ns));
+            let ended = self.waits.remove(&t.key).map(|b| (b, t.time_ns));
             return Change { ended, began: None };
         };
         let lock = pending.filter(|p| p.caller == t.key && p.kind == kind);
-        let block = Block {
+        let wait = Wait {
             waiter: t.key,
             waiter_priority: t.priority,
             kind,
@@ -170,29 +170,29 @@ impl SyncModel {
                 && t.from == Some(ThreadState::Condvar),
             kernel: t.to == ThreadState::MuonMutex,
         };
-        let ended = match self.blocks.entry(t.key) {
+        let ended = match self.waits.entry(t.key) {
             Entry::Occupied(mut e) if e.get().kind == kind => {
                 // the same wait logged again, e.g. on a priority change
                 let same = e.get_mut();
                 same.waiter_priority = t.priority.or(same.waiter_priority);
                 return Change::default();
             }
-            Entry::Occupied(mut e) => Some((std::mem::replace(e.get_mut(), block), t.time_ns)),
+            Entry::Occupied(mut e) => Some((std::mem::replace(e.get_mut(), wait), t.time_ns)),
             Entry::Vacant(e) => {
-                e.insert(block);
+                e.insert(wait);
                 None
             }
         };
         Change {
             ended,
-            began: Some(block),
+            began: Some(wait),
         }
     }
 
     /// The waits not yet ended, by waiter.
-    pub fn open_blocks(&self) -> Vec<Block> {
-        let mut blocks: Vec<Block> = self.blocks.values().copied().collect();
-        blocks.sort_by_key(|b| b.waiter);
-        blocks
+    pub fn open_waits(&self) -> Vec<Wait> {
+        let mut waits: Vec<Wait> = self.waits.values().copied().collect();
+        waits.sort_by_key(|b| b.waiter);
+        waits
     }
 }

@@ -18,7 +18,7 @@ use crate::inversion::{Boost, Inversion};
 use crate::ipc::{IpcBoost, IpcInversion};
 use crate::latency::Stats;
 use crate::sem::SemStall;
-use crate::sync::{Block, SyncKind};
+use crate::sync::{SyncKind, Wait};
 use crate::timeline::ThreadKey;
 use serde::{Deserialize, Serialize};
 
@@ -228,16 +228,16 @@ fn is_false(b: &bool) -> bool {
 }
 
 impl WaitRecord {
-    pub fn new(block: &Block, end_ns: u64) -> Self {
+    pub fn new(wait: &Wait, end_ns: u64) -> Self {
         Self {
-            kind: block.kind,
-            sync_p: block.sync_p,
-            waiter: block.waiter,
-            waiter_priority: block.waiter_priority,
-            owner: block.owner,
-            owner_priority: block.owner_priority,
-            start_ns: block.start_ns,
-            duration_ns: end_ns.saturating_sub(block.start_ns),
+            kind: wait.kind,
+            sync_p: wait.sync_p,
+            waiter: wait.waiter,
+            waiter_priority: wait.waiter_priority,
+            owner: wait.owner,
+            owner_priority: wait.owner_priority,
+            start_ns: wait.start_ns,
+            duration_ns: end_ns.saturating_sub(wait.start_ns),
             open_at_start: false,
             open_at_end: false,
         }
@@ -257,7 +257,7 @@ pub struct ThreadSummary {
     /// Last priority and policy seen.
     pub priority: Option<u32>,
     pub policy: Option<u32>,
-    /// Ready (after a block) to running.
+    /// Ready (after blocking) to running.
     pub wakeup: Option<Stats>,
 }
 

@@ -110,12 +110,12 @@ impl InversionFinder {
         // judge what ran up to now against the state that held until now
         self.credit_open_runs(t.time_ns);
         self.runs.on_transition(t);
-        if let Some((block, _)) = change.ended {
-            self.finish_episode(block.waiter);
+        if let Some((wait, _)) = change.ended {
+            self.finish_episode(wait.waiter);
             // a mutex waiter that wakes now owns the mutex; shortcut: a lock
             // that timed out looks the same, needs the lock call's exit value
             let woke = matches!(t.to, ThreadState::Ready | ThreadState::Running);
-            if let Some(sync_p) = block.sync_p.filter(|_| woke) {
+            if let Some(sync_p) = wait.sync_p.filter(|_| woke) {
                 let same = |e: &Episode| e.sync_p == sync_p && e.waiter.pid == t.key.pid;
                 for e in self.episodes.values_mut().filter(|e| same(e)) {
                     e.hand_off(t.key, timeline);
@@ -128,12 +128,12 @@ impl InversionFinder {
         for e in self.episodes.values_mut() {
             e.observe(t);
         }
-        if let Some(block) = change.began {
-            if let Some(episode) = Episode::new(&block, timeline) {
-                self.episodes.insert(block.waiter, episode);
+        if let Some(wait) = change.began {
+            if let Some(episode) = Episode::new(&wait, timeline) {
+                self.episodes.insert(wait.waiter, episode);
             }
-            // inheritance can raise the owner between the lock call and the block
-            if let Some(owner) = block.owner {
+            // inheritance can raise the owner between the lock call and blocking
+            if let Some(owner) = wait.owner {
                 self.note_boost(owner, timeline.priority(owner), t.time_ns);
             }
         }

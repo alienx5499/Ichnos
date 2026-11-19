@@ -154,24 +154,24 @@ impl Analyzer {
                     return;
                 };
                 let change = self.sync.on_transition(&t);
-                if let Some((block, end_ns)) = change.ended {
-                    let mut record = WaitRecord::new(&block, end_ns);
-                    record.open_at_start = self.blocked_when_seen.remove(&block.waiter);
-                    self.waits.entry(block.waiter.pid).or_default().add(record);
+                if let Some((wait, end_ns)) = change.ended {
+                    let mut record = WaitRecord::new(&wait, end_ns);
+                    record.open_at_start = self.blocked_when_seen.remove(&wait.waiter);
+                    self.waits.entry(wait.waiter.pid).or_default().add(record);
                 }
                 // blocked when first seen, or straight after creation (a new
                 // thread runs before it can wait): the wait began before the trace
-                if let Some(block) = change
+                if let Some(wait) = change
                     .began
                     .filter(|_| matches!(t.from, None | Some(ThreadState::Create)))
                 {
-                    self.blocked_when_seen.insert(block.waiter);
+                    self.blocked_when_seen.insert(wait.waiter);
                 }
-                if let Some(block) = change.began.filter(|b| b.is_unresolved_mutex()) {
-                    *self.unresolved.entry(block.waiter.pid).or_default() += 1;
+                if let Some(wait) = change.began.filter(|b| b.is_unresolved_mutex()) {
+                    *self.unresolved.entry(wait.waiter.pid).or_default() += 1;
                 }
-                if let Some(block) = change.began.filter(|b| b.requeued) {
-                    *self.requeues.entry(block.waiter.pid).or_default() += 1;
+                if let Some(wait) = change.began.filter(|b| b.requeued) {
+                    *self.requeues.entry(wait.waiter.pid).or_default() += 1;
                 }
                 self.finder.on_transition(&t, &change, &self.timeline);
                 self.stalls.on_transition(&t, &change);
@@ -202,10 +202,10 @@ impl Analyzer {
             waits.merge(totals);
         }
         // still blocked when the trace ends: the wait lasted at least this long
-        for block in self.sync.open_blocks() {
-            if in_scope(block.waiter.pid) {
-                let mut record = WaitRecord::new(&block, self.end_ns);
-                record.open_at_start = self.blocked_when_seen.contains(&block.waiter);
+        for wait in self.sync.open_waits() {
+            if in_scope(wait.waiter.pid) {
+                let mut record = WaitRecord::new(&wait, self.end_ns);
+                record.open_at_start = self.blocked_when_seen.contains(&wait.waiter);
                 record.open_at_end = true;
                 waits.add(record);
             }
