@@ -31,6 +31,7 @@
 
 use crate::inversion::ThreadPrio;
 use crate::ipc_link::{Link, MsgLinks};
+use crate::runs::OpenRuns;
 use crate::timeline::{ThreadKey, Transition};
 use ichnos_kev::{KernelCall, ThreadState};
 use serde::{Deserialize, Serialize};
@@ -79,13 +80,6 @@ pub struct IpcFindings {
     pub waits: HashMap<u32, u64>,
 }
 
-#[derive(Debug, Clone, Copy)]
-struct Segment {
-    key: ThreadKey,
-    priority: Option<u32>,
-    start_ns: u64,
-}
-
 /// One message wait as judged so far.
 #[derive(Debug)]
 struct Judged {
@@ -102,8 +96,7 @@ struct Judged {
 pub struct IpcFinder {
     min_duration_ns: u64,
     links: MsgLinks,
-    // shortcut: per-CPU run slicing kept here; move onto a shared module
-    segments: Vec<Option<Segment>>,
+    runs: OpenRuns,
     last_cpu: HashMap<ThreadKey, u8>,
     threads: HashMap<ThreadKey, (ThreadState, Option<u32>)>,
     judged: HashMap<ThreadKey, Judged>,
@@ -134,21 +127,8 @@ impl IpcFinder {
 
     pub fn on_transition(&mut self, t: &Transition) {
         self.credit(t.time_ns);
-        for seg in &mut self.segments {
-            if seg.is_some_and(|s| s.key == t.key) {
-                *seg = None;
-            }
-        }
+        self.runs.on_transition(t);
         if t.to == ThreadState::Running {
-            let cpu = usize::from(t.cpu);
-            if self.segments.len() <= cpu {
-                self.segments.resize(cpu + 1, None);
-            }
-            self.segments[cpu] = Some(Segment {
-                key: t.key,
-                priority: t.priority,
-                start_ns: t.time_ns,
-            });
             self.last_cpu.insert(t.key, t.cpu);
         }
         self.threads.insert(t.key, (t.to, t.priority));
@@ -259,14 +239,7 @@ impl IpcFinder {
     /// Credits every run's unjudged part up to `now_ns` to the waits it
     /// inverts, then restarts it at `now_ns`.
     fn credit(&mut self, now_ns: u64) {
-        for (cpu, seg) in self.segments.iter_mut().enumerate() {
-            let Some(seg) = seg.as_mut() else { continue };
-            let start_ns = seg.start_ns;
-            // a timestamp going back must not reopen time already judged
-            seg.start_ns = start_ns.max(now_ns);
-            let Some(priority) = seg.priority.filter(|_| now_ns > start_ns) else {
-                continue;
-            };
+        for p in self.runs.cut(now_ns) {
             for (client, j) in &mut self.judged {
                 let Some(server) = self.links.link(*client).and_then(|l| l.server) else {
                     continue;
@@ -275,18 +248,18 @@ impl IpcFinder {
                 else {
                     continue;
                 };
-                if seg.key == *client
-                    || seg.key == server
-                    || self.last_cpu.get(&server) != Some(&(cpu as u8))
-                    || !(server_now < priority && priority < j.client_now)
+                if p.key == *client
+                    || p.key == server
+                    || self.last_cpu.get(&server) != Some(&p.cpu)
+                    || !(server_now < p.priority && p.priority < j.client_now)
                 {
                     continue;
                 }
                 j.server_first.get_or_insert(server_now);
-                let span = j.span.get_or_insert((start_ns, now_ns));
-                *span = (span.0.min(start_ns), span.1.max(now_ns));
-                let m = j.mediums.entry(seg.key).or_insert((0, priority, cpu as u8));
-                m.0 += now_ns - start_ns;
+                let span = j.span.get_or_insert((p.start_ns, p.end_ns));
+                *span = (span.0.min(p.start_ns), span.1.max(p.end_ns));
+                let m = j.mediums.entry(p.key).or_insert((0, p.priority, p.cpu));
+                m.0 += p.end_ns - p.start_ns;
             }
         }
     }
