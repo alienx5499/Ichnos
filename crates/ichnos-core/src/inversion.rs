@@ -35,7 +35,7 @@
 //! Each piece that inverts a wait is a slice; all slices within one wait form
 //! one episode, from the first slice's start to the last's end.
 
-use crate::episode::{Episode, Holder};
+use crate::episode::{Episode, OwnerNow};
 use crate::runs::{cpu_bit, CpuSet, OpenRuns};
 use crate::sync::Change;
 pub use crate::timeline::ThreadPrio;
@@ -91,7 +91,7 @@ pub struct InversionFinder {
     /// Reused per event: the priority running on each CPU, and what each
     /// open wait depends on.
     running: Vec<Option<u32>>,
-    holders: Vec<(ThreadKey, Holder)>,
+    owners: Vec<(ThreadKey, OwnerNow)>,
     found: Vec<Inversion>,
     boosts: Vec<Boost>,
 }
@@ -166,24 +166,24 @@ impl InversionFinder {
     /// inverts, then restarts it at `now_ns`.
     fn credit_open_runs(&mut self, now_ns: u64) {
         // most events come with no wait open: then only the starts move
-        self.holders.clear();
+        self.owners.clear();
         if !self.episodes.is_empty() {
             self.running.clear();
             self.running.extend(self.runs.priorities());
             let (episodes, cpus, running) = (&self.episodes, &self.cpus, &self.running);
-            self.holders.extend(episodes.iter().map(|(waiter, e)| {
+            self.owners.extend(episodes.iter().map(|(waiter, e)| {
                 let end = chain_end(episodes, e);
                 let owner_cpus = cpus.get(&end.owner).copied().unwrap_or(0);
-                (*waiter, end.owner_holder(owner_cpus, running))
+                (*waiter, end.current_owner(owner_cpus, running))
             }));
         }
         for p in self.runs.cut(now_ns) {
-            for (waiter, holder) in &self.holders {
+            for (waiter, owner) in &self.owners {
                 let Some(e) = self.episodes.get_mut(waiter) else {
                     continue;
                 };
-                if e.inverted_by(p.key, p.priority, holder) {
-                    e.credit(p.key, p.priority, p.cpu, (p.start_ns, p.end_ns), holder);
+                if e.inverted_by(p.key, p.priority, owner) {
+                    e.credit(p.key, p.priority, p.cpu, (p.start_ns, p.end_ns), owner);
                 }
             }
         }

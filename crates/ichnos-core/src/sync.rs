@@ -39,7 +39,7 @@ pub struct Block {
     pub waiter_priority: Option<u32>,
     pub kind: SyncKind,
     pub sync_p: Option<u64>,
-    /// The holder when the waiter blocked; `None` when the trace does not say.
+    /// The owner when the waiter blocked; `None` when the trace does not say.
     pub owner: Option<ThreadKey>,
     pub owner_priority: Option<u32>,
     pub start_ns: u64,

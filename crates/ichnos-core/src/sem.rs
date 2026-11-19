@@ -43,7 +43,8 @@ pub struct SemStall {
     /// The lower thread that ran longest during the stall.
     pub ran: ThreadPrio,
     /// The one Ready thread of the waiter's process below `ran` while it
-    /// ran, if only one was seen.
+    /// ran, if only one was seen. A holder, not an owner: a semaphore has no
+    /// owner, only a thread likely to post it; `owner` names mutex owners.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub likely_holder: Option<ThreadPrio>,
     pub start_ns: u64,

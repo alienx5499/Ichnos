@@ -74,11 +74,11 @@ impl Summary {
     /// Boosts of the inversion's owner or `via` thread (pid and tid) on its
     /// mutex within its time window: priority inheritance acting on it.
     pub fn boosts_during(&self, i: &Inversion) -> usize {
-        let holders = [Some(i.owner), i.via].map(|t| t.map(|t| t.key()));
+        let owners = [Some(i.owner), i.via].map(|t| t.map(|t| t.key()));
         let window = i.start_ns..=i.start_ns.saturating_add(i.duration_ns);
         self.boosts
             .iter()
-            .filter(|b| b.sync_p == i.sync_p && holders.contains(&Some(b.owner.key())))
+            .filter(|b| b.sync_p == i.sync_p && owners.contains(&Some(b.owner.key())))
             .filter(|b| window.contains(&b.time_ns))
             .count()
     }
@@ -209,7 +209,7 @@ pub struct WaitRecord {
     pub sync_p: Option<u64>,
     pub waiter: ThreadKey,
     pub waiter_priority: Option<u32>,
-    /// `None` when the trace does not name a holder (always for semaphores).
+    /// `None` when the trace does not name an owner (always for semaphores).
     pub owner: Option<ThreadKey>,
     pub owner_priority: Option<u32>,
     pub start_ns: u64,

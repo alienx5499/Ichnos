@@ -29,7 +29,7 @@ pub fn thread_prose(t: &ThreadPrio) -> String {
     format!("tid {} (prio {})", t.tid, t.priority)
 }
 
-/// The thread that held things up, and the mutex holder it was reached through.
+/// The thread that held things up, and the mutex owner it was reached through.
 pub fn owner_chain(i: &Inversion) -> String {
     match &i.via {
         Some(via) => format!("{} via {}", thread(&i.owner), thread(via)),
@@ -37,8 +37,8 @@ pub fn owner_chain(i: &Inversion) -> String {
     }
 }
 
-/// The direct mutex holder, and the end of the chain when it was itself waiting.
-pub fn holder_prose(i: &Inversion) -> String {
+/// The direct mutex owner, and the end of the chain when it was itself waiting.
+pub fn owner_prose(i: &Inversion) -> String {
     match &i.via {
         Some(via) => format!(
             "{}, which was itself waiting on {}",
@@ -67,7 +67,7 @@ pub fn inversion_prose(i: &Inversion) -> String {
         thread_prose(&i.waiter),
         ns(i.duration_ns),
         i.sync_p,
-        holder_prose(i),
+        owner_prose(i),
         thread_prose(&i.medium),
         i.cpu
     )

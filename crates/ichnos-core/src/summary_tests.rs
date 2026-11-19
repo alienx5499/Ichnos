@@ -53,7 +53,7 @@ fn summary(inversion: &Inversion, boosts: Vec<Boost>) -> Summary {
 }
 
 #[test]
-fn counts_boosts_of_the_holder_by_pid_and_tid() {
+fn counts_boosts_of_the_owner_by_pid_and_tid() {
     let i = Inversion {
         sync_p: 0x10,
         owner: t(1, 2, 10),

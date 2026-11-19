@@ -73,13 +73,13 @@ fn wait_is_judged_against_the_new_owner() {
 const M2: u64 = MUTEX + 0x40;
 
 /// 4 (prio 30) waits on the mutex held by 2 (prio 10), which waits on M2
-/// held by `holder`; medium 3 (prio 20) runs 14..5014.
-fn chain_to(holder: u32) -> Vec<Event> {
+/// held by `owner`; medium 3 (prio 20) runs 14..5014.
+fn chain_to(owner: u32) -> Vec<Event> {
     vec![
         thread(0, 0, PID, 6, Running, 5),
         thread(10, 0, PID, 6, Ready, 5),
         thread(10, 0, PID, 2, Running, 10),
-        lock_on(11, 0, M2, holder),
+        lock_on(11, 0, M2, owner),
         thread(12, 0, PID, 2, Mutex, 10),
         thread(12, 0, PID, 4, Running, 30),
         lock(13, 0, 2),
@@ -90,7 +90,7 @@ fn chain_to(holder: u32) -> Vec<Event> {
 }
 
 #[test]
-fn owner_blocked_on_another_mutex_is_followed_to_its_holder() {
+fn owner_blocked_on_another_mutex_is_followed_to_its_owner() {
     let s = run(chain_to(6), 0);
     assert_eq!(s.inversions.len(), 1, "{:?}", s.inversions);
     let inv = &s.inversions[0];
@@ -113,7 +113,7 @@ fn deadlocked_owners_are_not_an_inversion() {
 }
 
 /// The owner word names a tid only, so the owner is looked up in the
-/// waiter's process: a mutex shared with another process whose holder has
+/// waiter's process: a mutex shared with another process whose owner has
 /// no namesake there stays unresolved rather than blaming a stranger.
 #[test]
 fn owner_in_another_process_is_unresolved() {

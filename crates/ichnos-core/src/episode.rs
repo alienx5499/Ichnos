@@ -55,9 +55,10 @@ pub(crate) struct Episode {
     pub(crate) boosted: bool,
 }
 
-/// The thread a wait depends on during one piece of time.
+/// The owner a wait depends on during one piece of time: the direct owner,
+/// or the end of its chain when it waits itself.
 #[derive(Debug, Clone, Copy)]
-pub(crate) struct Holder {
+pub(crate) struct OwnerNow {
     thread: ThreadPrio,
     /// Runnable, yet every CPU it may run on is busy above its priority.
     kept_off: bool,
@@ -117,21 +118,21 @@ impl Episode {
 
     /// The owner as it is now, given the priority of the thread running on
     /// each CPU and the CPUs the owner has run on.
-    pub(crate) fn owner_holder(&self, cpus: CpuSet, running: &[Option<u32>]) -> Holder {
+    pub(crate) fn current_owner(&self, cpus: CpuSet, running: &[Option<u32>]) -> OwnerNow {
         let ready = self.owner_state == Some(ThreadState::Ready);
-        Holder {
+        OwnerNow {
             thread: self.owner.at(self.owner_now),
             kept_off: ready && kept_off(self.owner_now, cpus, running),
         }
     }
 
     /// Whether `key` running at `priority` inverts this wait while it
-    /// depends on `holder`.
-    pub(crate) fn inverted_by(&self, key: ThreadKey, priority: u32, holder: &Holder) -> bool {
+    /// depends on `owner`.
+    pub(crate) fn inverted_by(&self, key: ThreadKey, priority: u32, owner: &OwnerNow) -> bool {
         key != self.waiter.key()
             && key != self.owner
-            && holder.kept_off
-            && holder.thread.priority < priority
+            && owner.kept_off
+            && owner.thread.priority < priority
             && priority < self.waiter_now
     }
 
@@ -141,10 +142,10 @@ impl Episode {
         priority: u32,
         cpu: u8,
         (start_ns, end_ns): (u64, u64),
-        holder: &Holder,
+        owner: &OwnerNow,
     ) {
-        if holder.thread.key() != self.owner {
-            self.chain_end.get_or_insert(holder.thread);
+        if owner.thread.key() != self.owner {
+            self.chain_end.get_or_insert(owner.thread);
         }
         let span = self.span.get_or_insert(Span {
             first_ns: start_ns,
