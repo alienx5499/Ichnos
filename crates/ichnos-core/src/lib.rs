@@ -41,6 +41,7 @@ mod lanes;
 mod latency;
 mod metrics;
 mod runs;
+mod scope;
 mod sem;
 mod summary;
 mod sync;

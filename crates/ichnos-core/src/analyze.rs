@@ -20,6 +20,7 @@
 use crate::inversion::InversionFinder;
 use crate::ipc::IpcFinder;
 use crate::latency::{stats, Latency, Markers, RUN_START};
+use crate::scope;
 use crate::sem::SemStallFinder;
 use crate::summary::{
     InversionTotals, MarkerStats, ProcessFacts, Summary, ThreadSummary, TraceFacts, WaitRecord,
@@ -188,36 +189,48 @@ impl Analyzer {
             Scope::All => None,
         };
         let in_scope = |p: u32| pid.map_or(true, |want| want == p);
-        let (mut inversions, mut boosts) = self.finder.finish(self.end_ns);
-        inversions.retain(|i| in_scope(i.waiter.pid));
-        boosts.retain(|b| in_scope(b.waiter.pid));
-        let mut sem_stalls = self.stalls.finish(self.end_ns);
-        sem_stalls.retain(|s| in_scope(s.waiter.pid));
-        let mut ipc = self.ipc.finish(self.end_ns);
-        ipc.inversions.retain(|i| in_scope(i.client.pid));
-        ipc.boosts.retain(|b| in_scope(b.client.pid));
+        let (threads, processes) = self.threads_and_processes(pid, in_scope);
+        let process = pid.map(|p| self.process_facts(p));
+        let (inversions, boosts, sem_stalls, ipc) =
+            scope::findings(self.finder, self.stalls, self.ipc, self.end_ns, in_scope);
+        let open = self.sync.open_waits();
+        let waits = scope::waits(
+            self.waits,
+            open,
+            &self.blocked_when_seen,
+            self.end_ns,
+            in_scope,
+        );
+        let markers = pid.or(self.run_pid).and_then(|p| self.latency.markers(p));
+        Ok(Summary {
+            schema_version: SCHEMA_VERSION,
+            unresolved_mutex_waits: scope::sum(&self.unresolved, in_scope),
+            condvar_requeues: scope::sum(&self.requeues, in_scope),
+            ipc_waits: scope::sum(&ipc.waits, in_scope),
+            trace: trace_facts(header, self.events, self.start_ns, self.end_ns),
+            process,
+            run_start: markers.and_then(|m| m.run_start.clone()),
+            run_summary: markers.and_then(|m| m.run_summary.clone()),
+            inversion_totals: InversionTotals::of(&inversions),
+            inversions,
+            boosts,
+            sem_stalls,
+            ipc_inversions: ipc.inversions,
+            ipc_boosts: ipc.boosts,
+            markers: markers.map(marker_stats).unwrap_or_default(),
+            waits,
+            threads,
+            processes,
+        })
+    }
 
-        let mut waits = WaitTotals::default();
-        for (_, totals) in self.waits.into_iter().filter(|(p, _)| in_scope(*p)) {
-            waits.merge(totals);
-        }
-        // still blocked when the trace ends: the wait lasted at least this long
-        for wait in self.sync.open_waits() {
-            if in_scope(wait.waiter.pid) {
-                let mut record = WaitRecord::new(&wait, self.end_ns);
-                record.open_at_start = self.blocked_when_seen.contains(&wait.waiter);
-                record.open_at_end = true;
-                waits.add(record);
-            }
-        }
-        let in_scope_sum = |counts: &HashMap<u32, u64>| -> u64 {
-            counts
-                .iter()
-                .filter(|(p, _)| in_scope(**p))
-                .map(|(_, n)| n)
-                .sum()
-        };
-
+    /// Threads in scope by (pid, tid), and their processes when no single
+    /// process was picked.
+    fn threads_and_processes(
+        &self,
+        pid: Option<u32>,
+        in_scope: impl Fn(u32) -> bool,
+    ) -> (Vec<ThreadSummary>, Vec<ProcessFacts>) {
         let mut threads: Vec<ThreadSummary> = self
             .timeline
             .threads()
@@ -234,37 +247,18 @@ impl Analyzer {
         threads.sort_by_key(|t| (t.pid, t.tid));
         let mut pids: Vec<u32> = threads.iter().map(|t| t.pid).collect();
         pids.dedup();
-        let process = |pid: u32| ProcessFacts {
-            pid,
-            name: self.timeline.process_name(pid).map(str::to_owned),
-        };
         let processes = match pid {
             Some(_) => Vec::new(),
-            None => pids.into_iter().map(process).collect(),
+            None => pids.into_iter().map(|p| self.process_facts(p)).collect(),
         };
+        (threads, processes)
+    }
 
-        let markers_pid = pid.or(self.run_pid);
-        let markers = markers_pid.and_then(|p| self.latency.markers(p));
-        Ok(Summary {
-            schema_version: SCHEMA_VERSION,
-            unresolved_mutex_waits: in_scope_sum(&self.unresolved),
-            condvar_requeues: in_scope_sum(&self.requeues),
-            ipc_waits: in_scope_sum(&ipc.waits),
-            trace: trace_facts(header, self.events, self.start_ns, self.end_ns),
-            process: pid.map(process),
-            run_start: markers.and_then(|m| m.run_start.clone()),
-            run_summary: markers.and_then(|m| m.run_summary.clone()),
-            inversion_totals: InversionTotals::of(&inversions),
-            inversions,
-            boosts,
-            sem_stalls,
-            ipc_inversions: ipc.inversions,
-            ipc_boosts: ipc.boosts,
-            markers: markers.map(marker_stats).unwrap_or_default(),
-            waits,
-            threads,
-            processes,
-        })
+    fn process_facts(&self, pid: u32) -> ProcessFacts {
+        ProcessFacts {
+            pid,
+            name: self.timeline.process_name(pid).map(str::to_owned),
+        }
     }
 }
 
