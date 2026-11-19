@@ -30,7 +30,7 @@ runs:
   using: composite
   steps:
     # Same toolchain as ci.yml; the cache step below keys on the action's own Cargo.lock.
-    - uses: actions-rust-lang/setup-rust-toolchain@v1
+    - uses: actions-rust-lang/setup-rust-toolchain@166cdcfd11aee3cb47222f9ddb555ce30ddb9659 # v1.17.0
       with:
         toolchain: stable
         cache: false
@@ -44,7 +44,7 @@ runs:
         lock_hash=$(shasum -a 256 "$GITHUB_ACTION_PATH/Cargo.lock" | cut -d' ' -f1)
         ref_hash=$(printf '%s' "$ICHNOS_REF" | shasum -a 256 | cut -d' ' -f1)
         echo "key=ichnos-${RUNNER_OS}-${lock_hash}-${ref_hash}" >> "$GITHUB_OUTPUT"
-    - uses: actions/cache@v4
+    - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
       with:
         path: |
           ~/.cargo/registry
@@ -110,18 +110,23 @@ runs:
         rc=${PIPESTATUS[0]}
         set -e
 
+        # The output names input paths, so fence it with a backtick run longer than any inside it: no line can close the block.
+        longest=$(awk '{ while (match($0, /`+/)) { if (RLENGTH > n) n = RLENGTH; $0 = substr($0, RSTART + RLENGTH) } } END { print n + 0 }' "$out")
+        fence=$(printf '%*s' "$(( longest < 3 ? 3 : longest + 1 ))" '' | tr ' ' '`')
         {
           echo "### ichnos gate"
           echo
-          echo '```text'
+          echo "${fence}text"
           cat "$out"
-          echo '```'
+          # Keep the closing fence on its own line when the output lacks a final newline.
+          if [ -s "$out" ] && [ -n "$(tail -c 1 "$out")" ]; then echo; fi
+          echo "$fence"
         } >> "$GITHUB_STEP_SUMMARY"
         echo "exit-code=$rc" >> "$GITHUB_OUTPUT"
         exit "$rc"
     # shortcut: the artifact name is unique per job only, so a matrix job calling this action twice collides; add a name input if that comes up.
     - if: always() && inputs.junit != ''
-      uses: actions/upload-artifact@v4
+      uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
       with:
         name: ichnos-gate-${{ github.job }}
         path: ${{ inputs.junit }}
