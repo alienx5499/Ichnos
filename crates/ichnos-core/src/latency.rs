@@ -14,7 +14,7 @@
 
 //! Latency from the workload's `TraceEvent()` markers (codes in
 //! qnx/README.md and qnx/workload/src/markers.hpp), plus each thread's
-//! wake-up latency (see `wakeup`).
+//! wakeup latency (see `wakeup`).
 
 use crate::timeline::{ThreadKey, Transition};
 use wakeup::Wakeup;

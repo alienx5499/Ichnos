@@ -176,7 +176,7 @@ fn wakeup_latency_counts_wakes_not_preemptions() {
         thread(0, 0, PID, 4, NanoSleep, 30),
         thread(1000, 0, PID, 4, Ready, 30),
         thread(1050, 0, PID, 4, Running, 30),
-        // preempted: READY straight from RUNNING is not a wake-up
+        // preempted: READY straight from RUNNING is not a wakeup
         thread(1100, 0, PID, 4, Ready, 30),
         thread(9000, 0, PID, 4, Running, 30),
     ];

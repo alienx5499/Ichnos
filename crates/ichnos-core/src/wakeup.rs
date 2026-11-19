@@ -12,7 +12,7 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-//! Wake-up latency of any thread: the time from becoming ready after a
+//! Wakeup latency of any thread: the time from becoming ready after a
 //! block to running.
 
 use super::{histogram, record, stats, Stats};
@@ -73,7 +73,7 @@ mod tests {
         w.on_transition(&t(0, None, ThreadState::Mutex));
         w.on_transition(&t(100, Some(ThreadState::Mutex), ThreadState::Ready));
         w.on_transition(&t(350, Some(ThreadState::Ready), ThreadState::Running));
-        // preempted: Running to Ready is not a wake-up
+        // preempted: Running to Ready is not a wakeup
         w.on_transition(&t(400, Some(ThreadState::Running), ThreadState::Ready));
         w.on_transition(&t(900, Some(ThreadState::Ready), ThreadState::Running));
         let s = w.stats(ThreadKey { pid: 1, tid: 2 }).unwrap();
