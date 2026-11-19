@@ -13,22 +13,67 @@
 // limitations under the License.
 
 //! Latency from the workload's `TraceEvent()` markers (codes in
-//! qnx/README.md) and, for any thread, wake-up latency: the time from
-//! becoming ready after a block to running.
+//! qnx/README.md and qnx/workload/src/markers.hpp), plus each thread's
+//! wake-up latency (see `wakeup`).
 
 use crate::timeline::{ThreadKey, Transition};
+use wakeup::Wakeup;
+
+#[path = "wakeup.rs"]
+mod wakeup;
 use hdrhistogram::Histogram;
-use ichnos_kev::{ThreadState, UserData};
+use ichnos_kev::UserData;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 
-pub const RUN_START: u16 = 1;
-pub const RUN_SUMMARY: u16 = 2;
-const LOOP_START: u16 = 10;
-const LOOP_END: u16 = 11;
-const DEADLINE_MISS: u16 = 12;
-const LOCK_REQUEST: u16 = 20;
-const LOCK_ACQUIRED: u16 = 21;
+/// A user event code the demo workload writes.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Marker {
+    /// Text: the workload's mode and settings.
+    RunStart = 1,
+    /// Text: its own summary line.
+    RunSummary = 2,
+    /// Pair: sequence number, wake latency in µs.
+    LoopStart = 10,
+    /// Pair: sequence number, response time in µs.
+    LoopEnd = 11,
+    DeadlineMiss = 12,
+    /// Pair: role, sequence number.
+    LockRequest = 20,
+    LockAcquired = 21,
+    LockReleased = 22,
+}
+
+impl Marker {
+    pub fn from_code(code: u16) -> Option<Self> {
+        Some(match code {
+            1 => Self::RunStart,
+            2 => Self::RunSummary,
+            10 => Self::LoopStart,
+            11 => Self::LoopEnd,
+            12 => Self::DeadlineMiss,
+            20 => Self::LockRequest,
+            21 => Self::LockAcquired,
+            22 => Self::LockReleased,
+            _ => return None,
+        })
+    }
+
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::RunStart => "run start",
+            Self::RunSummary => "run summary",
+            Self::LoopStart => "loop start",
+            Self::LoopEnd => "loop end",
+            Self::DeadlineMiss => "deadline miss",
+            Self::LockRequest => "lock request",
+            Self::LockAcquired => "lock acquired",
+            Self::LockReleased => "lock released",
+        }
+    }
+}
+
+pub const RUN_START: u16 = Marker::RunStart as u16;
 
 /// Distribution of one latency metric, in nanoseconds.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -54,8 +99,15 @@ pub fn stats(h: &Histogram<u64>) -> Option<Stats> {
     })
 }
 
-fn histogram(significant_digits: u8) -> Histogram<u64> {
+pub(crate) fn histogram(significant_digits: u8) -> Histogram<u64> {
     Histogram::new(significant_digits).expect("1 to 5 significant digits are valid")
+}
+
+/// Histograms grow to fit; past what memory allows they clamp to their top.
+pub(crate) fn record(h: &mut Histogram<u64>, value: u64) {
+    if h.record(value).is_err() {
+        h.saturating_record(value);
+    }
 }
 
 /// One process's markers.
@@ -89,30 +141,31 @@ impl Default for Markers {
 #[derive(Debug, Default)]
 pub struct Latency {
     markers: HashMap<u32, Markers>,
-    /// Wake-up histograms; 2 digits keep one per thread small.
-    wakeup: HashMap<ThreadKey, Histogram<u64>>,
-    ready_since: HashMap<ThreadKey, u64>,
+    wakeup: Wakeup,
 }
 
 impl Latency {
     /// Records a user event written by `writer`, the thread running on its CPU.
     pub fn on_marker(&mut self, writer: ThreadKey, code: u16, data: &UserData, time_ns: u64) {
         let m = self.markers.entry(writer.pid).or_default();
-        match (code, data) {
-            (RUN_START, UserData::Text(text)) => m.run_start = Some(text.clone()),
-            (RUN_SUMMARY, UserData::Text(text)) => m.run_summary = Some(text.clone()),
-            (LOOP_START, &UserData::Pair(_, wake_us)) => {
+        let Some(marker) = Marker::from_code(code) else {
+            return;
+        };
+        match (marker, data) {
+            (Marker::RunStart, UserData::Text(text)) => m.run_start = Some(text.clone()),
+            (Marker::RunSummary, UserData::Text(text)) => m.run_summary = Some(text.clone()),
+            (Marker::LoopStart, &UserData::Pair(_, wake_us)) => {
                 m.loops += 1;
                 record(&mut m.wake_latency, u64::from(wake_us) * 1000);
             }
-            (LOOP_END, &UserData::Pair(_, response_us)) => {
+            (Marker::LoopEnd, &UserData::Pair(_, response_us)) => {
                 record(&mut m.response, u64::from(response_us) * 1000);
             }
-            (DEADLINE_MISS, UserData::Pair(..)) => m.deadline_misses += 1,
-            (LOCK_REQUEST, UserData::Pair(..)) => {
+            (Marker::DeadlineMiss, UserData::Pair(..)) => m.deadline_misses += 1,
+            (Marker::LockRequest, UserData::Pair(..)) => {
                 m.lock_requested.insert(writer.tid, time_ns);
             }
-            (LOCK_ACQUIRED, UserData::Pair(..)) => {
+            (Marker::LockAcquired, UserData::Pair(..)) => {
                 if let Some(since) = m.lock_requested.remove(&writer.tid) {
                     record(&mut m.lock_wait, time_ns.saturating_sub(since));
                 }
@@ -122,21 +175,7 @@ impl Latency {
     }
 
     pub fn on_transition(&mut self, t: &Transition) {
-        match t.to {
-            ThreadState::Ready if t.from != Some(ThreadState::Running) => {
-                self.ready_since.entry(t.key).or_insert(t.time_ns);
-            }
-            ThreadState::Ready => {}
-            ThreadState::Running => {
-                if let Some(since) = self.ready_since.remove(&t.key) {
-                    let h = self.wakeup.entry(t.key).or_insert_with(|| histogram(2));
-                    record(h, t.time_ns.saturating_sub(since));
-                }
-            }
-            _ => {
-                self.ready_since.remove(&t.key);
-            }
-        }
+        self.wakeup.on_transition(t);
     }
 
     pub fn markers(&self, pid: u32) -> Option<&Markers> {
@@ -144,13 +183,26 @@ impl Latency {
     }
 
     pub fn wakeup(&self, key: ThreadKey) -> Option<Stats> {
-        self.wakeup.get(&key).and_then(stats)
+        self.wakeup.stats(key)
     }
 }
 
-/// Histograms grow to fit; past what memory allows they clamp to their top.
-fn record(h: &mut Histogram<u64>, value: u64) {
-    if h.record(value).is_err() {
-        h.saturating_record(value);
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn marker_codes_round_trip() {
+        for code in 0..64 {
+            if let Some(m) = Marker::from_code(code) {
+                assert_eq!(m as u16, code);
+            }
+        }
+        assert_eq!(
+            Marker::from_code(22).map(Marker::name),
+            Some("lock released")
+        );
+        assert_eq!(Marker::from_code(3), None);
+        assert_eq!(RUN_START, 1);
     }
 }

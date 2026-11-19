@@ -16,7 +16,7 @@
 //! ui.perfetto.dev and chrome://tracing open). Each thread state becomes a
 //! slice on the thread's track, closed by the thread's next state event.
 
-use ichnos_core::Inversion;
+use ichnos_core::{Inversion, Marker};
 use ichnos_kev::{Event, EventKind, ProcessEvent, ThreadState, UserData};
 use serde::Serialize;
 use serde_json::{json, Value};
@@ -220,18 +220,7 @@ fn meta(kind: &str, pid: u32, tid: u32, name: &str) -> Record {
 
 /// Names from the workload's marker table (qnx/README.md).
 fn marker_name(code: u16) -> String {
-    let known = match code {
-        1 => "run start",
-        2 => "run summary",
-        10 => "loop start",
-        11 => "loop end",
-        12 => "deadline miss",
-        20 => "lock request",
-        21 => "lock acquired",
-        22 => "lock released",
-        n => return format!("user event {n}"),
-    };
-    known.to_owned()
+    Marker::from_code(code).map_or_else(|| format!("user event {code}"), |m| m.name().to_owned())
 }
 
 #[cfg(test)]
