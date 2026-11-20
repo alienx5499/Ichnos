@@ -19,7 +19,7 @@ use crate::chrome::findings::Findings;
 use crate::chrome::{ChromeMapper, Record};
 use anyhow::{Context, Result};
 use ichnos_core::{Analyzer, Config};
-use ichnos_kev::SortedReader;
+use ichnos_kev::{Event, TraceHeader};
 use std::ffi::OsString;
 use std::fs::{File, OpenOptions};
 use std::io::{BufWriter, ErrorKind, Write};
@@ -30,11 +30,10 @@ use std::time::{SystemTime, UNIX_EPOCH};
 /// beside `output` and is renamed into place only once complete, so a failed
 /// export leaves no half-written file and any earlier output untouched.
 pub fn chrome(trace: &Path, output: &Path, config: &Config) -> Result<u64> {
-    let shown = trace.display();
-    let reader = SortedReader::from_path(trace).with_context(|| format!("{shown}: cannot read"))?;
+    let (header, events) = crate::load::events(trace)?;
     let (tmp, file) =
         create_temp(output).with_context(|| format!("{}: cannot create", output.display()))?;
-    let result = write(reader, file, trace, output, config).and_then(|n| {
+    let result = write(&header, events, file, trace, output, config).and_then(|n| {
         std::fs::rename(&tmp, output)
             .with_context(|| format!("{}: cannot write", output.display()))?;
         Ok(n)
@@ -67,14 +66,14 @@ fn create_temp(output: &Path) -> std::io::Result<(OsString, File)> {
 }
 
 fn write(
-    reader: SortedReader<File>,
+    header: &TraceHeader,
+    events: impl Iterator<Item = Result<Event>>,
     file: File,
     trace: &Path,
     output: &Path,
     config: &Config,
 ) -> Result<u64> {
     let shown = trace.display();
-    let header = reader.header().clone();
     let mut out = Records {
         writer: BufWriter::new(file),
         count: 0,
@@ -82,14 +81,14 @@ fn write(
     let mut analyzer = Analyzer::new(*config);
     let mut mapper = ChromeMapper::default();
     let mut batch = Vec::new();
-    for event in reader {
-        let event = event.with_context(|| format!("{shown}: corrupt trace"))?;
+    for event in events {
+        let event = event?;
         analyzer.push(&event);
         mapper.push(&event, &mut batch);
         out.write(batch.drain(..))?;
     }
     // a trace without a run marker still exports; only its inversions are missing
-    let findings = match analyzer.finish(&header) {
+    let findings = match analyzer.finish(header) {
         Ok(summary) => Findings {
             inversions: summary.inversions,
             ipc: summary.ipc_inversions,

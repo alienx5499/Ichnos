@@ -21,10 +21,9 @@ mod timeline;
 mod view;
 
 use crate::{gate, load};
-use anyhow::{bail, Context, Result};
+use anyhow::{bail, Result};
 use app::App;
 use ichnos_core::{Baseline, Config, GateOptions, Lane, LaneBuilder, Summary, ThreadKey};
-use ichnos_kev::SortedReader;
 use ratatui::crossterm::event::{self, Event, KeyCode, KeyEventKind, KeyModifiers};
 use ratatui::DefaultTerminal;
 use std::collections::HashMap;
@@ -89,11 +88,10 @@ fn read_lanes(trace: &Path, app: &App) -> Result<Vec<Lane>> {
             tid: t.tid,
         })
         .collect();
-    let shown = trace.display();
-    let reader = SortedReader::from_path(trace).with_context(|| format!("{shown}: cannot read"))?;
+    let (_, events) = load::events(trace)?;
     let mut lanes = LaneBuilder::new(from, to, &keys);
-    for event in reader {
-        if !lanes.push(&event.with_context(|| format!("{shown}: corrupt trace"))?) {
+    for event in events {
+        if !lanes.push(&event?) {
             break;
         }
     }

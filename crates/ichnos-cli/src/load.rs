@@ -16,23 +16,31 @@
 
 use anyhow::{anyhow, Context, Result};
 use ichnos_core::{AnalysisError, Analyzer, Baseline, Config, Summary};
-use ichnos_kev::SortedReader;
+use ichnos_kev::{Event, SortedReader, TraceHeader};
 use std::path::{Path, PathBuf};
 
 /// Any malformed event stops the read: a report or gate on part of a trace
 /// would look trustworthy without being so.
 pub fn summarize(path: &Path, config: &Config) -> Result<Summary> {
-    let shown = path.display();
-    let reader = SortedReader::from_path(path).with_context(|| format!("{shown}: cannot read"))?;
-    let header = reader.header().clone();
+    let (header, events) = events(path)?;
     let mut analyzer = Analyzer::new(*config);
-    for event in reader {
-        analyzer.push(&event.with_context(|| format!("{shown}: corrupt trace"))?);
+    for event in events {
+        analyzer.push(&event?);
     }
     analyzer
         .finish(&header)
         .map_err(with_hint)
-        .with_context(|| format!("{shown}: cannot analyse"))
+        .with_context(|| format!("{}: cannot analyse", path.display()))
+}
+
+/// The trace's header and its events in time order. An unreadable file or a
+/// malformed event is an error naming `path`; callers stop at the first one.
+pub fn events(path: &Path) -> Result<(TraceHeader, impl Iterator<Item = Result<Event>> + '_)> {
+    let shown = path.display();
+    let reader = SortedReader::from_path(path).with_context(|| format!("{shown}: cannot read"))?;
+    let header = reader.header().clone();
+    let events = reader.map(move |e| e.with_context(|| format!("{shown}: corrupt trace")));
+    Ok((header, events))
 }
 
 /// The analysis error with what to do about it on the command line.
