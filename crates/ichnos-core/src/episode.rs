@@ -16,7 +16,7 @@
 //! waiter was blocked, and which medium threads ran meanwhile.
 
 use crate::inversion::Inversion;
-use crate::runs::CpuSet;
+use crate::runs::{is_medium, CpuSet};
 use crate::sync::Wait;
 use crate::timeline::{ThreadKey, ThreadPrio, Timeline, Transition};
 use ichnos_kev::ThreadState;
@@ -132,8 +132,7 @@ impl Episode {
         key != self.waiter.key()
             && key != self.owner
             && owner.kept_off
-            && owner.thread.priority < priority
-            && priority < self.waiter_now
+            && is_medium(owner.thread.priority, priority, self.waiter_now)
     }
 
     pub(crate) fn credit(

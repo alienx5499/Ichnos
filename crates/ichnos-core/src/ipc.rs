@@ -31,7 +31,7 @@
 
 use crate::inversion::ThreadPrio;
 use crate::ipc_link::{Link, MsgLinks};
-use crate::runs::OpenRuns;
+use crate::runs::{is_medium, OpenRuns};
 use crate::timeline::{ThreadKey, Transition};
 use ichnos_kev::{KernelCall, ThreadState};
 use serde::{Deserialize, Serialize};
@@ -251,7 +251,7 @@ impl IpcFinder {
                 if p.key == *client
                     || p.key == server
                     || self.last_cpu.get(&server) != Some(&p.cpu)
-                    || !(server_now < p.priority && p.priority < j.client_now)
+                    || !is_medium(server_now, p.priority, j.client_now)
                 {
                     continue;
                 }

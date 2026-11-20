@@ -27,6 +27,12 @@ pub(crate) fn cpu_bit(cpu: u8) -> CpuSet {
     1u64.checked_shl(u32::from(cpu)).unwrap_or(0)
 }
 
+/// Whether a thread running at `priority` is a medium: strictly above the
+/// thread the waiter depends on (`low`) and strictly below the waiter (`high`).
+pub(crate) fn is_medium(low: u32, priority: u32, high: u32) -> bool {
+    low < priority && priority < high
+}
+
 /// The part of a thread's run on one CPU not yet judged.
 #[derive(Debug, Clone, Copy)]
 struct Open {
