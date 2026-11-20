@@ -16,7 +16,7 @@
 //! thread runs on each CPU. Kernel calls and user events carry no thread id,
 //! so they belong to whichever thread runs on their CPU.
 
-use ichnos_kev::{Event, EventKind, ProcessEvent, ThreadState};
+use ichnos_kev::{Event, EventKind, ProcessEvent, ThreadEvent, ThreadState};
 use serde::{Deserialize, Serialize};
 use std::collections::hash_map::{Entry, HashMap};
 
@@ -93,50 +93,7 @@ impl Timeline {
     /// Applying and reporting are one step on purpose: the outcome is valid only for this state.
     pub fn apply(&mut self, event: &Event) -> Option<Transition> {
         match &event.kind {
-            EventKind::Thread(t) => {
-                let key = ThreadKey {
-                    pid: t.pid,
-                    tid: t.tid,
-                };
-                let (from, info) = match self.threads.entry(key) {
-                    Entry::Occupied(e) => (Some(e.get().state), e.into_mut()),
-                    Entry::Vacant(e) => (
-                        None,
-                        e.insert(ThreadInfo {
-                            state: t.state,
-                            priority: None,
-                            policy: None,
-                            cpu: None,
-                            name: None,
-                        }),
-                    ),
-                };
-                info.state = t.state;
-                if let Some(sched) = t.sched {
-                    info.priority = Some(sched.priority);
-                    info.policy = Some(sched.policy);
-                }
-                let priority = info.priority;
-                for slot in self.running.iter_mut().filter(|s| **s == Some(key)) {
-                    *slot = None;
-                }
-                if t.state == ThreadState::Running {
-                    info.cpu = Some(event.cpu);
-                    let cpu = usize::from(event.cpu);
-                    if self.running.len() <= cpu {
-                        self.running.resize(cpu + 1, None);
-                    }
-                    self.running[cpu] = Some(key);
-                }
-                Some(Transition {
-                    key,
-                    cpu: event.cpu,
-                    time_ns: event.time.ns,
-                    from,
-                    to: t.state,
-                    priority,
-                })
-            }
+            EventKind::Thread(t) => Some(self.apply_thread(event, t)),
             EventKind::Process(ProcessEvent::ThreadName { pid, tid, name }) => {
                 let key = ThreadKey {
                     pid: *pid,
@@ -152,6 +109,70 @@ impl Timeline {
                 None
             }
             _ => None,
+        }
+    }
+
+    /// Records `t`'s new state and priority, and moves its thread on or off
+    /// the CPUs.
+    fn apply_thread(&mut self, event: &Event, t: &ThreadEvent) -> Transition {
+        let key = ThreadKey {
+            pid: t.pid,
+            tid: t.tid,
+        };
+        let (from, info) = self.thread_entry(key, t.state);
+        info.state = t.state;
+        if let Some(sched) = t.sched {
+            info.priority = Some(sched.priority);
+            info.policy = Some(sched.policy);
+        }
+        let priority = info.priority;
+        if t.state == ThreadState::Running {
+            info.cpu = Some(event.cpu);
+        }
+        self.set_running(key, t.state, event.cpu);
+        Transition {
+            key,
+            cpu: event.cpu,
+            time_ns: event.time.ns,
+            from,
+            to: t.state,
+            priority,
+        }
+    }
+
+    /// The thread's state before this event (`None` when first seen) and
+    /// its info, created in `state` when first seen.
+    fn thread_entry(
+        &mut self,
+        key: ThreadKey,
+        state: ThreadState,
+    ) -> (Option<ThreadState>, &mut ThreadInfo) {
+        match self.threads.entry(key) {
+            Entry::Occupied(e) => (Some(e.get().state), e.into_mut()),
+            Entry::Vacant(e) => (
+                None,
+                e.insert(ThreadInfo {
+                    state,
+                    priority: None,
+                    policy: None,
+                    cpu: None,
+                    name: None,
+                }),
+            ),
+        }
+    }
+
+    /// Clears `key` from every CPU, then puts it on `cpu` when it is Running.
+    fn set_running(&mut self, key: ThreadKey, state: ThreadState, cpu: u8) {
+        for slot in self.running.iter_mut().filter(|s| **s == Some(key)) {
+            *slot = None;
+        }
+        if state == ThreadState::Running {
+            let cpu = usize::from(cpu);
+            if self.running.len() <= cpu {
+                self.running.resize(cpu + 1, None);
+            }
+            self.running[cpu] = Some(key);
         }
     }
 
