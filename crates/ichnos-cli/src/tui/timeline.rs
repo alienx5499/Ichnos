@@ -17,10 +17,10 @@
 
 use super::app::App;
 use super::scale::{runs, Cell, Scale};
-use crate::describe::thread;
+use crate::describe::{owner_chain, thread};
 use crate::doc::clean;
 use crate::units::ns;
-use ichnos_core::{Inversion, Lane, TraceFacts};
+use ichnos_core::{Inversion, Lane, ThreadPrio, TraceFacts};
 use ichnos_kev::ThreadState;
 use ratatui::layout::{Constraint, Layout, Rect};
 use ratatui::style::{Color, Modifier, Style};
@@ -33,6 +33,29 @@ pub(super) const ORANGE: Color = Color::Rgb(232, 102, 42);
 /// Columns for the lane labels, such as `high   tid 4 p30`.
 const LABEL: usize = 20;
 
+/// A thread's part in an inversion, as a timeline lane.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Role {
+    Waiter,
+    /// The end of the owner chain.
+    Owner,
+    /// The direct mutex owner, when it was itself waiting on `Owner`.
+    Via,
+    Medium,
+}
+
+impl Role {
+    /// The lane label: the priority band the thread stands for.
+    pub fn label(self) -> &'static str {
+        match self {
+            Role::Waiter => "high",
+            Role::Owner => "low",
+            Role::Via => "holder",
+            Role::Medium => "medium",
+        }
+    }
+}
+
 /// The selected inversion in words, as the detail pane shows it.
 pub(super) fn detail(i: &Inversion, trace: &TraceFacts) -> Vec<String> {
     let lines = [
@@ -43,7 +66,7 @@ pub(super) fn detail(i: &Inversion, trace: &TraceFacts) -> Vec<String> {
             ns(i.duration_ns),
             i.sync_p
         ),
-        format!("held by owner {} (pid {})", thread(&i.owner), i.owner.pid),
+        format!("held by owner {} (pid {})", owner_chain(i), i.owner.pid),
         format!(
             "while medium {} (pid {}) ran on cpu {}",
             thread(&i.medium),
@@ -101,10 +124,30 @@ pub(super) fn draw(frame: &mut Frame, area: Rect, app: &App, lanes: Option<&[Lan
         to,
         width: usize::from(inner.width).saturating_sub(LABEL).max(1),
     };
-    let pad = || Span::raw(" ".repeat(LABEL));
+    let rows = lane_rows(&threads, lanes, scale, height);
+    frame.render_widget(Paragraph::new(rows), body);
+    let (line, labels) = scale.axis(inv);
+    frame.render_widget(
+        Paragraph::new(vec![row(pad(), line), row(pad(), labels)]),
+        axis_area,
+    );
+    frame.render_widget(Paragraph::new(legend()), legend_area);
+}
+
+fn pad() -> Span<'static> {
+    Span::raw(" ".repeat(LABEL))
+}
+
+/// Each lane as `height` bar rows, labelled on the middle one, then a row of notes.
+fn lane_rows(
+    threads: &[(Role, ThreadPrio)],
+    lanes: &[Lane],
+    scale: Scale,
+    height: u16,
+) -> Vec<Line<'static>> {
     let mut rows = Vec::new();
     for ((role, t), lane) in threads.iter().zip(lanes) {
-        let label = format!("{role:<7}tid {} p{}", t.tid, t.priority);
+        let label = format!("{:<7}tid {} p{}", role.label(), t.tid, t.priority);
         let label = Span::styled(
             clean(&format!("{label:<w$.w$}", w = LABEL - 1)) + " ",
             Style::new().add_modifier(Modifier::BOLD),
@@ -114,7 +157,6 @@ pub(super) fn draw(frame: &mut Frame, area: Rect, app: &App, lanes: Option<&[Lan
             .iter()
             .map(|s| s.map_or((' ', Style::new()), glyph))
             .collect();
-        // the label sits on the bar's middle row
         for y in 0..height {
             let left = if y == height / 2 {
                 label.clone()
@@ -125,13 +167,7 @@ pub(super) fn draw(frame: &mut Frame, area: Rect, app: &App, lanes: Option<&[Lan
         }
         rows.push(row(pad(), scale.notes(&lane.segments, &states)));
     }
-    frame.render_widget(Paragraph::new(rows), body);
-    let (line, labels) = scale.axis(inv);
-    frame.render_widget(
-        Paragraph::new(vec![row(pad(), line), row(pad(), labels)]),
-        axis_area,
-    );
-    frame.render_widget(Paragraph::new(legend()), legend_area);
+    rows
 }
 
 fn row(label: Span<'static>, cells: Vec<Cell>) -> Line<'static> {

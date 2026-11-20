@@ -14,6 +14,7 @@
 
 //! Viewer state and key handling, without a terminal.
 
+use super::timeline::Role;
 use crate::gate::Line;
 use ichnos_core::{Stats, Summary, ThreadPrio};
 use ratatui::crossterm::event::KeyCode;
@@ -94,15 +95,15 @@ impl App {
     }
 
     /// The timeline's lanes: role and thread, waiter first.
-    pub fn lane_threads(&self) -> Vec<(&'static str, ThreadPrio)> {
+    pub fn lane_threads(&self) -> Vec<(Role, ThreadPrio)> {
         let Some(i) = self.summary.inversions.get(self.row) else {
             return Vec::new();
         };
         let roles = [
-            ("high", Some(i.waiter)),
-            ("low", Some(i.owner)),
-            ("holder", i.via),
-            ("medium", Some(i.medium)),
+            (Role::Waiter, Some(i.waiter)),
+            (Role::Owner, Some(i.owner)),
+            (Role::Via, i.via),
+            (Role::Medium, Some(i.medium)),
         ];
         roles
             .into_iter()
@@ -256,7 +257,7 @@ pub mod tests {
         let roles: Vec<_> = app
             .lane_threads()
             .iter()
-            .map(|(r, t)| (*r, t.tid))
+            .map(|(r, t)| (r.label(), t.tid))
             .collect();
         assert_eq!(roles, [("high", 4), ("low", 2), ("medium", 3)]);
         // zoom in halves the window, and stays within its range

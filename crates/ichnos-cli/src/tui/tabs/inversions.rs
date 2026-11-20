@@ -14,7 +14,8 @@
 
 //! The Inversions tab: one row per inversion, the selected one in words below.
 
-use crate::describe::thread;
+use crate::describe::{owner_chain, thread};
+use crate::report::totals_title;
 use crate::tui::app::App;
 use crate::tui::timeline;
 use crate::tui::view::grid;
@@ -26,20 +27,14 @@ use ratatui::Frame;
 
 pub fn draw(frame: &mut Frame, area: Rect, app: &App) {
     let s = &app.summary;
-    let t = &s.inversion_totals;
-    let title = format!(
-        "Priority inversions: {}, worst {}, total {}",
-        t.count,
-        ns(t.worst_ns),
-        ns(t.total_ns)
-    );
+    let title = totals_title("Priority inversions", &s.inversion_totals);
     let rows = s.inversions.iter().map(|i| {
         vec![
             ns(s.trace.since_start(i.start_ns)),
             ns(i.duration_ns),
             format!("{:#x}", i.sync_p),
             thread(&i.waiter),
-            thread(&i.owner),
+            owner_chain(i),
             thread(&i.medium),
         ]
     });

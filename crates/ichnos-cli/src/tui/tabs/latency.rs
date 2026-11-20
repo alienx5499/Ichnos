@@ -14,6 +14,7 @@
 
 //! The Latency tab: the marker statistics, and the selected one as bars.
 
+use crate::report::{markers_title, stat_row, NO_MARKERS, STAT_HEADER};
 use crate::tui::app::App;
 use crate::tui::view::grid;
 use crate::units::ns;
@@ -22,16 +23,11 @@ use ratatui::widgets::{Bar, BarChart, BarGroup, Block, Paragraph};
 use ratatui::Frame;
 
 pub fn draw(frame: &mut Frame, area: Rect, app: &App) {
-    let m = &app.summary.markers;
-    let title = format!(
-        "Marker latency: {} loops, {} deadline misses",
-        m.loops, m.deadline_misses
-    );
+    let title = markers_title(&app.summary.markers);
     let stats = app.latency();
     if stats.is_empty() {
-        let text = "no latency markers in this trace";
         frame.render_widget(
-            Paragraph::new(text).block(Block::bordered().title(title)),
+            Paragraph::new(NO_MARKERS).block(Block::bordered().title(title)),
             area,
         );
         return;
@@ -41,18 +37,8 @@ pub fn draw(frame: &mut Frame, area: Rect, app: &App) {
         Constraint::Min(0),
     ])
     .areas(area);
-    let rows = stats.iter().map(|(name, st)| {
-        vec![
-            name.to_string(),
-            st.count.to_string(),
-            ns(st.p50_ns),
-            ns(st.p90_ns),
-            ns(st.p99_ns),
-            ns(st.max_ns),
-        ]
-    });
-    let header = ["metric", "count", "p50", "p90", "p99", "max"];
-    grid(frame, top, &title, &header, rows.collect(), app.row);
+    let rows = stats.iter().map(|(name, st)| stat_row(name, st));
+    grid(frame, top, &title, &STAT_HEADER, rows.collect(), app.row);
     // shortcut: percentiles of the selected metric; per-loop values are not in the Summary.
     if let Some((name, st)) = stats.get(app.row) {
         let bars: Vec<Bar> = [
