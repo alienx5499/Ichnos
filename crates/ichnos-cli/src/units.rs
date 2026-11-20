@@ -54,6 +54,26 @@ pub fn ns(value: u64) -> String {
     }
 }
 
+/// An address or id as `0x1f`.
+pub fn hex(v: impl std::fmt::LowerHex) -> String {
+    format!("{v:#x}")
+}
+
+/// `hex`, or `missing` when the trace does not say.
+pub fn hex_or(v: Option<impl std::fmt::LowerHex>, missing: &str) -> String {
+    v.map_or(missing.into(), hex)
+}
+
+/// `hex`, or `-` in a table cell or listing when the trace does not say.
+pub fn hex_or_dash(v: Option<impl std::fmt::LowerHex>) -> String {
+    hex_or(v, "-")
+}
+
+/// Trace nanoseconds as the microseconds a Chrome trace counts in.
+pub fn us(ns: u64) -> f64 {
+    ns as f64 / 1000.0
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -82,5 +102,7 @@ mod tests {
         assert_eq!(ns(12_340), "12.3 us");
         assert_eq!(ns(25_057_000), "25.06 ms");
         assert_eq!(ns(3_210_000_000), "3.210 s");
+        assert_eq!(hex_or_dash(Some(0x1fu32)), "0x1f");
+        assert_eq!(hex_or_dash(None::<u64>), "-");
     }
 }

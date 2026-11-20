@@ -14,10 +14,10 @@
 
 //! Turns a `Summary` into report blocks. Times are shown from trace start.
 
-use crate::describe::{owner_chain as owner, thread};
+use crate::describe::{boost, owner_chain as owner, thread, SEM_NO_OWNER};
 use crate::doc::Block;
-use crate::units::ns;
-use ichnos_core::{Stats, Summary};
+use crate::units::{hex, hex_or_dash, ns};
+use ichnos_core::{InversionTotals, MarkerStats, Stats, Summary};
 use std::path::Path;
 
 /// Longer lists are cut so a PR comment stays readable; JSON has them all.
@@ -68,26 +68,16 @@ fn facts(s: &Summary) -> Vec<Block> {
 }
 
 fn inversions(s: &Summary) -> Vec<Block> {
-    let totals = &s.inversion_totals;
-    let mut out = vec![Block::Heading(format!(
-        "Priority inversions: {}{}",
-        totals.count,
-        if totals.count > 0 {
-            format!(
-                ", worst {}, total {}",
-                ns(totals.worst_ns),
-                ns(totals.total_ns)
-            )
-        } else {
-            String::new()
-        }
+    let mut out = vec![Block::Heading(totals_title(
+        "Priority inversions",
+        &s.inversion_totals,
     ))];
     if s.inversions.is_empty() {
         return out;
     }
     let rows = s.inversions.iter().take(MAX_ROWS).map(|i| {
         vec![
-            format!("{:#x}", i.sync_p),
+            hex(i.sync_p),
             owner(i),
             thread(&i.waiter),
             thread(&i.medium),
@@ -110,6 +100,29 @@ fn inversions(s: &Summary) -> Vec<Block> {
     out
 }
 
+/// Count, worst and total of some durations, as a section heading shows them.
+pub(crate) fn totals(durations: impl IntoIterator<Item = u64>) -> InversionTotals {
+    let zero = InversionTotals {
+        count: 0,
+        total_ns: 0,
+        worst_ns: 0,
+    };
+    durations.into_iter().fold(zero, |t, d| InversionTotals {
+        count: t.count + 1,
+        total_ns: t.total_ns + d,
+        worst_ns: t.worst_ns.max(d),
+    })
+}
+
+/// `Label: 3, worst 2.00 ms, total 5.00 ms`, or `Label: 0`.
+pub(crate) fn totals_title(label: &str, t: &InversionTotals) -> String {
+    let mut title = format!("{label}: {}", t.count);
+    if t.count > 0 {
+        title += &format!(", worst {}, total {}", ns(t.worst_ns), ns(t.total_ns));
+    }
+    title
+}
+
 fn boosts(s: &Summary) -> Vec<Block> {
     let mut out = vec![Block::Heading(format!(
         "Priority inheritance boosts: {}",
@@ -120,11 +133,8 @@ fn boosts(s: &Summary) -> Vec<Block> {
     }
     let rows = s.boosts.iter().take(MAX_ROWS).map(|b| {
         vec![
-            format!("{:#x}", b.sync_p),
-            format!(
-                "tid {} prio {} -> {}",
-                b.owner.tid, b.from_priority, b.owner.priority
-            ),
+            hex(b.sync_p),
+            boost(&b.owner, b.from_priority),
             thread(&b.waiter),
             ns(s.trace.since_start(b.time_ns)),
         ]
@@ -139,13 +149,12 @@ fn boosts(s: &Summary) -> Vec<Block> {
 
 /// Shown only when there are stalls, so reports of mutex runs stay as they were.
 fn sem_stalls(s: &Summary) -> Vec<Block> {
-    let Some(worst) = s.sem_stalls.iter().map(|x| x.duration_ns).max() else {
+    if s.sem_stalls.is_empty() {
         return Vec::new();
-    };
-    let total: u64 = s.sem_stalls.iter().map(|x| x.duration_ns).sum();
+    }
     let rows = s.sem_stalls.iter().take(MAX_ROWS).map(|x| {
         vec![
-            x.sync_p.map_or("-".into(), |p| format!("{p:#x}")),
+            hex_or_dash(x.sync_p),
             thread(&x.waiter),
             thread(&x.ran),
             x.likely_holder.as_ref().map_or("-".into(), thread),
@@ -153,13 +162,9 @@ fn sem_stalls(s: &Summary) -> Vec<Block> {
             ns(x.duration_ns),
         ]
     });
+    let t = totals(s.sem_stalls.iter().map(|x| x.duration_ns));
     let mut out = vec![
-        Block::Heading(format!(
-            "Semaphore stalls: {}, worst {}, total {}",
-            s.sem_stalls.len(),
-            ns(worst),
-            ns(total)
-        )),
+        Block::Heading(totals_title("Semaphore stalls", &t)),
         Block::Table {
             header: vec![
                 "semaphore",
@@ -173,9 +178,7 @@ fn sem_stalls(s: &Summary) -> Vec<Block> {
         },
     ];
     out.extend(more(s.sem_stalls.len()));
-    out.push(Block::Line(
-        "a semaphore has no owner, so no priority inheritance applies; a mutex with PTHREAD_PRIO_INHERIT would bound the wait".into(),
-    ));
+    out.push(Block::Line(SEM_NO_OWNER.into()));
     out
 }
 
@@ -184,29 +187,37 @@ pub(crate) fn more(len: usize) -> Option<Block> {
         .then(|| Block::Line(format!("... {} more (see --format json)", len - MAX_ROWS)))
 }
 
-fn markers(s: &Summary) -> Vec<Block> {
-    let m = &s.markers;
-    let mut out = vec![Block::Heading(format!(
+/// The marker latency heading; the viewer's Latency tab shows it too.
+pub(crate) fn markers_title(m: &MarkerStats) -> String {
+    format!(
         "Marker latency: {} loops, {} deadline misses",
         m.loops, m.deadline_misses
-    ))];
+    )
+}
+
+pub(crate) const NO_MARKERS: &str = "no latency markers in this trace";
+pub(crate) const STAT_HEADER: [&str; 6] = ["metric", "count", "p50", "p90", "p99", "max"];
+
+fn markers(s: &Summary) -> Vec<Block> {
+    let m = &s.markers;
+    let mut out = vec![Block::Heading(markers_title(m))];
     let rows: Vec<Vec<String>> = m
         .named()
         .into_iter()
         .map(|(name, st)| stat_row(name, st))
         .collect();
     if rows.is_empty() {
-        out.push(Block::Line("no latency markers in this trace".into()));
+        out.push(Block::Line(NO_MARKERS.into()));
     } else {
         out.push(Block::Table {
-            header: vec!["metric", "count", "p50", "p90", "p99", "max"],
+            header: STAT_HEADER.to_vec(),
             rows,
         });
     }
     out
 }
 
-fn stat_row(name: &str, st: &Stats) -> Vec<String> {
+pub(crate) fn stat_row(name: &str, st: &Stats) -> Vec<String> {
     vec![
         name.into(),
         st.count.to_string(),

@@ -16,14 +16,13 @@
 //! and semaphore stalls, one line each in time order.
 
 use crate::describe::{owner_chain, thread};
-use crate::units::ns;
+use crate::units::{hex_or_dash, ns};
 use ichnos_core::Summary;
 
 /// A trace with only mutex inversions keeps the unprefixed lines the docs quote.
 pub fn inversion_lines(s: &Summary) -> Vec<String> {
     let at =
         |start, duration| format!("at {} for {}", ns(s.trace.since_start(start)), ns(duration));
-    let hex = |v: Option<u64>| v.map_or("-".into(), |v| format!("{v:#x}"));
     let mut lines: Vec<(u64, &str, String)> = Vec::new();
     lines.extend(s.inversions.iter().map(|i| {
         let line = format!(
@@ -41,8 +40,8 @@ pub fn inversion_lines(s: &Summary) -> Vec<String> {
         let line = format!(
             "{}: message to chid {} (coid {}), client {} waited on server {}, medium {} on cpu {}",
             at(x.start_ns, x.duration_ns),
-            hex(x.chid.map(u64::from)),
-            hex(x.coid.map(u64::from)),
+            hex_or_dash(x.chid),
+            hex_or_dash(x.coid),
             thread(&x.client),
             thread(&x.server),
             thread(&x.medium),
@@ -58,7 +57,7 @@ pub fn inversion_lines(s: &Summary) -> Vec<String> {
         let line = format!(
             "{}: semaphore {}, waiter {}, ran {} on cpu {}{holder}",
             at(x.start_ns, x.duration_ns),
-            hex(x.sync_p),
+            hex_or_dash(x.sync_p),
             thread(&x.waiter),
             thread(&x.ran),
             x.cpu

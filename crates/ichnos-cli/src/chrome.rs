@@ -92,7 +92,7 @@ pub struct ChromeMapper {
 
 impl ChromeMapper {
     fn us(&self, ns: u64) -> f64 {
-        ns.saturating_sub(self.origin.unwrap_or(ns)) as f64 / 1000.0
+        crate::units::us(ns.saturating_sub(self.origin.unwrap_or(ns)))
     }
 
     /// Appends the records `event` completes; events must be in time order.
@@ -145,7 +145,7 @@ impl ChromeMapper {
             name: Cow::Borrowed(open.state.name()),
             ph: "X",
             ts: self.us(open.start_ns),
-            dur: Some(end_ns.saturating_sub(open.start_ns) as f64 / 1000.0),
+            dur: Some(crate::units::us(end_ns.saturating_sub(open.start_ns))),
             pid: key.pid,
             tid: key.tid,
             s: None,

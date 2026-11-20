@@ -16,7 +16,7 @@
 //! without the demo's latency markers, the worst wakeup latencies.
 
 use crate::doc::Block;
-use crate::units::ns;
+use crate::units::{hex_or_dash, ns};
 use ichnos_core::{Summary, ThreadKey, WaitRecord, WaitStat};
 use std::cmp::Reverse;
 
@@ -43,7 +43,7 @@ fn wait_row(s: &Summary, kind: &str, stat: &WaitStat) -> Vec<String> {
     match &stat.worst {
         Some(w) => row.extend([
             ns(w.duration_ns) + open(w),
-            w.sync_p.map_or("-".into(), |p| format!("{p:#x}")),
+            hex_or_dash(w.sync_p),
             format!("{}{}", who(s, w.waiter), prio(w.waiter_priority)),
             w.owner.map_or("-".into(), |o| {
                 format!("{}{}", who(s, o), prio(w.owner_priority))

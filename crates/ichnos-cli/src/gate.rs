@@ -14,10 +14,10 @@
 
 //! Gate checks in words, printed as text; `ci` prints them for CI.
 
-use crate::describe::{inversion_sentence, thread};
+use crate::describe::{inversion_sentence, thread, SEM_NO_OWNER};
 use crate::doc::{self, Block};
-use crate::units::ns;
-use ichnos_core::{Check, Detail, Status, Unit, Verdict};
+use crate::units::{hex_or, ns};
+use ichnos_core::{Check, Detail, IpcInversion, SemStall, Spread, Status, Unit, Verdict};
 
 /// One check with its detail written out.
 pub struct Line {
@@ -52,19 +52,7 @@ fn message(detail: &Detail) -> String {
             candidate,
             baseline_median,
             limit,
-        } => {
-            let show = |v: u64| match unit {
-                Unit::Count => v.to_string(),
-                Unit::Nanos => ns(v),
-            };
-            format!(
-                "median {} (worst {}) vs baseline median {}, limit {}",
-                show(candidate.median),
-                show(candidate.worst),
-                show(*baseline_median),
-                show(*limit)
-            )
-        }
+        } => compared(*unit, candidate, *baseline_median, *limit),
         Detail::Inversions {
             runs, worst: None, ..
         } => format!("no priority inversion in {runs} run(s)"),
@@ -96,17 +84,7 @@ fn message(detail: &Detail) -> String {
             runs,
             runs_with,
             worst: Some(s),
-        } => format!(
-            "{runs_with} of {runs} run(s) have semaphore stalls; worst {}: waiter {} on semaphore {} while {} ran{}; a semaphore has no owner, so no inheritance applies (a mutex with PTHREAD_PRIO_INHERIT would)",
-            ns(s.duration_ns),
-            thread(&s.waiter),
-            s.sync_p.map_or("(unknown)".into(), |p| format!("{p:#x}")),
-            thread(&s.ran),
-            s.likely_holder.map_or(String::new(), |h| format!(
-                ", likely holder {} Ready",
-                thread(&h)
-            ))
-        ),
+        } => sem_stalls(*runs, *runs_with, s),
         Detail::IpcInversions {
             runs, worst: None, ..
         } => format!("no message-passing inversion in {runs} run(s)"),
@@ -114,15 +92,46 @@ fn message(detail: &Detail) -> String {
             runs,
             runs_with,
             worst: Some(i),
-        } => format!(
-            "{runs_with} of {runs} run(s) have message-passing inversions; worst {}: client {} waited on server {}{} while {} ran; a channel without _NTO_CHF_FIXED_PRIORITY lets the server inherit",
-            ns(i.duration_ns),
-            thread(&i.client),
-            thread(&i.server),
-            i.chid.map_or(String::new(), |c| format!(" on channel {c}")),
-            thread(&i.medium)
-        ),
+        } => ipc_inversions(*runs, *runs_with, i),
     }
+}
+
+fn compared(unit: Unit, candidate: &Spread, baseline_median: u64, limit: u64) -> String {
+    let show = |v: u64| match unit {
+        Unit::Count => v.to_string(),
+        Unit::Nanos => ns(v),
+    };
+    format!(
+        "median {} (worst {}) vs baseline median {}, limit {}",
+        show(candidate.median),
+        show(candidate.worst),
+        show(baseline_median),
+        show(limit)
+    )
+}
+
+fn sem_stalls(runs: usize, runs_with: usize, s: &SemStall) -> String {
+    let holder = s.likely_holder.map_or(String::new(), |h| {
+        format!(", likely holder {} Ready", thread(&h))
+    });
+    format!(
+        "{runs_with} of {runs} run(s) have semaphore stalls; worst {}: waiter {} on semaphore {} while {} ran{holder}; {SEM_NO_OWNER}",
+        ns(s.duration_ns),
+        thread(&s.waiter),
+        hex_or(s.sync_p, "(unknown)"),
+        thread(&s.ran),
+    )
+}
+
+fn ipc_inversions(runs: usize, runs_with: usize, i: &IpcInversion) -> String {
+    format!(
+        "{runs_with} of {runs} run(s) have message-passing inversions; worst {}: client {} waited on server {}{} while {} ran; a channel without _NTO_CHF_FIXED_PRIORITY lets the server inherit",
+        ns(i.duration_ns),
+        thread(&i.client),
+        thread(&i.server),
+        i.chid.map_or(String::new(), |c| format!(" on channel {c}")),
+        thread(&i.medium)
+    )
 }
 
 /// A check's result as the gate table shows it; a failure stands out.
@@ -218,7 +227,7 @@ mod tests {
         let text = message(&detail);
         assert!(text.contains("worst 2.00 ms: waiter tid 4 prio 30 on semaphore (unknown) while tid 3 prio 20 ran;"), "{text}");
         assert!(
-            text.contains("no owner, so no inheritance applies"),
+            text.contains("no owner, so no priority inheritance applies; a mutex with PTHREAD_PRIO_INHERIT would bound the wait"),
             "{text}"
         );
     }

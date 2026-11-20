@@ -16,6 +16,7 @@
 //! mutex inversions, message-passing inversions and semaphore stalls.
 
 use super::{meta, Args, Record, INVERSIONS_PID};
+use crate::units::{hex, us};
 use ichnos_core::{Inversion, IpcInversion, SemStall, ThreadPrio};
 use serde::Serialize;
 use serde_json::json;
@@ -57,16 +58,12 @@ pub struct SemArgs {
     waiter: ThreadPrio,
 }
 
-fn hex(v: u64) -> String {
-    format!("{v:#x}")
-}
-
 fn slice(name: &'static str, pid: u32, ts: f64, duration_ns: u64, args: Args) -> Record {
     Record {
         name: Cow::Borrowed(name),
         ph: "X",
         ts,
-        dur: Some(duration_ns as f64 / 1000.0),
+        dur: Some(us(duration_ns)),
         pid,
         tid: pid,
         s: None,
@@ -74,65 +71,13 @@ fn slice(name: &'static str, pid: u32, ts: f64, duration_ns: u64, args: Args) ->
     }
 }
 
-/// Appends one slice per finding, then the track names. `us` maps a trace
+/// Appends one slice per finding, then the track names. `at` maps a trace
 /// time to the export's microseconds. The mutex track is always named, as
 /// earlier exports did; the other two only when they hold slices.
-pub fn push(findings: &Findings, us: impl Fn(u64) -> f64, out: &mut Vec<Record>) {
-    for inv in &findings.inversions {
-        let args = Args::Json(json!({
-            "mutex": hex(inv.sync_p),
-            "waiter": inv.waiter,
-            "owner": inv.owner,
-            "medium": inv.medium,
-            "medium_cpu": inv.cpu,
-            "duration_us": inv.duration_ns as f64 / 1000.0,
-        }));
-        let ts = us(inv.start_ns);
-        out.push(slice(
-            "priority inversion",
-            INVERSIONS_PID,
-            ts,
-            inv.duration_ns,
-            args,
-        ));
-    }
-    for inv in &findings.ipc {
-        let args = Args::Ipc(IpcArgs {
-            chid: inv.chid,
-            client: inv.client,
-            coid: inv.coid.map(u64::from).map(hex),
-            cpu: inv.cpu,
-            duration_us: inv.duration_ns as f64 / 1000.0,
-            medium: inv.medium,
-            server: inv.server,
-        });
-        let ts = us(inv.start_ns);
-        out.push(slice(
-            "message-passing inversion",
-            IPC_PID,
-            ts,
-            inv.duration_ns,
-            args,
-        ));
-    }
-    for stall in &findings.sem {
-        let args = Args::Sem(SemArgs {
-            cpu: stall.cpu,
-            duration_us: stall.duration_ns as f64 / 1000.0,
-            likely_holder: stall.likely_holder,
-            ran: stall.ran,
-            semaphore: stall.sync_p.map(hex),
-            waiter: stall.waiter,
-        });
-        let ts = us(stall.start_ns);
-        out.push(slice(
-            "semaphore stall",
-            SEM_PID,
-            ts,
-            stall.duration_ns,
-            args,
-        ));
-    }
+pub fn push(findings: &Findings, at: impl Fn(u64) -> f64, out: &mut Vec<Record>) {
+    out.extend(findings.inversions.iter().map(|i| mutex(i, at(i.start_ns))));
+    out.extend(findings.ipc.iter().map(|i| ipc(i, at(i.start_ns))));
+    out.extend(findings.sem.iter().map(|s| sem(s, at(s.start_ns))));
     let name = |pid, name: &str| meta("process_name", pid, 0, name.to_owned());
     out.push(name(INVERSIONS_PID, "ichnos: inversions"));
     if !findings.ipc.is_empty() {
@@ -141,6 +86,55 @@ pub fn push(findings: &Findings, us: impl Fn(u64) -> f64, out: &mut Vec<Record>)
     if !findings.sem.is_empty() {
         out.push(name(SEM_PID, "ichnos: semaphores"));
     }
+}
+
+fn mutex(inv: &Inversion, ts: f64) -> Record {
+    let args = Args::Json(json!({
+        "mutex": hex(inv.sync_p),
+        "waiter": inv.waiter,
+        "owner": inv.owner,
+        "medium": inv.medium,
+        "medium_cpu": inv.cpu,
+        "duration_us": us(inv.duration_ns),
+    }));
+    slice(
+        "priority inversion",
+        INVERSIONS_PID,
+        ts,
+        inv.duration_ns,
+        args,
+    )
+}
+
+fn ipc(inv: &IpcInversion, ts: f64) -> Record {
+    let args = Args::Ipc(IpcArgs {
+        chid: inv.chid,
+        client: inv.client,
+        coid: inv.coid.map(hex),
+        cpu: inv.cpu,
+        duration_us: us(inv.duration_ns),
+        medium: inv.medium,
+        server: inv.server,
+    });
+    slice(
+        "message-passing inversion",
+        IPC_PID,
+        ts,
+        inv.duration_ns,
+        args,
+    )
+}
+
+fn sem(stall: &SemStall, ts: f64) -> Record {
+    let args = Args::Sem(SemArgs {
+        cpu: stall.cpu,
+        duration_us: us(stall.duration_ns),
+        likely_holder: stall.likely_holder,
+        ran: stall.ran,
+        semaphore: stall.sync_p.map(hex),
+        waiter: stall.waiter,
+    });
+    slice("semaphore stall", SEM_PID, ts, stall.duration_ns, args)
 }
 
 #[cfg(test)]

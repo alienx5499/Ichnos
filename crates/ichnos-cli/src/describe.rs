@@ -29,6 +29,15 @@ pub fn thread_prose(t: &ThreadPrio) -> String {
     format!("tid {} (prio {})", t.tid, t.priority)
 }
 
+/// `tid 2 prio 10 -> 30`: a thread raised from `from` to its priority now.
+pub fn boost(t: &ThreadPrio, from: u32) -> String {
+    format!("tid {} prio {from} -> {}", t.tid, t.priority)
+}
+
+/// Why a semaphore stall is not fixed by priority inheritance; the report
+/// and the gate both say it.
+pub const SEM_NO_OWNER: &str = "a semaphore has no owner, so no priority inheritance applies; a mutex with PTHREAD_PRIO_INHERIT would bound the wait";
+
 /// The thread that held things up, and the mutex owner it was reached through.
 pub fn owner_chain(i: &Inversion) -> String {
     match &i.via {

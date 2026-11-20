@@ -15,36 +15,38 @@
 //! The report section for message-passing inversions and server boosts.
 //! Shown only when there are some, so other reports stay as they were.
 
-use crate::describe::thread;
+use crate::describe::{boost, thread};
 use crate::doc::Block;
-use crate::report::{more, MAX_ROWS};
-use crate::units::ns;
+use crate::report::{more, totals, totals_title, MAX_ROWS};
+use crate::units::{hex_or_dash, ns};
 use ichnos_core::Summary;
 
 pub fn ipc(s: &Summary) -> Vec<Block> {
-    let mut out = Vec::new();
+    let mut out = inversions(s);
+    out.extend(boosts(s));
+    out
+}
+
+fn inversions(s: &Summary) -> Vec<Block> {
     let found = &s.ipc_inversions;
-    if let Some(worst) = found.iter().map(|x| x.duration_ns).max() {
-        let total: u64 = found.iter().map(|x| x.duration_ns).sum();
-        let id = |v: Option<u32>| v.map_or("-".into(), |v| format!("{v:#x}"));
-        let rows = found.iter().take(MAX_ROWS).map(|x| {
-            vec![
-                id(x.chid),
-                id(x.coid),
-                thread(&x.server),
-                thread(&x.client),
-                thread(&x.medium),
-                ns(s.trace.since_start(x.start_ns)),
-                ns(x.duration_ns),
-            ]
-        });
-        out.push(Block::Heading(format!(
-            "Message-passing inversions: {}, worst {}, total {}",
-            found.len(),
-            ns(worst),
-            ns(total)
-        )));
-        out.push(Block::Table {
+    if found.is_empty() {
+        return Vec::new();
+    }
+    let rows = found.iter().take(MAX_ROWS).map(|x| {
+        vec![
+            hex_or_dash(x.chid),
+            hex_or_dash(x.coid),
+            thread(&x.server),
+            thread(&x.client),
+            thread(&x.medium),
+            ns(s.trace.since_start(x.start_ns)),
+            ns(x.duration_ns),
+        ]
+    });
+    let t = totals(found.iter().map(|x| x.duration_ns));
+    let mut out = vec![
+        Block::Heading(totals_title("Message-passing inversions", &t)),
+        Block::Table {
             header: vec![
                 "chid",
                 "coid",
@@ -55,33 +57,34 @@ pub fn ipc(s: &Summary) -> Vec<Block> {
                 "duration",
             ],
             rows: rows.collect(),
-        });
-        out.extend(more(found.len()));
-        out.push(Block::Line(
-            "the server kept its own priority while the client waited on it (a channel made with _NTO_CHF_FIXED_PRIORITY); a default channel lets it run at the client's".into(),
-        ));
+        },
+    ];
+    out.extend(more(found.len()));
+    out.push(Block::Line(
+        "the server kept its own priority while the client waited on it (a channel made with _NTO_CHF_FIXED_PRIORITY); a default channel lets it run at the client's".into(),
+    ));
+    out
+}
+
+fn boosts(s: &Summary) -> Vec<Block> {
+    if s.ipc_boosts.is_empty() {
+        return Vec::new();
     }
-    if !s.ipc_boosts.is_empty() {
-        let rows = s.ipc_boosts.iter().take(MAX_ROWS).map(|b| {
-            vec![
-                b.chid.map_or("-".into(), |v| format!("{v:#x}")),
-                format!(
-                    "tid {} prio {} -> {}",
-                    b.server.tid, b.from_priority, b.server.priority
-                ),
-                thread(&b.client),
-                ns(s.trace.since_start(b.time_ns)),
-            ]
-        });
-        out.push(Block::Heading(format!(
-            "Message-passing boosts: {}",
-            s.ipc_boosts.len()
-        )));
-        out.push(Block::Table {
+    let rows = s.ipc_boosts.iter().take(MAX_ROWS).map(|b| {
+        vec![
+            hex_or_dash(b.chid),
+            boost(&b.server, b.from_priority),
+            thread(&b.client),
+            ns(s.trace.since_start(b.time_ns)),
+        ]
+    });
+    let mut out = vec![
+        Block::Heading(format!("Message-passing boosts: {}", s.ipc_boosts.len())),
+        Block::Table {
             header: vec!["chid", "server", "for client", "at"],
             rows: rows.collect(),
-        });
-        out.extend(more(s.ipc_boosts.len()));
-    }
+        },
+    ];
+    out.extend(more(s.ipc_boosts.len()));
     out
 }
