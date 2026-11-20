@@ -123,25 +123,38 @@ type Ran = Result<(String, Value)>;
 fn summarize(path: &Path, config: &Config) -> Ran {
     let mut s = read(path, config)?;
     let text = doc::text(&report::report(path, &s));
+    let over = |len: usize| json!(len.saturating_sub(DEFAULT_LIMIT));
     let mut omitted = json!({
-        "inversions": s.inversions.len().saturating_sub(DEFAULT_LIMIT),
-        "boosts": s.boosts.len().saturating_sub(DEFAULT_LIMIT),
-        "threads": s.threads.len().saturating_sub(DEFAULT_LIMIT),
+        "inversions": over(s.inversions.len()),
+        "boosts": over(s.boosts.len()),
+        "threads": over(s.threads.len()),
     });
-    if !s.ipc_inversions.is_empty() {
-        omitted["ipc_inversions"] = json!(s.ipc_inversions.len().saturating_sub(DEFAULT_LIMIT));
+    // the other kinds are counted only when the trace has some, as the summary lists them
+    for (key, len) in [
+        ("sem_stalls", s.sem_stalls.len()),
+        ("ipc_inversions", s.ipc_inversions.len()),
+        ("ipc_boosts", s.ipc_boosts.len()),
+    ] {
+        if len > 0 {
+            omitted[key] = over(len);
+        }
     }
     s.inversions.truncate(DEFAULT_LIMIT);
     s.boosts.truncate(DEFAULT_LIMIT);
     s.threads.truncate(DEFAULT_LIMIT);
+    s.sem_stalls.truncate(DEFAULT_LIMIT);
     s.ipc_inversions.truncate(DEFAULT_LIMIT);
+    s.ipc_boosts.truncate(DEFAULT_LIMIT);
     Ok((text, json!({"summary": s, "omitted": omitted})))
 }
 
+/// Mutex inversions with their sentences, then message-passing inversions
+/// and semaphore stalls when the trace has some, as `ichnos inversions`
+/// lists them; every entry carries the kind that command prefixes it with.
 fn inversions(path: &Path, config: &Config, limit: usize) -> Ran {
     let s = read(path, config)?;
     let entries: Vec<Value> = (0..s.inversions.len().min(limit))
-        .map(|i| explain::facts(&s, i))
+        .map(|i| tag(explain::facts(&s, i), "mutex"))
         .collect();
     let omitted = s.inversions.len() - entries.len();
     let mut text: Vec<String> = entries
@@ -153,18 +166,44 @@ fn inversions(path: &Path, config: &Config, limit: usize) -> Ran {
         text.push(format!("{omitted} more omitted; raise limit to see them"));
     }
     let mut data = json!({"total": s.inversions.len(), "omitted": omitted, "inversions": entries});
-    // message-passing inversions come after, only when the trace has some
-    if !s.ipc_inversions.is_empty() {
-        let shown = &s.ipc_inversions[..s.ipc_inversions.len().min(limit)];
-        text.push(format!(
-            "{} message-passing inversion(s); first {} in ipc_inversions",
+    let others = [
+        (
+            "ipc",
+            "ipc_inversions",
+            "message-passing inversion(s)",
+            tagged(&s.ipc_inversions, limit, "ipc"),
             s.ipc_inversions.len(),
-            shown.len()
-        ));
-        data["ipc_total"] = json!(s.ipc_inversions.len());
-        data["ipc_inversions"] = json!(shown);
+        ),
+        (
+            "sem",
+            "sem_stalls",
+            "semaphore stall(s)",
+            tagged(&s.sem_stalls, limit, "sem"),
+            s.sem_stalls.len(),
+        ),
+    ];
+    for (kind, key, words, shown, total) in others {
+        if total > 0 {
+            text.push(format!("{total} {words}; first {} in {key}", shown.len()));
+            data[format!("{kind}_total")] = json!(total);
+            data[key] = json!(shown);
+        }
     }
     Ok((text.join("\n"), data))
+}
+
+/// The first `limit` of `found` as JSON objects tagged with `kind`.
+fn tagged<T: serde::Serialize>(found: &[T], limit: usize, kind: &str) -> Vec<Value> {
+    found
+        .iter()
+        .take(limit)
+        .map(|f| tag(json!(f), kind))
+        .collect()
+}
+
+fn tag(mut entry: Value, kind: &str) -> Value {
+    entry["kind"] = json!(kind);
+    entry
 }
 
 fn explain(path: &Path, config: &Config, index: usize) -> Ran {

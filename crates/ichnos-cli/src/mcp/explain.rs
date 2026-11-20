@@ -21,7 +21,7 @@ use ichnos_core::{Summary, ThreadPrio};
 use serde_json::{json, Value};
 
 fn who(t: &ThreadPrio) -> Value {
-    json!({"pid": t.pid, "tid": t.tid, "prio": t.priority})
+    json!({"pid": t.pid, "tid": t.tid, "priority": t.priority})
 }
 
 /// Inversion `index` of `s` (which must exist) as plain fields.
@@ -39,7 +39,7 @@ pub fn facts(s: &Summary, index: usize) -> Value {
         "owner": who(&i.owner),
         "via": i.via.as_ref().map(who),
         "medium": who(&i.medium),
-        "medium_run_ns": i.medium_ns,
+        "medium_ns": i.medium_ns,
         "cpu": i.cpu,
         "sentence": sentence(i),
     })

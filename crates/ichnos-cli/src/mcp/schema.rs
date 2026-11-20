@@ -44,7 +44,7 @@ pub fn list() -> Value {
         },
         {
             "name": "list_inversions",
-            "description": "List the priority inversions in one QNX trace, one entry per inversion with times, mutex, threads, priorities, CPU and a plain-English sentence written by ichnos. Index 0 is the first inversion in time.",
+            "description": "List the priority inversions in one QNX trace, one entry per inversion with times, mutex, threads, priorities, CPU and a plain-English sentence written by ichnos, then any message-passing inversions and semaphore stalls; each entry has a kind (mutex, ipc or sem). Index 0 is the first mutex inversion in time.",
             "inputSchema": with(json!({"limit": {"type": "integer", "minimum": 1, "maximum": MAX_LIMIT, "description": "Most inversions to return (default 50)."}}), &["path"]),
         },
         {

@@ -137,3 +137,26 @@ fn list_inversions_adds_message_passing_ones_only_when_present() {
     let r = call("list_inversions", args("inversion-bad.kev")).unwrap();
     assert!(r["structuredContent"].get("ipc_total").is_none());
 }
+
+#[test]
+fn semaphore_stalls_are_listed_and_capped_like_the_other_kinds() {
+    let path = json!({"path": fixture("inversion-sem.kev"), "limit": 2});
+    let r = call("list_inversions", path).unwrap();
+    let data = &r["structuredContent"];
+    assert_eq!(data["sem_total"], 13);
+    let shown = data["sem_stalls"].as_array().unwrap();
+    assert_eq!((shown.len(), shown[0]["kind"].clone()), (2, json!("sem")));
+    assert!(r["content"][0]["text"]
+        .as_str()
+        .unwrap()
+        .ends_with("13 semaphore stall(s); first 2 in sem_stalls"));
+    let path = json!({"path": fixture("inversion-sem.kev")});
+    let r = call("summarize_trace", path).unwrap();
+    assert_eq!(r["structuredContent"]["omitted"]["sem_stalls"], 0);
+    let path = json!({"path": fixture("inversion-bad.kev")});
+    let r = call("list_inversions", path).unwrap();
+    let first = &r["structuredContent"]["inversions"][0];
+    assert_eq!(first["kind"], "mutex");
+    assert_eq!(first["waiter"]["priority"], 30);
+    assert!(first["medium_ns"].is_u64());
+}
