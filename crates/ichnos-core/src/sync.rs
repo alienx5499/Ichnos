@@ -32,6 +32,22 @@ pub enum SyncKind {
     Semaphore,
 }
 
+impl SyncKind {
+    /// The sync object a thread in `state` waits on, if it is a sync wait.
+    fn of_state(state: ThreadState) -> Option<Self> {
+        match state {
+            ThreadState::Mutex | ThreadState::MuonMutex => Some(Self::Mutex),
+            ThreadState::Sem => Some(Self::Semaphore),
+            _ => None,
+        }
+    }
+}
+
+/// Whether a thread in `state` is blocked in a wait the analysis judges.
+pub fn is_sync_wait(state: ThreadState) -> bool {
+    SyncKind::of_state(state).is_some()
+}
+
 /// A thread blocked on a sync object, from the moment it blocked.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Wait {
@@ -136,11 +152,7 @@ impl SyncModel {
 
     /// Applies `t` and returns the waits it began or ended in one step, valid only for this state.
     pub fn on_transition(&mut self, t: &Transition) -> Change {
-        let kind = match t.to {
-            ThreadState::Mutex | ThreadState::MuonMutex => Some(SyncKind::Mutex),
-            ThreadState::Sem => Some(SyncKind::Semaphore),
-            _ => None,
-        };
+        let kind = SyncKind::of_state(t.to);
         // a lock call is its caller's until the caller blocks or stops
         // running, or another thread runs on that CPU
         let cpu = usize::from(t.cpu);

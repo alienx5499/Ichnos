@@ -65,5 +65,5 @@ pub use summary::{
     InversionTotals, MarkerStats, ProcessFacts, Summary, ThreadSummary, TraceFacts, WaitRecord,
     WaitStat, WaitTotals, SCHEMA_VERSION,
 };
-pub use sync::{Change, SyncKind, SyncModel, Wait};
+pub use sync::{is_sync_wait, Change, SyncKind, SyncModel, Wait};
 pub use timeline::{ThreadInfo, ThreadKey, Timeline, Transition};
