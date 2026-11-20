@@ -119,11 +119,16 @@ pub struct InversionTotals {
 
 impl InversionTotals {
     pub fn of(inversions: &[Inversion]) -> Self {
-        Self {
-            count: inversions.len() as u64,
-            total_ns: inversions.iter().map(|i| i.duration_ns).sum(),
-            worst_ns: inversions.iter().map(|i| i.duration_ns).max().unwrap_or(0),
-        }
+        Self::of_durations(inversions.iter().map(|i| i.duration_ns))
+    }
+
+    /// Count, total and worst of any inversion durations, in nanoseconds.
+    pub fn of_durations(durations: impl IntoIterator<Item = u64>) -> Self {
+        durations.into_iter().fold(Self::default(), |t, ns| Self {
+            count: t.count + 1,
+            total_ns: t.total_ns + ns,
+            worst_ns: t.worst_ns.max(ns),
+        })
     }
 }
 

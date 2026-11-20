@@ -104,3 +104,16 @@ fn named_marker_stats_skip_missing_ones_in_order() {
     let names: Vec<&str> = m.named().into_iter().map(|(n, _)| n).collect();
     assert_eq!(names, ["wake latency", "lock wait"]);
 }
+
+#[test]
+fn inversion_totals_count_sum_and_take_the_worst_duration() {
+    let totals = InversionTotals::of_durations([5, 20, 7]);
+    assert_eq!(
+        (totals.count, totals.total_ns, totals.worst_ns),
+        (3, 32, 20)
+    );
+    assert_eq!(
+        InversionTotals::of_durations([]),
+        InversionTotals::default()
+    );
+}
