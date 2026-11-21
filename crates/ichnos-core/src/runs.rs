@@ -82,7 +82,8 @@ impl OpenRuns {
     }
 
     /// Cuts every open run at `now_ns` and restarts it there. Returns the
-    /// slices with a known priority and positive length, by CPU.
+    /// slices with a known priority and positive length, by CPU. Apply and
+    /// outcome in one call, on purpose: the slices live in a reused buffer.
     pub(crate) fn cut(&mut self, now_ns: u64) -> &[Slice] {
         self.slices.clear();
         for (cpu, run) in self.open.iter_mut().enumerate() {

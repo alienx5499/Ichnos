@@ -43,11 +43,6 @@ impl SyncKind {
     }
 }
 
-/// Whether a thread in `state` is blocked in a wait the analysis judges.
-pub fn is_sync_wait(state: ThreadState) -> bool {
-    SyncKind::of_state(state).is_some()
-}
-
 /// A thread blocked on a sync object, from the moment it blocked.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Wait {

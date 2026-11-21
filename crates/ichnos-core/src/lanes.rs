@@ -48,6 +48,8 @@ pub struct LaneBuilder {
     lanes: Vec<Lane>,
     /// The open state of each lane, the segment it will become.
     open: Vec<Option<Segment>>,
+    /// The latest event time read, the first one past the window included:
+    /// that event shows the open states lasted to the window end.
     last_ns: u64,
 }
 
@@ -70,7 +72,8 @@ impl LaneBuilder {
     }
 
     /// Applies one event; returns `false` once an event lies past the
-    /// window, which is then not applied.
+    /// window, which is then not applied. Apply and outcome in one call, on
+    /// purpose: the reader stops at the window end without a second query.
     pub fn push(&mut self, event: &Event) -> bool {
         let now = event.time.ns;
         self.last_ns = now;
