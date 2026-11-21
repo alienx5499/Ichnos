@@ -409,6 +409,8 @@ at 1.329 s for 20.42 ms: mutex 0x1ecbaf8af0, owner tid 2 prio 10, waiter tid 4 p
 at 4.020 s for 14.69 ms: mutex 0x1ecbaf8af0, owner tid 2 prio 10, waiter tid 4 prio 30, medium tid 3 prio 20 on cpu 0
 ```
 
+The `...` line stands for 12 more lines of the same form, cut here for space.
+
 This form is easy to `grep` or count. Add `--min-inversion 100us` to hide short episodes.
 
 ### Other formats
@@ -462,6 +464,8 @@ Worst sync waits
   mutex      40     1.84 ms  0x48cac41c40  tid 4 prio 30  tid 2 prio 10  2.524 s
   semaphore  0      -        -             -              -              -
 ```
+
+The first `...` stands for 16 more boost rows of the same form, cut here for space; the `... 20 more` line is printed by ichnos.
 
 * **0 inversions** and **0 deadline misses**.
 * **40 boosts**: every time the high thread blocked on the mutex (40 waits), the kernel raised the owner, tid 2, from priority 10 to 30.

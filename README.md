@@ -14,7 +14,7 @@ The same three-thread program on QNX 8.0.0, recorded with `tracelogger -w`, once
 | `inversion-fixed.kev` (mutex, `PTHREAD_PRIO_INHERIT`) | 0 inversions | wait 1.84 ms | 0 of 300 | 40, owner 10 -> 30 |
 | `inversion-sem.kev` (binary `sem_t`) | 13 semaphore stalls | 25.02 ms | 12 of 300 | none possible |
 | `inversion-ipc-bad.kev` (`_NTO_CHF_FIXED_PRIORITY` channel) | 74 message-passing inversions | 25.05 ms | 72 of 299 | 0 |
-| `inversion-ipc-fixed.kev` (default channel) | 0 inversions | reply wait 2.11 ms | 0 of 300 | server 10 -> 30 |
+| `inversion-ipc-fixed.kev` (default channel) | 0 inversions | lock wait 2.11 ms | 0 of 300 | server 10 -> 30 |
 
 Over 20 runs of each mutex mode in one boot (min / median / max), high's worst lock wait was 25,038 / 25,054 / 25,396 us in bad mode and 1,398 / 1,716.5 / 1,931 us in fixed mode; deadline misses were 12 / 15.5 / 21 against 0 / 0 / 0. Every bad run missed deadlines and no fixed run did.
 
