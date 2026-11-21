@@ -31,7 +31,7 @@ pub fn waits(s: &Summary) -> Vec<Block> {
     vec![
         Block::Heading("Worst sync waits".into()),
         Block::Table {
-            header: vec!["kind", "waits", "worst", "object", "waiter", "holder", "at"],
+            header: vec!["kind", "waits", "worst", "object", "waiter", "owner", "at"],
             rows,
         },
     ]

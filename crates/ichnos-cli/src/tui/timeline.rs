@@ -50,7 +50,7 @@ impl Role {
         match self {
             Role::Waiter => "high",
             Role::Owner => "low",
-            Role::Via => "holder",
+            Role::Via => "via",
             Role::Medium => "medium",
         }
     }

@@ -115,9 +115,9 @@ Worst wakeup latency: 5 of 48 threads
   126988/15 io-sock      clock (0)    64       38.1 us   191.5 us  191.5 us
 
 Worst sync waits
-  kind       waits  worst                                  object  waiter             holder  at
-  mutex      58     109.0 us                               -       126988/20 io-sock  -       457.91 ms
-  semaphore  28     2.004 s (open at trace start and end)  -       126988/4 io-sock   -       738.0 us
+  kind       waits  worst                                  object  waiter             owner  at
+  mutex      58     109.0 us                               -       126988/20 io-sock  -      457.91 ms
+  semaphore  28     2.004 s (open at trace start and end)  -       126988/4 io-sock   -      738.0 us
 ```
 
 ## Limits

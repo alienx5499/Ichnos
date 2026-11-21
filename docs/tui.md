@@ -43,7 +43,7 @@ The Timeline shows what each thread of one inversion did around it, one lane per
 
 - `high`: the waiter, blocked on the mutex.
 - `low`: the owner it waited for.
-- `holder`: the mutex's own owner, only when the owner was itself blocked on another mutex.
+- `via`: the mutex's own owner, only when the owner was itself blocked on another mutex.
 - `medium`: the thread that ran meanwhile.
 
 Each lane's label gives the role, tid and priority at the time of the inversion, for example `high   tid 4 p30`. Across the lane, running is drawn as solid green blocks, ready (runnable but not running) as a light shade, a mutex, semaphore, condvar or rwlock wait in orange, and any other wait as dim dots. The row under each lane names the states that fit and marks a priority change, such as the owner's boost under inheritance, with `↑p30` where it happened.

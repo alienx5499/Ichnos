@@ -78,7 +78,7 @@ Marker latency: 300 loops, 16 deadline misses
   lock wait     469    3.0 us    7.0 us    23.51 ms  25.07 ms
 
 Worst sync waits
-  kind       waits  worst     object        waiter         holder         at
+  kind       waits  worst     object        waiter         owner          at
   mutex      37     25.03 ms  0x1ecbaf8af0  tid 4 prio 30  tid 2 prio 10  3.967 s
   semaphore  0      -         -             -              -              -
 ```

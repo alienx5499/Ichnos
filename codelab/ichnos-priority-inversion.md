@@ -382,7 +382,7 @@ Marker latency: 300 loops, 16 deadline misses
   lock wait     469    3.0 us    7.0 us    23.51 ms  25.07 ms
 
 Worst sync waits
-  kind       waits  worst     object        waiter         holder         at
+  kind       waits  worst     object        waiter         owner          at
   mutex      37     25.03 ms  0x1ecbaf8af0  tid 4 prio 30  tid 2 prio 10  3.967 s
   semaphore  0      -         -             -              -              -
 ```
@@ -460,7 +460,7 @@ Marker latency: 300 loops, 0 deadline misses
   lock wait     472    3.0 us    12.0 us   1.31 ms  1.87 ms
 
 Worst sync waits
-  kind       waits  worst    object        waiter         holder         at
+  kind       waits  worst    object        waiter         owner          at
   mutex      40     1.84 ms  0x48cac41c40  tid 4 prio 30  tid 2 prio 10  2.524 s
   semaphore  0      -        -             -              -              -
 ```
@@ -601,9 +601,9 @@ Marker latency: 299 loops, 72 deadline misses
   lock wait     299    2.03 ms  26.31 ms  27.10 ms  27.13 ms
 
 Worst sync waits
-  kind       waits  worst  object  waiter  holder  at
-  mutex      0      -      -       -       -       -
-  semaphore  0      -      -       -       -       -
+  kind       waits  worst  object  waiter  owner  at
+  mutex      0      -      -       -       -      -
+  semaphore  0      -      -       -       -      -
 ```
 
 I trimmed 14 of the 20 table rows that ichnos prints; the first row is the excerpt above.
@@ -657,9 +657,9 @@ Marker latency: 300 loops, 0 deadline misses
   lock wait     300    2.03 ms  2.04 ms  2.07 ms  2.11 ms
 
 Worst sync waits
-  kind       waits  worst  object  waiter  holder  at
-  mutex      0      -      -       -       -       -
-  semaphore  0      -      -       -       -       -
+  kind       waits  worst  object  waiter  owner  at
+  mutex      0      -      -       -       -      -
+  semaphore  0      -      -       -       -      -
 ```
 
 No message-passing inversions and no deadline misses. There is only one boost, from priority 10 to 30 on the first message, because QNX leaves the server at the inherited priority while it waits in `RECEIVE` again, so later messages find it at 30 already.
