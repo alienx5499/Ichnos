@@ -13,7 +13,7 @@
 // limitations under the License.
 
 use super::*;
-use serde_json::Value;
+use serde_json::{json, Value};
 
 fn p(tid: u32, priority: u32) -> ThreadPrio {
     ThreadPrio {
@@ -128,6 +128,38 @@ fn unknown_channel_and_connection_are_null() {
         (&ipc[0]["args"]["chid"], &ipc[0]["args"]["coid"]),
         (&Value::Null, &Value::Null)
     );
+}
+
+#[test]
+fn mutex_slice_names_the_chain_via() {
+    let inv = |via| Inversion {
+        sync_p: 0x1ec0,
+        owner: p(1, 5),
+        via,
+        waiter: p(4, 30),
+        medium: p(3, 20),
+        start_ns: 2_000,
+        duration_ns: 1_500,
+        cpu: 1,
+        medium_ns: 1_500,
+    };
+    let back = records(&Findings {
+        inversions: vec![inv(Some(p(2, 10))), inv(None)],
+        ..Findings::default()
+    });
+    let mutex = slices(&back, INVERSIONS_PID);
+    assert_eq!(mutex[0]["name"], "priority inversion");
+    assert_eq!(
+        mutex[0]["args"],
+        json!({
+            "cpu": 1, "duration_us": 1.5, "mutex": "0x1ec0",
+            "medium": { "pid": 7, "tid": 3, "priority": 20 },
+            "owner": { "pid": 7, "tid": 1, "priority": 5 },
+            "via": { "pid": 7, "tid": 2, "priority": 10 },
+            "waiter": { "pid": 7, "tid": 4, "priority": 30 },
+        })
+    );
+    assert_eq!(mutex[1]["args"]["via"], Value::Null);
 }
 
 #[test]

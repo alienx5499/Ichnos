@@ -15,7 +15,7 @@
 use super::*;
 use ichnos_core::{Inversion, ThreadPrio};
 use ichnos_kev::{Class, ProcessEvent, Sched, ThreadEvent, Timestamp};
-use serde_json::json;
+use serde_json::{json, Value};
 
 fn at(us: u64, cpu: u8, code: u16, kind: EventKind) -> Event {
     let time = Timestamp {

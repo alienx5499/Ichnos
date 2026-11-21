@@ -19,13 +19,12 @@
 use ichnos_core::{Marker, ThreadKey, Timeline};
 use ichnos_kev::{Event, EventKind, ThreadState, UserData};
 use serde::Serialize;
-use serde_json::Value;
 use std::borrow::Cow;
 use std::collections::HashMap;
 
 #[path = "chrome_findings.rs"]
 pub mod findings;
-use findings::{Findings, IpcArgs, SemArgs};
+use findings::{Findings, IpcArgs, MutexArgs, SemArgs};
 
 /// The fake process that holds the inversions track.
 pub const INVERSIONS_PID: u32 = 0x7fff_ffff;
@@ -51,27 +50,14 @@ pub struct Record {
 #[derive(Debug, Serialize)]
 #[serde(untagged)]
 pub enum Args {
-    State {
-        cpu: u8,
-        priority: Option<u32>,
-    },
-    Pair {
-        d0: u32,
-        d1: u32,
-    },
-    Text {
-        text: String,
-    },
-    Words {
-        words: Vec<u32>,
-    },
-    Name {
-        name: String,
-    },
+    State { cpu: u8, priority: Option<u32> },
+    Pair { d0: u32, d1: u32 },
+    Text { text: String },
+    Words { words: Vec<u32> },
+    Name { name: String },
+    Mutex(MutexArgs),
     Ipc(IpcArgs),
     Sem(SemArgs),
-    /// Rare records whose fields are built as JSON.
-    Json(Value),
 }
 
 /// A thread state that has begun and not yet ended.

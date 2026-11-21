@@ -19,7 +19,6 @@ use super::{meta, Args, Record, INVERSIONS_PID};
 use crate::units::{hex, us};
 use ichnos_core::{Inversion, IpcInversion, SemStall, ThreadPrio};
 use serde::Serialize;
-use serde_json::json;
 use std::borrow::Cow;
 
 /// The fake process that holds the message-passing inversions track.
@@ -33,6 +32,18 @@ pub struct Findings {
     pub inversions: Vec<Inversion>,
     pub ipc: Vec<IpcInversion>,
     pub sem: Vec<SemStall>,
+}
+
+/// Args of a `priority inversion` slice, in name order.
+#[derive(Debug, Serialize)]
+pub struct MutexArgs {
+    cpu: u8,
+    duration_us: f64,
+    medium: ThreadPrio,
+    mutex: String,
+    owner: ThreadPrio,
+    via: Option<ThreadPrio>,
+    waiter: ThreadPrio,
 }
 
 /// Args of a `message-passing inversion` slice, in name order.
@@ -89,14 +100,15 @@ pub fn push(findings: &Findings, at: impl Fn(u64) -> f64, out: &mut Vec<Record>)
 }
 
 fn mutex(inv: &Inversion, ts: f64) -> Record {
-    let args = Args::Json(json!({
-        "mutex": hex(inv.sync_p),
-        "waiter": inv.waiter,
-        "owner": inv.owner,
-        "medium": inv.medium,
-        "cpu": inv.cpu,
-        "duration_us": us(inv.duration_ns),
-    }));
+    let args = Args::Mutex(MutexArgs {
+        cpu: inv.cpu,
+        duration_us: us(inv.duration_ns),
+        medium: inv.medium,
+        mutex: hex(inv.sync_p),
+        owner: inv.owner,
+        via: inv.via,
+        waiter: inv.waiter,
+    });
     slice(
         "priority inversion",
         INVERSIONS_PID,
