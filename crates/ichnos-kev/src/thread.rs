@@ -74,6 +74,18 @@ thread_states! {
     SendNotify = 30, "SEND_NOTIFY";
 }
 
+impl ThreadState {
+    /// Blocked on a mutex, semaphore, condition variable or rwlock: a wait
+    /// on a sync object, whether or not the analysis can judge it.
+    pub fn is_sync_object_wait(self) -> bool {
+        use ThreadState::*;
+        matches!(
+            self,
+            Mutex | MuonMutex | Sem | Condvar | RwlockRead | RwlockWrite
+        )
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -83,5 +95,13 @@ mod tests {
         assert_eq!(ThreadState::from_code(13), ThreadState::Mutex);
         assert_eq!(ThreadState::Mutex.name(), "MUTEX");
         assert_eq!(ThreadState::from_code(23), ThreadState::Unknown(23));
+    }
+
+    #[test]
+    fn sync_object_waits() {
+        assert!(ThreadState::Condvar.is_sync_object_wait());
+        assert!(ThreadState::MuonMutex.is_sync_object_wait());
+        assert!(!ThreadState::Ready.is_sync_object_wait());
+        assert!(!ThreadState::Reply.is_sync_object_wait());
     }
 }

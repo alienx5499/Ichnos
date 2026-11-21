@@ -183,13 +183,10 @@ fn row(label: Span<'static>, cells: Vec<Cell>) -> Line<'static> {
 }
 
 fn glyph(state: ThreadState) -> Cell {
-    use ThreadState::*;
     match state {
-        Running => ('█', Style::new().fg(Color::Green)),
-        Ready => ('░', Style::new().fg(Color::White)),
-        Mutex | MuonMutex | Sem | Condvar | RwlockRead | RwlockWrite => {
-            ('▓', Style::new().fg(ORANGE))
-        }
+        ThreadState::Running => ('█', Style::new().fg(Color::Green)),
+        ThreadState::Ready => ('░', Style::new().fg(Color::White)),
+        s if s.is_sync_object_wait() => ('▓', Style::new().fg(ORANGE)),
         _ => ('·', Style::new().fg(Color::DarkGray)),
     }
 }
