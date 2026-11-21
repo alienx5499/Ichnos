@@ -175,7 +175,8 @@ fn main() -> ExitCode {
     match run(Cli::parse()) {
         Ok(code) => code,
         Err(err) => {
-            eprintln!("ichnos: error: {}", message(&err));
+            // paths and trace text in the message may hold terminal control characters
+            eprintln!("ichnos: error: {}", doc::clean(&message(&err)));
             ExitCode::from(2)
         }
     }

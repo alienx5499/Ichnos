@@ -69,7 +69,8 @@ pub fn new_baseline<P: AsRef<Path>>(paths: &[P], summaries: &[Summary]) -> Basel
 pub fn baseline(path: &Path) -> Result<Baseline> {
     let shown = path.display();
     let text = std::fs::read_to_string(path).with_context(|| format!("{shown}: cannot read"))?;
+    // the parser's detail can quote the file, which may not be ours (an MCP client picks it)
     let baseline: Baseline =
-        serde_json::from_str(&text).with_context(|| format!("{shown}: not an ichnos baseline"))?;
+        serde_json::from_str(&text).map_err(|_| anyhow!("{shown}: not an ichnos baseline"))?;
     baseline.supported().with_context(|| shown.to_string())
 }

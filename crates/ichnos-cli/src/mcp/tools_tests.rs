@@ -111,7 +111,7 @@ fn gate_matches_the_cli_messages() {
     assert!(r["content"][0]["text"]
         .as_str()
         .unwrap()
-        .contains("not an ichnos baseline"));
+        .ends_with("not an ichnos baseline"));
 }
 
 #[test]

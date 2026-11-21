@@ -188,3 +188,11 @@ fn inversions_and_gate_stay_clean() {
         "trace text has no place in the gate"
     );
 }
+
+#[test]
+fn error_paths_print_escaped() {
+    let out = ichnos(&["report", "missing-\u{1b}[2J\r\n::error::pwned.kev"]);
+    assert_eq!(out.status.code(), Some(2), "{out:?}");
+    let stderr = String::from_utf8(out.stderr).unwrap();
+    assert!(stderr.contains(r"missing-\u{1b}[2J\u{d}\u{a}::error::pwned.kev: cannot read"));
+}
