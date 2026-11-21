@@ -187,6 +187,10 @@ fn inversions_get_their_own_track() {
     );
     assert_eq!(args(x)["mutex"], "0x1ecbaf8af0");
     assert_eq!(
+        (args(x)["cpu"].clone(), args(x).get("medium_cpu")),
+        (json!(0), None)
+    );
+    assert_eq!(
         args(x)["waiter"],
         json!({ "pid": 7, "tid": 4, "priority": 30 })
     );

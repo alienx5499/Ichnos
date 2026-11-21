@@ -94,7 +94,7 @@ fn mutex(inv: &Inversion, ts: f64) -> Record {
         "waiter": inv.waiter,
         "owner": inv.owner,
         "medium": inv.medium,
-        "medium_cpu": inv.cpu,
+        "cpu": inv.cpu,
         "duration_us": us(inv.duration_ns),
     }));
     slice(
