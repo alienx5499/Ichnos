@@ -100,20 +100,6 @@ fn inversions(s: &Summary) -> Vec<Block> {
     out
 }
 
-/// Count, worst and total of some durations, as a section heading shows them.
-pub(crate) fn totals(durations: impl IntoIterator<Item = u64>) -> InversionTotals {
-    let zero = InversionTotals {
-        count: 0,
-        total_ns: 0,
-        worst_ns: 0,
-    };
-    durations.into_iter().fold(zero, |t, d| InversionTotals {
-        count: t.count + 1,
-        total_ns: t.total_ns + d,
-        worst_ns: t.worst_ns.max(d),
-    })
-}
-
 /// `Label: 3, worst 2.00 ms, total 5.00 ms`, or `Label: 0`.
 pub(crate) fn totals_title(label: &str, t: &InversionTotals) -> String {
     let mut title = format!("{label}: {}", t.count);
@@ -162,7 +148,7 @@ fn sem_stalls(s: &Summary) -> Vec<Block> {
             ns(x.duration_ns),
         ]
     });
-    let t = totals(s.sem_stalls.iter().map(|x| x.duration_ns));
+    let t = InversionTotals::of_durations(s.sem_stalls.iter().map(|x| x.duration_ns));
     let mut out = vec![
         Block::Heading(totals_title("Semaphore stalls", &t)),
         Block::Table {
