@@ -34,8 +34,14 @@ pub fn draw(frame: &mut Frame, area: Rect, app: &App) {
     let title = format!("Gate: {}", gate::verdict_words(gate::verdict(lines)));
     // the detail column is cut at the screen edge; the selected one wraps below
     let [top, bottom] = Layout::vertical([Constraint::Min(0), Constraint::Length(5)]).areas(area);
-    let header = ["result", "check", "detail"];
-    grid(frame, top, &title, &header, gate::rows(lines), app.row);
+    grid(
+        frame,
+        top,
+        &title,
+        &gate::HEADER,
+        gate::rows(lines),
+        app.row,
+    );
     if let Some(line) = lines.get(app.row) {
         frame.render_widget(
             Paragraph::new(clean(&line.message))

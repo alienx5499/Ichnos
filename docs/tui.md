@@ -32,7 +32,7 @@ The viewer needs a terminal on stdout. With piped or redirected output it exits 
 
 ## Tabs
 
-1. Inversions: one row per inversion with start, duration, mutex, and the waiter, owner and medium thread with their priorities. Enter or `t` opens the Timeline of the selected row; `d` opens a detail pane under the table.
+1. Inversions: one row per inversion with the mutex, the owner, waiter and medium thread with their priorities, start and duration, in the columns of `ichnos report`. Enter or `t` opens the Timeline of the selected row; `d` opens a detail pane under the table.
 2. Latency: wake latency, response and lock wait statistics from the run's markers, with a bar chart of the selected metric's percentiles.
 3. Threads: every thread with its name, last priority and policy, and wakeup latency.
 4. Gate: one pass or FAIL row per check, as `ichnos gate` prints them. The selected check's full message wraps below the table.

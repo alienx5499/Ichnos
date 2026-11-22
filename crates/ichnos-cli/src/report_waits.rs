@@ -15,6 +15,7 @@
 //! The report's per-thread sections: the worst sync waits and, on traces
 //! without the demo's latency markers, the worst wakeup latencies.
 
+use crate::describe::prio_suffix;
 use crate::doc::Block;
 use crate::units::{hex_or_dash, ns};
 use ichnos_core::{Summary, ThreadKey, WaitRecord, WaitStat};
@@ -38,15 +39,14 @@ pub fn waits(s: &Summary) -> Vec<Block> {
 }
 
 fn wait_row(s: &Summary, kind: &str, stat: &WaitStat) -> Vec<String> {
-    let prio = |p: Option<u32>| p.map_or(String::new(), |p| format!(" prio {p}"));
     let mut row = vec![kind.to_string(), stat.count.to_string()];
     match &stat.worst {
         Some(w) => row.extend([
             ns(w.duration_ns) + open(w),
             hex_or_dash(w.sync_p),
-            format!("{}{}", who(s, w.waiter), prio(w.waiter_priority)),
+            format!("{}{}", who(s, w.waiter), prio_suffix(w.waiter_priority)),
             w.owner.map_or("-".into(), |o| {
-                format!("{}{}", who(s, o), prio(w.owner_priority))
+                format!("{}{}", who(s, o), prio_suffix(w.owner_priority))
             }),
             ns(s.trace.since_start(w.start_ns)),
         ]),

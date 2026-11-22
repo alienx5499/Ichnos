@@ -52,6 +52,13 @@ fn inversions_screen_names_the_threads() {
         .key(KeyCode::Char('d'));
     let out = screen(&app);
     assert!(out.contains("worst 25.01 ms"), "{out}");
+    // the report's columns, in the report's order
+    let head = out.lines().find(|l| l.contains("medium (ran)")).unwrap();
+    let at = |h| head.find(h).unwrap();
+    assert!(
+        at("mutex") < at("owner") && at("waiter") < at("start"),
+        "{head}"
+    );
     assert!(out.contains("tid 4 prio 30"));
     assert!(out.contains("tid 2 prio 10"));
     assert!(out.contains("tid 3 prio 20"));

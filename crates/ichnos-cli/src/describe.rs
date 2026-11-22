@@ -24,6 +24,11 @@ pub fn thread(t: &ThreadPrio) -> String {
     format!("tid {} prio {}", t.tid, t.priority)
 }
 
+/// ` prio 30` after a thread name, or nothing when the priority is unknown.
+pub fn prio_suffix(priority: Option<u32>) -> String {
+    priority.map_or(String::new(), |p| format!(" prio {p}"))
+}
+
 /// `tid 4 (prio 30)`, for sentences.
 pub fn thread_prose(t: &ThreadPrio) -> String {
     format!("tid {} (prio {})", t.tid, t.priority)

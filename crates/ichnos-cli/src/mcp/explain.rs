@@ -16,7 +16,7 @@
 //! from the summary, so an assistant quoting it repeats what the trace shows.
 
 use crate::describe::{inversion_prose as sentence, thread_prose as thread};
-use crate::units::ns;
+use crate::units::{hex, ms, ns};
 use ichnos_core::{Summary, ThreadPrio};
 use serde_json::{json, Value};
 
@@ -30,11 +30,11 @@ pub fn facts(s: &Summary, index: usize) -> Value {
     let start_ns = s.trace.since_start(i.start_ns);
     json!({
         "index": index,
-        "start_ms": start_ns as f64 / 1e6,
-        "duration_ms": i.duration_ns as f64 / 1e6,
+        "start_ms": ms(start_ns),
+        "duration_ms": ms(i.duration_ns),
         "start_ns": start_ns,
         "duration_ns": i.duration_ns,
-        "mutex": format!("{:#x}", i.sync_p),
+        "mutex": hex(i.sync_p),
         "waiter": who(&i.waiter),
         "owner": who(&i.owner),
         "via": i.via.as_ref().map(who),

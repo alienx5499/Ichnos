@@ -69,6 +69,11 @@ pub fn hex_or_dash(v: Option<impl std::fmt::LowerHex>) -> String {
     hex_or(v, "-")
 }
 
+/// Nanoseconds as fractional milliseconds.
+pub fn ms(ns: u64) -> f64 {
+    ns as f64 / 1e6
+}
+
 /// Trace nanoseconds as the microseconds a Chrome trace counts in.
 pub fn us(ns: u64) -> f64 {
     ns as f64 / 1000.0

@@ -14,12 +14,10 @@
 
 //! The Inversions tab: one row per inversion, the selected one in words below.
 
-use crate::describe::{owner_chain, thread};
-use crate::report::totals_title;
+use crate::report::{inversion_row, totals_title, INVERSION_HEADER};
 use crate::tui::app::App;
 use crate::tui::timeline;
 use crate::tui::view::grid;
-use crate::units::ns;
 use ratatui::layout::{Constraint, Layout, Rect};
 use ratatui::text::Line;
 use ratatui::widgets::{Block, Paragraph};
@@ -28,24 +26,7 @@ use ratatui::Frame;
 pub fn draw(frame: &mut Frame, area: Rect, app: &App) {
     let s = &app.summary;
     let title = totals_title("Priority inversions", &s.inversion_totals);
-    let rows = s.inversions.iter().map(|i| {
-        vec![
-            ns(s.trace.since_start(i.start_ns)),
-            ns(i.duration_ns),
-            format!("{:#x}", i.sync_p),
-            thread(&i.waiter),
-            owner_chain(i),
-            thread(&i.medium),
-        ]
-    });
-    let header = [
-        "start",
-        "duration",
-        "mutex",
-        "waiter",
-        "owner",
-        "medium (ran)",
-    ];
+    let rows = s.inversions.iter().map(|i| inversion_row(s, i));
     let selected = s.inversions.get(app.row).filter(|_| app.detail);
     let (table_area, detail_area) = match selected {
         Some(_) => {
@@ -54,7 +35,14 @@ pub fn draw(frame: &mut Frame, area: Rect, app: &App) {
         }
         None => (area, None),
     };
-    grid(frame, table_area, &title, &header, rows.collect(), app.row);
+    grid(
+        frame,
+        table_area,
+        &title,
+        &INVERSION_HEADER,
+        rows.collect(),
+        app.row,
+    );
     if let (Some(i), Some(area)) = (selected, detail_area) {
         let text: Vec<Line> = timeline::detail(i, &s.trace)
             .into_iter()

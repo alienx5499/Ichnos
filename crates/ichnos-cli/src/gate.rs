@@ -170,13 +170,16 @@ pub fn rows(lines: &[Line]) -> Vec<Vec<String>> {
         .collect()
 }
 
+/// The gate table's columns, printed and in the TUI.
+pub const HEADER: [&str; 3] = ["result", "check", "detail"];
+
 pub fn text(lines: &[Line], runs: usize) -> String {
     let rows = rows(lines);
     let verdict = format!("gate: {}", verdict_words(verdict(lines)));
     let blocks = [
         Block::Title(format!("ichnos gate: {runs} candidate trace(s)")),
         Block::Table {
-            header: vec!["result", "check", "detail"],
+            header: HEADER.to_vec(),
             rows,
         },
     ];

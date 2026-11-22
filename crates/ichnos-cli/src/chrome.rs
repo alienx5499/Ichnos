@@ -16,6 +16,7 @@
 //! ui.perfetto.dev and chrome://tracing open). Each thread state becomes a
 //! slice on the thread's track, closed by the thread's next state event.
 
+use crate::describe::prio_suffix;
 use ichnos_core::{Marker, ThreadKey, Timeline};
 use ichnos_kev::{Event, EventKind, ThreadState, UserData};
 use serde::Serialize;
@@ -156,13 +157,11 @@ impl ChromeMapper {
         threads.sort_by_key(|(key, _)| **key);
         for (key, info) in threads {
             let tid = key.tid;
-            let mut name = info
+            let name = info
                 .name
                 .as_ref()
-                .map_or(format!("tid {tid}"), |n| format!("{n} (tid {tid})"));
-            if let Some(p) = info.priority {
-                name.push_str(&format!(" prio {p}"));
-            }
+                .map_or(format!("tid {tid}"), |n| format!("{n} (tid {tid})"))
+                + &prio_suffix(info.priority);
             out.push(meta("thread_name", key.pid, tid, name));
         }
         let mut processes: Vec<_> = self.timeline.process_names().collect();

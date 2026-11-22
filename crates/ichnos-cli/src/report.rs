@@ -17,7 +17,7 @@
 use crate::describe::{boost, owner_chain as owner, thread, SEM_NO_OWNER};
 use crate::doc::Block;
 use crate::units::{hex, hex_or_dash, ns};
-use ichnos_core::{InversionTotals, MarkerStats, Stats, Summary};
+use ichnos_core::{Inversion, InversionTotals, MarkerStats, Stats, Summary};
 use std::path::Path;
 
 /// Longer lists are cut so a PR comment stays readable; JSON has them all.
@@ -75,29 +75,35 @@ fn inversions(s: &Summary) -> Vec<Block> {
     if s.inversions.is_empty() {
         return out;
     }
-    let rows = s.inversions.iter().take(MAX_ROWS).map(|i| {
-        vec![
-            hex(i.sync_p),
-            owner(i),
-            thread(&i.waiter),
-            thread(&i.medium),
-            ns(s.trace.since_start(i.start_ns)),
-            ns(i.duration_ns),
-        ]
-    });
+    let rows = s.inversions.iter().take(MAX_ROWS);
     out.push(Block::Table {
-        header: vec![
-            "mutex",
-            "owner",
-            "waiter",
-            "medium (ran)",
-            "start",
-            "duration",
-        ],
-        rows: rows.collect(),
+        header: INVERSION_HEADER.to_vec(),
+        rows: rows.map(|i| inversion_row(s, i)).collect(),
     });
     out.extend(more(s.inversions.len()));
     out
+}
+
+/// The inversion table's columns, in the report and the TUI.
+pub(crate) const INVERSION_HEADER: [&str; 6] = [
+    "mutex",
+    "owner",
+    "waiter",
+    "medium (ran)",
+    "start",
+    "duration",
+];
+
+/// One inversion as a row under `INVERSION_HEADER`.
+pub(crate) fn inversion_row(s: &Summary, i: &Inversion) -> Vec<String> {
+    vec![
+        hex(i.sync_p),
+        owner(i),
+        thread(&i.waiter),
+        thread(&i.medium),
+        ns(s.trace.since_start(i.start_ns)),
+        ns(i.duration_ns),
+    ]
 }
 
 /// `Label: 3, worst 2.00 ms, total 5.00 ms`, or `Label: 0`.

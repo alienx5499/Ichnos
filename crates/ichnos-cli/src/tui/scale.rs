@@ -16,7 +16,7 @@
 //! shows, the notes under a lane and the time axis.
 
 use super::timeline::ORANGE;
-use crate::units::ns;
+use crate::units::{ms, ns};
 use ichnos_core::{Inversion, Segment};
 use ichnos_kev::ThreadState;
 use ratatui::style::{Color, Modifier, Style};
@@ -115,7 +115,7 @@ impl Scale {
             let x = self.col(self.from + k * step);
             line[x].0 = if (a..=b).contains(&x) { '┿' } else { '┬' };
             let unit = if k == 0 { " ms" } else { "" };
-            let text = format!("{:.*}{unit}", decimals, (k * step) as f64 / 1e6);
+            let text = format!("{:.*}{unit}", decimals, ms(k * step));
             if x >= free && put(&mut labels, x, &text, dim) {
                 free = x + text.chars().count() + 1;
             }
