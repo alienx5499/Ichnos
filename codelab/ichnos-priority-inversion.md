@@ -674,6 +674,7 @@ ichnos gate fixtures/inversion-ipc-bad.kev --baseline ipc-baseline.json --fail-o
 ```
 
 ```text
+ichnos: baseline of 1 trace(s) written to ipc-baseline.json
 ichnos gate: 1 candidate trace(s)
   result  check                detail
   pass    no_inversions        no priority inversion in 1 run(s)
