@@ -18,7 +18,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: <owner>/ichnos@main
+      - uses: alienx5499/Ichnos@main
         with:
           traces: traces/candidate-*.kev
           baseline: baseline.json

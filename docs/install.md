@@ -21,7 +21,7 @@ In the commands below, set `REPO` to the repository that publishes the releases 
 ### macOS and Linux
 
 ```sh
-REPO=OWNER/ichnos
+REPO=alienx5499/Ichnos
 VERSION=0.1.0
 case "$(uname -s)-$(uname -m)" in
   Linux-x86_64) TARGET=x86_64-unknown-linux-gnu ;;
@@ -59,7 +59,7 @@ Without `sudo`, copy it to `~/.local/bin` (or any folder on your `PATH`) instead
 ### Windows (PowerShell)
 
 ```powershell
-$Repo = "OWNER/ichnos"
+$Repo = "alienx5499/Ichnos"
 $Version = "0.1.0"
 $Name = "ichnos-$Version-x86_64-pc-windows-msvc"
 Invoke-WebRequest "https://github.com/$Repo/releases/download/v$Version/$Name.zip" -OutFile "$Name.zip"
@@ -92,7 +92,7 @@ cargo install ichnos-cli --no-default-features
 ## From source
 
 ```sh
-git clone https://github.com/OWNER/ichnos
+git clone https://github.com/alienx5499/Ichnos
 cd ichnos
 cargo install --locked --path crates/ichnos-cli
 ```
