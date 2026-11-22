@@ -19,7 +19,7 @@ use ratatui::widgets::{Block, Clear, Padding, Paragraph};
 use ratatui::Frame;
 
 /// Each key and what it does, in the order docs/tui.md lists them.
-const KEYS: [(&str, &str); 12] = [
+const KEYS: [(&str, &str); 14] = [
     ("Tab, Shift-Tab, 1-4", "switch tab"),
     ("j, k, Up, Down", "move the selection"),
     ("PageUp, PageDown", "move a screen of rows"),
@@ -28,6 +28,8 @@ const KEYS: [(&str, &str); 12] = [
     ("d", "open or close the inversion detail"),
     ("Left, Right", "previous or next inversion"),
     ("+, -", "zoom the Timeline in or out"),
+    ("wheel", "scroll the table, zoom the Timeline"),
+    ("click a tab title", "switch to that tab"),
     ("?", "open or close this help"),
     ("Esc", "close help, Timeline or detail"),
     ("Esc, q", "quit"),

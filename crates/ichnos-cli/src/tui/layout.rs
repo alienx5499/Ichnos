@@ -45,6 +45,25 @@ pub fn screen(area: Rect) -> [Rect; 3] {
     .areas(area)
 }
 
+/// The tab whose title is at column `x`, row `y` of a terminal of `size`.
+/// The tab bar draws each title with a space each side and a one-column
+/// divider after it, inside the border.
+pub fn tab_at(size: Rect, x: u16, y: u16) -> Option<Tab> {
+    let [head, _, _] = screen(size);
+    if too_small(size) || y != head.y + 1 {
+        return None;
+    }
+    let mut left = head.x + 1;
+    for tab in Tab::ALL {
+        let right = left + tab.label().len() as u16 + 2;
+        if (left..right).contains(&x) {
+            return Some(tab);
+        }
+        left = right + 1;
+    }
+    None
+}
+
 /// `area` split into the rest and a bottom pane as tall as `pane`'s
 /// wrapped text and borders, but at most half of `area`.
 pub fn split_bottom(area: Rect, pane: Option<&Paragraph>) -> (Rect, Option<Rect>) {

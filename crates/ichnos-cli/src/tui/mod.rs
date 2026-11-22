@@ -16,6 +16,7 @@
 
 mod app;
 mod help;
+mod input;
 mod layout;
 mod scale;
 mod tabs;
@@ -26,7 +27,8 @@ use crate::{gate, load};
 use anyhow::{bail, Result};
 use app::App;
 use ichnos_core::{Baseline, Config, GateOptions, Lane, LaneBuilder, Summary, ThreadKey};
-use ratatui::crossterm::event::{self, Event, KeyCode, KeyEventKind, KeyModifiers};
+use ratatui::crossterm::event::{self, DisableMouseCapture, EnableMouseCapture};
+use ratatui::crossterm::ExecutableCommand;
 use ratatui::layout::Rect;
 use ratatui::DefaultTerminal;
 use std::collections::HashMap;
@@ -62,7 +64,11 @@ pub fn run(
         ratatui::restore();
         err
     })?;
+    let mouse = capture_mouse();
     let result = event_loop(&mut terminal, trace, app);
+    if mouse {
+        release_mouse();
+    }
     ratatui::restore();
     result
 }
@@ -113,19 +119,30 @@ fn event_loop(terminal: &mut DefaultTerminal, trace: &Path, mut app: App) -> Res
         }
         let lanes = open.and_then(|k| cache.get(&k)).map(Vec::as_slice);
         terminal.draw(|frame| view::draw(frame, &app, lanes))?;
-        if let Event::Key(key) = event::read()? {
-            // raw mode turns Ctrl-C into a key press, so it quits here
-            if key.code == KeyCode::Char('c') && key.modifiers.contains(KeyModifiers::CONTROL) {
-                break;
-            }
-            if key.kind == KeyEventKind::Press {
-                let size = terminal.size()?;
-                app.page = layout::page(Rect::new(0, 0, size.width, size.height), &app);
-                app = app.key(key.code);
-            }
-        }
+        let event = event::read()?;
+        let size = terminal.size()?;
+        app = input::apply(app, &event, Rect::new(0, 0, size.width, size.height));
     }
     Ok(())
+}
+
+/// Turns on mouse reports; without them the viewer still runs on keys.
+/// The panic hook turns them off before ratatui's restores the terminal.
+fn capture_mouse() -> bool {
+    if std::io::stdout().execute(EnableMouseCapture).is_err() {
+        return false;
+    }
+    let restore = std::panic::take_hook();
+    std::panic::set_hook(Box::new(move |info| {
+        release_mouse();
+        restore(info);
+    }));
+    true
+}
+
+fn release_mouse() {
+    // nothing more to undo if the terminal is gone
+    let _ = std::io::stdout().execute(DisableMouseCapture);
 }
 
 #[cfg(test)]

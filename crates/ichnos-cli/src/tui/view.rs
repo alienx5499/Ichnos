@@ -30,14 +30,6 @@ use ratatui::Frame;
 const KEYS: &str = " ? help   Tab/1-4 switch   j/k move   Enter/t timeline   d detail   q quit";
 const TIMELINE_KEYS: &str = " ? help   Left/Right inversion   +/- zoom   Esc back   q quit";
 
-/// The tab bar titles, `1 Inversions` and so on.
-pub(super) fn tab_titles() -> impl Iterator<Item = String> {
-    Tab::ALL
-        .iter()
-        .enumerate()
-        .map(|(i, t)| format!("{} {}", i + 1, t.title()))
-}
-
 /// `lanes` are the selected inversion's, once read; the timeline shows
 /// a loading line until then.
 pub fn draw(frame: &mut Frame, app: &App, lanes: Option<&[Lane]>) {
@@ -55,7 +47,7 @@ pub fn draw(frame: &mut Frame, app: &App, lanes: Option<&[Lane]>) {
             format!("pid {} {}", p.pid, p.name.as_deref().unwrap_or("unnamed"))
         });
     frame.render_widget(
-        Tabs::new(tab_titles())
+        Tabs::new(Tab::ALL.map(Tab::label))
             .select(Tab::ALL.iter().position(|t| *t == app.tab))
             .highlight_style(Style::new().add_modifier(Modifier::REVERSED))
             .block(Block::bordered().title(clean(&format!(" ichnos: {} ({process}) ", app.title)))),

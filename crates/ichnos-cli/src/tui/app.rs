@@ -39,6 +39,11 @@ impl Tab {
         }
     }
 
+    /// The tab bar text, such as `1 Inversions`.
+    pub fn label(self) -> String {
+        format!("{} {}", self.index() + 1, self.title())
+    }
+
     fn index(self) -> usize {
         Tab::ALL.iter().position(|t| *t == self).unwrap_or(0)
     }
