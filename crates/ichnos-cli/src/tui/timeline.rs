@@ -22,7 +22,7 @@ use crate::doc::clean;
 use crate::units::ns;
 use ichnos_core::{Inversion, Lane, ThreadPrio, TraceFacts};
 use ichnos_kev::ThreadState;
-use ratatui::layout::{Constraint, Layout, Rect};
+use ratatui::layout::{Constraint, Flex, Layout, Rect};
 use ratatui::style::{Color, Modifier, Style};
 use ratatui::text::{Line, Span};
 use ratatui::widgets::{Block, Paragraph};
@@ -32,6 +32,20 @@ use ratatui::Frame;
 pub(super) const ORANGE: Color = Color::Rgb(232, 102, 42);
 /// Columns for the lane labels, such as `high   tid 4 p30`.
 const LABEL: usize = 20;
+/// The time axis: its line and its labels.
+const AXIS: u16 = 2;
+const LEGEND: u16 = 1;
+/// A blank row under the detail text and another above the legend.
+const GAP: u16 = 1;
+/// The row naming the states under each lane's bar.
+const NOTES: u16 = 1;
+/// Taller bars stop reading as lanes; spare rows go between them instead.
+const MAX_BAR: u16 = 8;
+/// Bar rows each lane keeps before the detail text drops to `SHORT_HEAD` lines.
+const FULL_BAR: u16 = 3;
+const SHORT_HEAD: u16 = 3;
+/// Every row of the view besides the detail text and the lanes.
+const AROUND: u16 = GAP + AXIS + GAP + LEGEND;
 
 /// A thread's part in an inversion, as a timeline lane.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -96,36 +110,39 @@ pub(super) fn draw(frame: &mut Frame, area: Rect, app: &App, lanes: Option<&[Lan
     let block = Block::bordered().title(title);
     let inner = block.inner(area);
     frame.render_widget(block, area);
-    let threads = app.lane_threads();
     let Some(lanes) = lanes else {
         let upto = ns(app.summary.trace.since_start(to));
         let text = format!("loading: reading the trace up to {upto} after its start");
         frame.render_widget(Paragraph::new(text), inner);
         return;
     };
-    // bars grow to three rows when the terminal has room; one row of notes
-    let fixed = 3 + 1 + 2 + 1 + 1;
-    let room = inner.height.saturating_sub(fixed) / (threads.len() as u16).max(1);
-    let height = room.saturating_sub(1).clamp(1, 3);
+    let threads = app.lane_threads();
+    let mut words = detail(inv, &app.summary.trace);
+    let (head_rows, bar) = fit(inner.height, threads.len(), words.len());
     let [head, _, body, axis_area, _, legend_area] = Layout::vertical([
-        Constraint::Length(3),
-        Constraint::Length(1),
-        Constraint::Length(threads.len() as u16 * (height + 1)),
-        Constraint::Length(2),
-        Constraint::Length(1),
-        Constraint::Length(1),
+        Constraint::Length(head_rows),
+        Constraint::Length(GAP),
+        Constraint::Min(0),
+        Constraint::Length(AXIS),
+        Constraint::Length(GAP),
+        Constraint::Length(LEGEND),
     ])
     .areas(inner);
-    let mut words = detail(inv, &app.summary.trace);
-    words.truncate(3);
+    words.truncate(usize::from(head_rows));
     frame.render_widget(Paragraph::new(words.join("\n")), head);
     let scale = Scale {
         from,
         to,
         width: usize::from(inner.width).saturating_sub(LABEL).max(1),
     };
-    let rows = lane_rows(&threads, lanes, scale, height);
-    frame.render_widget(Paragraph::new(rows), body);
+    // spare rows go between the lanes; the last one sits on the axis
+    let areas = Layout::vertical(vec![Constraint::Length(bar + NOTES); threads.len()])
+        .flex(Flex::SpaceBetween)
+        .split(body);
+    for ((thread, lane), area) in threads.iter().zip(lanes).zip(areas.iter()) {
+        let rows = lane_rows(*thread, lane, scale, bar);
+        frame.render_widget(Paragraph::new(rows), *area);
+    }
     let (line, labels) = scale.axis(inv);
     frame.render_widget(
         Paragraph::new(vec![row(pad(), line), row(pad(), labels)]),
@@ -138,35 +155,50 @@ fn pad() -> Span<'static> {
     Span::raw(" ".repeat(LABEL))
 }
 
-/// Each lane as `height` bar rows, labelled on the middle one, then a row of notes.
+/// The detail lines and the bar rows per lane that fit in `height` rows:
+/// all `detail` lines while each bar keeps `FULL_BAR` rows, else up to
+/// `SHORT_HEAD`; the bars take the rest, up to `MAX_BAR`.
+fn fit(height: u16, lanes: usize, detail: usize) -> (u16, u16) {
+    let lanes = u16::try_from(lanes).unwrap_or(u16::MAX).max(1);
+    let detail = u16::try_from(detail).unwrap_or(u16::MAX);
+    let need = |bar: u16| AROUND.saturating_add(lanes.saturating_mul(bar + NOTES));
+    let head = if height >= detail.saturating_add(need(FULL_BAR)) {
+        detail
+    } else {
+        height.saturating_sub(need(1)).min(SHORT_HEAD).min(detail)
+    };
+    let room = height.saturating_sub(head + AROUND);
+    (head, (room / lanes).saturating_sub(NOTES).clamp(1, MAX_BAR))
+}
+
+/// One lane as `height` bar rows, labelled on the middle one, then a row of notes.
 fn lane_rows(
-    threads: &[(Role, ThreadPrio)],
-    lanes: &[Lane],
+    (role, t): (Role, ThreadPrio),
+    lane: &Lane,
     scale: Scale,
     height: u16,
 ) -> Vec<Line<'static>> {
-    let mut rows = Vec::new();
-    for ((role, t), lane) in threads.iter().zip(lanes) {
-        let label = format!("{:<7}tid {} p{}", role.label(), t.tid, t.priority);
-        let label = Span::styled(
-            clean(&format!("{label:<w$.w$}", w = LABEL - 1)) + " ",
-            Style::new().add_modifier(Modifier::BOLD),
-        );
-        let states = scale.states(&lane.segments);
-        let bar: Vec<Cell> = states
-            .iter()
-            .map(|s| s.map_or((' ', Style::new()), glyph))
-            .collect();
-        for y in 0..height {
+    let label = format!("{:<7}tid {} p{}", role.label(), t.tid, t.priority);
+    let label = Span::styled(
+        clean(&format!("{label:<w$.w$}", w = LABEL - 1)) + " ",
+        Style::new().add_modifier(Modifier::BOLD),
+    );
+    let states = scale.states(&lane.segments);
+    let bar: Vec<Cell> = states
+        .iter()
+        .map(|s| s.map_or((' ', Style::new()), glyph))
+        .collect();
+    let mut rows: Vec<Line> = (0..height)
+        .map(|y| {
             let left = if y == height / 2 {
                 label.clone()
             } else {
                 pad()
             };
-            rows.push(row(left, bar.clone()));
-        }
-        rows.push(row(pad(), scale.notes(&lane.segments, &states)));
-    }
+            row(left, bar.clone())
+        })
+        .collect();
+    rows.push(row(pad(), scale.notes(&lane.segments, &states)));
     rows
 }
 

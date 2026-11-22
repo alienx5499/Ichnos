@@ -154,7 +154,7 @@ fn timeline_draws_the_three_lanes_and_the_inversion() {
 
 #[test]
 fn timeline_snapshot_and_small_terminal() {
-    let (_, buffer) = timeline(140, 36);
+    let (_, buffer) = timeline(160, 45);
     let out = text(&buffer);
     assert!(out.contains("priority change"), "{out}");
     // `cargo test -p ichnos-cli snapshot -- --nocapture` prints the screen
@@ -162,6 +162,59 @@ fn timeline_snapshot_and_small_terminal() {
     let small = text(&timeline(100, 30).1);
     eprintln!("{small}");
     assert!(small.contains("medium tid 3 p20"), "{small}");
+    let least = text(&timeline(60, 15).1);
+    assert!(
+        least.contains("medium tid 3 p20") && least.contains("ms"),
+        "{least}"
+    );
+}
+
+/// Each lane's label row, bar rows and first bar row, in screen order.
+fn lanes_on(buffer: &Buffer) -> Vec<(u16, u16, u16)> {
+    let width = buffer.area.width;
+    let cells = |y: u16, from: u16, to: u16| -> String {
+        (from..to).map(|x| buffer[(x, y)].symbol()).collect()
+    };
+    // the bar starts after the 20 label columns and the border
+    let bar = |y: u16| cells(y, 21, width - 1);
+    let bare = |y: u16| cells(y, 1, 21).trim().is_empty();
+    let labels = ["high   tid 4 p30", "low    tid 2 p10", "medium tid 3 p20"];
+    let rows = (0..buffer.area.height).map(|y| (y, cells(y, 1, 21)));
+    let found: Vec<u16> = rows
+        .filter(|(_, l)| labels.iter().any(|label| l.starts_with(label)))
+        .map(|(y, _)| y)
+        .collect();
+    assert_eq!(found.len(), labels.len(), "{}", text(buffer));
+    found
+        .into_iter()
+        .map(|y| {
+            let same = |r: u16| bare(r) && bar(r) == bar(y);
+            let up = (1..=y).take_while(|k| same(y - k)).count() as u16;
+            let down = (1..).take_while(|k| same(y + k)).count() as u16;
+            (y, up + down + 1, y - up)
+        })
+        .collect()
+}
+
+#[test]
+fn timeline_lanes_fill_the_height_with_labels_on_the_middle_row() {
+    for (w, h, min_bar) in [(100, 30, 3), (200, 60, 8)] {
+        let (_, buffer) = timeline(w, h);
+        let out = text(&buffer);
+        let lanes = lanes_on(&buffer);
+        for &(label, rows, top) in &lanes {
+            assert!(rows >= min_bar, "{w}x{h} bar of {rows}\n{out}");
+            assert_eq!(label - top, rows / 2, "{w}x{h} label off centre\n{out}");
+        }
+        // from the first bar to the last row of notes, over half the view
+        let (_, rows, _) = lanes[2];
+        let span = lanes[2].2 + rows + 1 - lanes[0].2;
+        let inner = h - 3 - 1 - 2;
+        assert!(
+            span * 2 > inner,
+            "{w}x{h} lanes span {span} of {inner}\n{out}"
+        );
+    }
 }
 
 #[test]
