@@ -114,6 +114,9 @@ enum Command {
         /// Gate the trace against this baseline JSON file.
         #[arg(long)]
         baseline: Option<PathBuf>,
+        /// Skip the logo at start and exit.
+        #[arg(long)]
+        no_splash: bool,
         #[command(flatten)]
         rules: GateArgs,
         #[command(flatten)]
@@ -240,6 +243,7 @@ fn run(cli: Cli) -> Result<ExitCode> {
             trace,
             compare,
             baseline,
+            no_splash,
             rules,
             analysis,
         } => {
@@ -249,6 +253,7 @@ fn run(cli: Cli) -> Result<ExitCode> {
                 baseline.as_deref(),
                 &rules.options(),
                 &analysis.config(),
+                no_splash,
             )?;
             Ok(ExitCode::SUCCESS)
         }
@@ -266,5 +271,19 @@ mod tests {
             panic!("not a gate command");
         };
         assert_eq!(rules.options(), GateOptions::default());
+    }
+
+    #[cfg(feature = "tui")]
+    #[test]
+    fn tui_splash_is_on_unless_no_splash() {
+        let no_splash = |args: &[&str]| {
+            let cli = Cli::try_parse_from([&["ichnos", "tui", "a.kev"], args].concat()).unwrap();
+            let Command::Tui { no_splash, .. } = cli.command else {
+                panic!("not a tui command");
+            };
+            no_splash
+        };
+        assert!(!no_splash(&[]));
+        assert!(no_splash(&["--no-splash"]));
     }
 }

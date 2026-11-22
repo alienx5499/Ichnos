@@ -18,13 +18,15 @@ mod app;
 mod help;
 mod input;
 mod layout;
+mod logo;
 mod scale;
+mod splash;
 mod tabs;
 mod timeline;
 mod view;
 
 use crate::{gate, load};
-use anyhow::{bail, Result};
+use anyhow::{anyhow, bail, Result};
 use app::App;
 use ichnos_core::{Baseline, Config, GateOptions, Lane, LaneBuilder, Summary, ThreadKey};
 use ratatui::crossterm::event::{self, DisableMouseCapture, EnableMouseCapture};
@@ -36,17 +38,60 @@ use std::io::IsTerminal;
 use std::path::Path;
 
 /// `compare` builds the baseline from a second trace; `baseline` reads one.
-/// `options` are the `ichnos gate` rules for the Gate tab.
+/// `options` are the `ichnos gate` rules for the Gate tab. `no_splash`
+/// skips the logo at start and exit.
 pub fn run(
     trace: &Path,
     compare: Option<&Path>,
     baseline: Option<&Path>,
     options: &GateOptions,
     config: &Config,
+    no_splash: bool,
 ) -> Result<()> {
     if !std::io::stdout().is_terminal() {
         bail!("tui needs a terminal on stdout; use `ichnos report` for piped output");
     }
+    let logo = splash::logo(no_splash);
+    // try_init also installs a panic hook that restores the terminal; a
+    // failure half way (raw mode on, no alternate screen) is undone here.
+    let mut terminal = ratatui::try_init().map_err(|err| {
+        ratatui::restore();
+        err
+    })?;
+    let mouse = capture_mouse();
+    let name = trace.file_name().map_or_else(
+        || trace.display().to_string(),
+        |n| n.to_string_lossy().into_owned(),
+    );
+    // the trace loads while the splash plays
+    let result = std::thread::scope(|scope| {
+        let job = scope.spawn(|| new_app(trace, compare, baseline, options, config));
+        if let Some(logo) = &logo {
+            splash::intro(&mut terminal, logo, &name, || job.is_finished())?;
+        }
+        let app = job
+            .join()
+            .map_err(|_| anyhow!("reading the trace panicked"))??;
+        event_loop(&mut terminal, trace, app)?;
+        match &logo {
+            Some(logo) => splash::outro(&mut terminal, logo, &name),
+            None => Ok(()),
+        }
+    });
+    if mouse {
+        release_mouse();
+    }
+    ratatui::restore();
+    result
+}
+
+fn new_app(
+    trace: &Path,
+    compare: Option<&Path>,
+    baseline: Option<&Path>,
+    options: &GateOptions,
+    config: &Config,
+) -> Result<App> {
     let summary = load::summarize(trace, config)?;
     let base = match (compare, baseline) {
         (Some(path), _) => Some(load::new_baseline(
@@ -57,20 +102,7 @@ pub fn run(
         (None, None) => None,
     };
     let checks = base.map(|b| checks(&b, &summary, options));
-    let app = App::new(trace.display().to_string(), summary, checks);
-    // try_init also installs a panic hook that restores the terminal; a
-    // failure half way (raw mode on, no alternate screen) is undone here.
-    let mut terminal = ratatui::try_init().map_err(|err| {
-        ratatui::restore();
-        err
-    })?;
-    let mouse = capture_mouse();
-    let result = event_loop(&mut terminal, trace, app);
-    if mouse {
-        release_mouse();
-    }
-    ratatui::restore();
-    result
+    Ok(App::new(trace.display().to_string(), summary, checks))
 }
 
 /// The Gate tab's rows: the one viewed trace gated against `base`.
