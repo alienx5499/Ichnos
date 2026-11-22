@@ -1,0 +1,90 @@
+// Copyright (c) 2026, Prabal Patra. All rights reserved.
+//
+// Licensed under the Apache License, Version 2.0 (the "License");
+// you may not use this file except in compliance with the License.
+// You may obtain a copy of the License at
+//
+//     http://www.apache.org/licenses/LICENSE-2.0
+//
+// Unless required by applicable law or agreed to in writing, software
+// distributed under the License is distributed on an "AS IS" BASIS,
+// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+// See the License for the specific language governing permissions and
+// limitations under the License.
+
+//! Where each part of the screen goes for a terminal size. Drawing and key
+//! handling both read it, so the page size matches what is on screen.
+
+use super::app::{App, Tab};
+use super::tabs;
+use ratatui::layout::{Constraint, Layout, Rect};
+use ratatui::widgets::Paragraph;
+
+/// The smallest terminal the screens fit in.
+pub const MIN_WIDTH: u16 = 60;
+pub const MIN_HEIGHT: u16 = 15;
+pub const TOO_SMALL: &str = "terminal too small: need 60x15";
+/// The bordered tab bar.
+const HEAD: u16 = 3;
+/// The key hints.
+const FOOT: u16 = 1;
+/// A table's borders and header row.
+const TABLE_CHROME: u16 = 3;
+
+pub fn too_small(area: Rect) -> bool {
+    area.width < MIN_WIDTH || area.height < MIN_HEIGHT
+}
+
+/// The tab bar, the tab's body and the key hints.
+pub fn screen(area: Rect) -> [Rect; 3] {
+    Layout::vertical([
+        Constraint::Length(HEAD),
+        Constraint::Min(0),
+        Constraint::Length(FOOT),
+    ])
+    .areas(area)
+}
+
+/// `area` split into the rest and a bottom pane as tall as `pane`'s
+/// wrapped text and borders, but at most half of `area`.
+pub fn split_bottom(area: Rect, pane: Option<&Paragraph>) -> (Rect, Option<Rect>) {
+    let Some(pane) = pane else {
+        return (area, None);
+    };
+    let lines = u16::try_from(pane.line_count(area.width)).unwrap_or(u16::MAX);
+    let [top, bottom] = Layout::vertical([
+        Constraint::Min(0),
+        Constraint::Length(lines.min(area.height / 2)),
+    ])
+    .areas(area);
+    (top, Some(bottom))
+}
+
+/// `area` split into a table of `rows` rows on top and the rest.
+pub fn split_table(area: Rect, rows: usize) -> [Rect; 2] {
+    let height = u16::try_from(rows)
+        .unwrap_or(u16::MAX)
+        .saturating_add(TABLE_CHROME);
+    Layout::vertical([Constraint::Length(height), Constraint::Min(0)]).areas(area)
+}
+
+/// The current tab's table within the body.
+pub fn table(body: Rect, app: &App) -> Rect {
+    match app.tab {
+        Tab::Inversions => split_bottom(body, tabs::inversions::pane(app).as_ref()).0,
+        Tab::Latency => split_table(body, app.latency().len())[0],
+        Tab::Threads => body,
+        Tab::Gate => split_bottom(body, tabs::gate::pane(app).as_ref()).0,
+    }
+}
+
+/// The table rows on screen for a terminal of `size`: the page step.
+pub fn page(size: Rect, app: &App) -> usize {
+    let [_, body, _] = screen(size);
+    visible_rows(table(body, app)).max(1)
+}
+
+/// Table rows that fit in a bordered table of `area`.
+pub fn visible_rows(area: Rect) -> usize {
+    usize::from(area.height.saturating_sub(TABLE_CHROME))
+}

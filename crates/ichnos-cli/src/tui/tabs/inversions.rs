@@ -16,25 +16,30 @@
 
 use crate::report::{inversion_row, totals_title, INVERSION_HEADER};
 use crate::tui::app::App;
+use crate::tui::layout::split_bottom;
 use crate::tui::timeline;
 use crate::tui::view::grid;
-use ratatui::layout::{Constraint, Layout, Rect};
-use ratatui::text::Line;
-use ratatui::widgets::{Block, Paragraph};
+use ratatui::layout::Rect;
+use ratatui::widgets::{Block, Paragraph, Wrap};
 use ratatui::Frame;
+
+/// The selected inversion in words, when the detail pane is open.
+pub fn pane(app: &App) -> Option<Paragraph<'static>> {
+    let s = &app.summary;
+    let i = s.inversions.get(app.row).filter(|_| app.detail)?;
+    Some(
+        Paragraph::new(timeline::detail(i, &s.trace).join("\n"))
+            .wrap(Wrap { trim: true })
+            .block(Block::bordered().title(" Detail (Esc closes) ")),
+    )
+}
 
 pub fn draw(frame: &mut Frame, area: Rect, app: &App) {
     let s = &app.summary;
     let title = totals_title("Priority inversions", &s.inversion_totals);
     let rows = s.inversions.iter().map(|i| inversion_row(s, i));
-    let selected = s.inversions.get(app.row).filter(|_| app.detail);
-    let (table_area, detail_area) = match selected {
-        Some(_) => {
-            let [a, b] = Layout::vertical([Constraint::Min(0), Constraint::Length(7)]).areas(area);
-            (a, Some(b))
-        }
-        None => (area, None),
-    };
+    let pane = pane(app);
+    let (table_area, detail_area) = split_bottom(area, pane.as_ref());
     grid(
         frame,
         table_area,
@@ -43,14 +48,7 @@ pub fn draw(frame: &mut Frame, area: Rect, app: &App) {
         rows.collect(),
         app.row,
     );
-    if let (Some(i), Some(area)) = (selected, detail_area) {
-        let text: Vec<Line> = timeline::detail(i, &s.trace)
-            .into_iter()
-            .map(Line::from)
-            .collect();
-        frame.render_widget(
-            Paragraph::new(text).block(Block::bordered().title(" Detail (Esc closes) ")),
-            area,
-        );
+    if let (Some(pane), Some(area)) = (pane, detail_area) {
+        frame.render_widget(pane, area);
     }
 }

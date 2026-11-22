@@ -16,26 +16,37 @@
 //! trace text (thread and process names) cannot move the cursor or recolour.
 
 use super::app::{App, Tab};
-use super::{tabs, timeline};
+use super::{help, layout, tabs, timeline};
 use crate::doc::clean;
 use ichnos_core::Lane;
-use ratatui::layout::{Constraint, Layout, Rect};
+use ratatui::layout::{Constraint, Margin, Rect};
 use ratatui::style::{Color, Modifier, Style};
-use ratatui::widgets::{Block, Paragraph, Row, Table, TableState, Tabs};
+use ratatui::widgets::{
+    Block, Paragraph, Row, Scrollbar, ScrollbarOrientation, ScrollbarState, Table, TableState,
+    Tabs, Wrap,
+};
 use ratatui::Frame;
 
-const KEYS: &str = " Tab/1-4 switch   j/k move   Enter/t timeline   d detail   q quit";
-const TIMELINE_KEYS: &str = " Left/Right inversion   +/- zoom   Esc back   q quit";
+const KEYS: &str = " ? help   Tab/1-4 switch   j/k move   Enter/t timeline   d detail   q quit";
+const TIMELINE_KEYS: &str = " ? help   Left/Right inversion   +/- zoom   Esc back   q quit";
+
+/// The tab bar titles, `1 Inversions` and so on.
+pub(super) fn tab_titles() -> impl Iterator<Item = String> {
+    Tab::ALL
+        .iter()
+        .enumerate()
+        .map(|(i, t)| format!("{} {}", i + 1, t.title()))
+}
 
 /// `lanes` are the selected inversion's, once read; the timeline shows
 /// a loading line until then.
 pub fn draw(frame: &mut Frame, app: &App, lanes: Option<&[Lane]>) {
-    let [head, body, foot] = Layout::vertical([
-        Constraint::Length(3),
-        Constraint::Min(0),
-        Constraint::Length(1),
-    ])
-    .areas(frame.area());
+    if layout::too_small(frame.area()) {
+        let text = Paragraph::new(layout::TOO_SMALL).wrap(Wrap { trim: true });
+        frame.render_widget(text, frame.area());
+        return;
+    }
+    let [head, body, foot] = layout::screen(frame.area());
     let process = app
         .summary
         .process
@@ -43,12 +54,8 @@ pub fn draw(frame: &mut Frame, app: &App, lanes: Option<&[Lane]>) {
         .map_or("all processes".into(), |p| {
             format!("pid {} {}", p.pid, p.name.as_deref().unwrap_or("unnamed"))
         });
-    let tabs = Tab::ALL
-        .iter()
-        .enumerate()
-        .map(|(i, t)| format!("{} {}", i + 1, t.title()));
     frame.render_widget(
-        Tabs::new(tabs)
+        Tabs::new(tab_titles())
             .select(Tab::ALL.iter().position(|t| *t == app.tab))
             .highlight_style(Style::new().add_modifier(Modifier::REVERSED))
             .block(Block::bordered().title(clean(&format!(" ichnos: {} ({process}) ", app.title)))),
@@ -66,9 +73,14 @@ pub fn draw(frame: &mut Frame, app: &App, lanes: Option<&[Lane]>) {
         Paragraph::new(keys).style(Style::new().fg(Color::DarkGray)),
         foot,
     );
+    if app.help {
+        help::draw(frame, body);
+    }
 }
+
 /// A bordered table with columns as wide as their widest cell and the
 /// selected row highlighted; rows reading `FAIL` in the first cell are red.
+/// A scrollbar on the right border shows when the rows overflow.
 pub(super) fn grid(
     frame: &mut Frame,
     area: Rect,
@@ -87,6 +99,7 @@ pub(super) fn grid(
             Constraint::Length(widest.max(header[c].len()) as u16)
         })
         .collect();
+    let total = rows.len();
     let body = rows.into_iter().map(|r| {
         let style = match r.first().map(String::as_str) {
             Some("FAIL") => Style::new().fg(Color::Red),
@@ -100,6 +113,14 @@ pub(super) fn grid(
         .row_highlight_style(Style::new().add_modifier(Modifier::REVERSED));
     let mut state = TableState::default().with_selected(Some(row));
     frame.render_stateful_widget(table, area, &mut state);
+    if total > layout::visible_rows(area) {
+        let mut bar = ScrollbarState::new(total).position(row);
+        frame.render_stateful_widget(
+            Scrollbar::new(ScrollbarOrientation::VerticalRight),
+            area.inner(Margin::new(0, 1)),
+            &mut bar,
+        );
+    }
 }
 
 #[cfg(test)]

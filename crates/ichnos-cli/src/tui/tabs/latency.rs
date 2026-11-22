@@ -16,9 +16,10 @@
 
 use crate::report::{markers_title, stat_row, NO_MARKERS, STAT_HEADER};
 use crate::tui::app::App;
+use crate::tui::layout::split_table;
 use crate::tui::view::grid;
 use crate::units::ns;
-use ratatui::layout::{Constraint, Layout, Rect};
+use ratatui::layout::Rect;
 use ratatui::widgets::{Bar, BarChart, BarGroup, Block, Paragraph};
 use ratatui::Frame;
 
@@ -32,11 +33,7 @@ pub fn draw(frame: &mut Frame, area: Rect, app: &App) {
         );
         return;
     }
-    let [top, chart] = Layout::vertical([
-        Constraint::Length(stats.len() as u16 + 3),
-        Constraint::Min(0),
-    ])
-    .areas(area);
+    let [top, chart] = split_table(area, stats.len());
     let rows = stats.iter().map(|(name, st)| stat_row(name, st));
     grid(frame, top, &title, &STAT_HEADER, rows.collect(), app.row);
     // shortcut: percentiles of the selected metric; per-loop values are not in the Summary.

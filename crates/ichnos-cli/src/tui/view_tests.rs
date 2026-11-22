@@ -177,3 +177,64 @@ fn threads_screen_from_an_in_memory_summary() {
     assert!(out.contains("pf purge"), "{out}");
     assert!(out.contains("138.2 us"), "{out}");
 }
+
+#[test]
+fn help_popup_lists_the_keys_over_the_table() {
+    let out = screen(&bad().key(KeyCode::Char('?')));
+    assert!(out.contains("Keys (? or Esc closes)"), "{out}");
+    assert!(out.contains("PageUp, PageDown"), "{out}");
+    assert!(out.contains("Ctrl-C"), "{out}");
+    // the table still shows around the popup, and the footer names ?
+    assert!(out.contains("Priority inversions"), "{out}");
+    assert!(screen(&bad()).contains("? help"));
+}
+
+#[test]
+fn small_terminal_shows_the_minimum_size() {
+    for (w, h) in [(59, 30), (100, 14), (20, 5)] {
+        let out = text(&render(&bad(), None, w, h));
+        assert!(out.contains("terminal too small"), "{w}x{h}\n{out}");
+    }
+    let out = text(&render(&bad(), None, 60, 15));
+    assert!(out.contains("Priority inversions"), "{out}");
+}
+
+#[test]
+fn long_table_gets_a_scrollbar_and_keeps_the_selection_visible() {
+    // 16 inversions do not fit in 20 rows: the table scrolls to the last
+    let app = bad().key(KeyCode::End);
+    let buffer = render(&app, None, 120, 20);
+    let out = text(&buffer);
+    let edge = |b: &Buffer, y: u16| b[(119, y)].symbol().to_string();
+    assert!((4..18).any(|y| edge(&buffer, y) == "█"), "{out}");
+    let last = crate::units::ns(app.summary.inversions[15].duration_ns);
+    let selected = (4..18).find(|&y| buffer[(1, y)].modifier.contains(Modifier::REVERSED));
+    assert!(selected.is_some(), "{out}");
+    assert!(out
+        .lines()
+        .nth(usize::from(selected.unwrap()))
+        .unwrap()
+        .contains(&last));
+    // a table that fits has a plain border
+    let fits = render(&bad(), None, 120, 32);
+    assert!((4..30).all(|y| edge(&fits, y) == "│"), "{}", text(&fits));
+}
+
+#[test]
+fn detail_pane_fits_its_text_and_wraps_at_narrow_widths() {
+    let app = bad().key(KeyCode::Char('d'));
+    let top = |out: &str| out.lines().position(|l| l.contains("Detail (Esc")).unwrap();
+    // five lines and two borders above the footer at 120x32
+    let wide = screen(&app);
+    assert_eq!(top(&wide), 32 - 1 - 7, "{wide}");
+    // wrapped at 60 columns it takes more rows, and loses no words
+    let narrow = text(&render(&app, None, 60, 32));
+    assert!(top(&narrow) < top(&wide), "{narrow}");
+    assert!(
+        narrow.contains("cpu 0") && narrow.contains("trace start"),
+        "{narrow}"
+    );
+    // capped at half the body on a short screen
+    let short = text(&render(&app, None, 60, 15));
+    assert!(top(&short) >= 3 + 11 / 2, "{short}");
+}

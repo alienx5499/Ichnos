@@ -15,6 +15,8 @@
 //! `ichnos tui`: one trace in a terminal viewer, optionally gated.
 
 mod app;
+mod help;
+mod layout;
 mod scale;
 mod tabs;
 mod timeline;
@@ -25,6 +27,7 @@ use anyhow::{bail, Result};
 use app::App;
 use ichnos_core::{Baseline, Config, GateOptions, Lane, LaneBuilder, Summary, ThreadKey};
 use ratatui::crossterm::event::{self, Event, KeyCode, KeyEventKind, KeyModifiers};
+use ratatui::layout::Rect;
 use ratatui::DefaultTerminal;
 use std::collections::HashMap;
 use std::io::IsTerminal;
@@ -116,6 +119,8 @@ fn event_loop(terminal: &mut DefaultTerminal, trace: &Path, mut app: App) -> Res
                 break;
             }
             if key.kind == KeyEventKind::Press {
+                let size = terminal.size()?;
+                app.page = layout::page(Rect::new(0, 0, size.width, size.height), &app);
                 app = app.key(key.code);
             }
         }

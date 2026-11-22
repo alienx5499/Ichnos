@@ -17,10 +17,21 @@
 use crate::doc::clean;
 use crate::gate;
 use crate::tui::app::App;
+use crate::tui::layout::split_bottom;
 use crate::tui::view::grid;
-use ratatui::layout::{Constraint, Layout, Rect};
+use ratatui::layout::Rect;
 use ratatui::widgets::{Block, Paragraph, Wrap};
 use ratatui::Frame;
+
+/// The selected check's full message; the table cuts it at the screen edge.
+pub fn pane(app: &App) -> Option<Paragraph<'static>> {
+    let line = app.gate.as_ref()?.get(app.row)?;
+    Some(
+        Paragraph::new(clean(&line.message))
+            .wrap(Wrap { trim: true })
+            .block(Block::bordered().title(format!(" {} ", line.name))),
+    )
+}
 
 pub fn draw(frame: &mut Frame, area: Rect, app: &App) {
     let Some(lines) = &app.gate else {
@@ -32,8 +43,8 @@ pub fn draw(frame: &mut Frame, area: Rect, app: &App) {
         return;
     };
     let title = format!("Gate: {}", gate::verdict_words(gate::verdict(lines)));
-    // the detail column is cut at the screen edge; the selected one wraps below
-    let [top, bottom] = Layout::vertical([Constraint::Min(0), Constraint::Length(5)]).areas(area);
+    let pane = pane(app);
+    let (top, bottom) = split_bottom(area, pane.as_ref());
     grid(
         frame,
         top,
@@ -42,12 +53,7 @@ pub fn draw(frame: &mut Frame, area: Rect, app: &App) {
         gate::rows(lines),
         app.row,
     );
-    if let Some(line) = lines.get(app.row) {
-        frame.render_widget(
-            Paragraph::new(clean(&line.message))
-                .wrap(Wrap { trim: true })
-                .block(Block::bordered().title(format!(" {} ", line.name))),
-            bottom,
-        );
+    if let (Some(pane), Some(area)) = (pane, bottom) {
+        frame.render_widget(pane, area);
     }
 }
