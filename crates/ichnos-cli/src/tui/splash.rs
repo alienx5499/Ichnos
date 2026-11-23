@@ -14,7 +14,8 @@
 
 //! The logo drawn in at start and out at exit; any key or click skips it.
 
-use super::logo::{Cell, Logo, Splash, FRAME_MS, TEXT};
+use super::logo::{Cell, Logo, Splash, FRAME_MS, INTRO, SIDE, TEXT};
+use super::title::Title;
 use crate::doc::clean;
 use anyhow::Result;
 use ratatui::crossterm::event::{self, Event, KeyEventKind, MouseEventKind};
@@ -27,21 +28,44 @@ use ratatui::{DefaultTerminal, Frame};
 use std::time::{Duration, Instant};
 
 const FRAME: Duration = Duration::from_millis(FRAME_MS);
+/// Frames the finished logo stays before the viewer opens, about 0.4 s,
+/// so the last of the lettering is seen.
+const HOLD: u32 = 12;
 
-/// The logo to play, or none when `--no-splash`, `ICHNOS_NO_SPLASH` or
+/// The logo, and the lettering under it when both fit.
+pub struct Art {
+    pub logo: Logo,
+    pub title: Option<Title>,
+}
+
+/// The art to play, or none when `--no-splash`, `ICHNOS_NO_SPLASH` or
 /// `CI` is set or the terminal is smaller than the smallest logo.
-pub fn logo(no_splash: bool) -> Option<Logo> {
+pub fn art(no_splash: bool) -> Option<Art> {
     let set = |key| std::env::var(key).is_ok_and(|v| !v.is_empty() && v != "0");
     let off = no_splash || set("ICHNOS_NO_SPLASH") || set("CI");
     let (width, height) = terminal::size().ok()?;
     pick(off, width, height)
 }
 
-fn pick(off: bool, width: u16, height: u16) -> Option<Logo> {
+/// The largest logo with the lettering under it, else the largest logo
+/// with the plain name.
+fn pick(off: bool, width: u16, height: u16) -> Option<Art> {
     if off {
         return None;
     }
-    Logo::fitting(width, height)
+    let title = Title::load().filter(|t| t.width + 2 * SIDE <= width);
+    if let Some(t) = &title {
+        if let Some(logo) = Logo::fitting(width, height, below(Some(t))) {
+            return Some(Art { logo, title });
+        }
+    }
+    let logo = Logo::fitting(width, height, TEXT)?;
+    Some(Art { logo, title: None })
+}
+
+/// Rows under the logo: the lettering replaces the `ichnos` line.
+fn below(title: Option<&Title>) -> u16 {
+    title.map_or(TEXT, |t| TEXT - 1 + t.height)
 }
 
 /// A key press or a click.
@@ -53,11 +77,11 @@ fn skips(event: &Event) -> bool {
     }
 }
 
-/// Plays the start splash, then keeps the finished logo with a reading
-/// line until `ready`.
+/// Plays the start splash, holds the finished logo for `HOLD` frames, then
+/// keeps it with a reading line until `ready`.
 pub fn intro(
     terminal: &mut DefaultTerminal,
-    logo: &Logo,
+    art: &Art,
     name: &str,
     ready: impl Fn() -> bool,
 ) -> Result<()> {
@@ -65,12 +89,13 @@ pub fn intro(
     let mut skipped = false;
     loop {
         let frame = if skipped { u32::MAX } else { frames(start) };
-        let splash = Splash::intro(logo, frame);
-        let waiting = splash.finished();
+        let splash = Splash::intro(&art.logo, frame);
+        let waiting = frame >= INTRO - 1 + HOLD;
         if waiting && ready() {
             return Ok(());
         }
-        terminal.draw(|f| draw(f, &splash, name, waiting))?;
+        let title = art.title.as_ref();
+        terminal.draw(|f| draw(f, &splash, title, name, waiting))?;
         if event::poll(FRAME)? && skips(&event::read()?) {
             skipped = true;
         }
@@ -78,11 +103,12 @@ pub fn intro(
 }
 
 /// Plays the end splash; a key or click cuts it short.
-pub fn outro(terminal: &mut DefaultTerminal, logo: &Logo, name: &str) -> Result<()> {
+pub fn outro(terminal: &mut DefaultTerminal, art: &Art, name: &str) -> Result<()> {
     let start = Instant::now();
+    let title = art.title.as_ref();
     loop {
-        let splash = Splash::outro(logo, frames(start));
-        terminal.draw(|f| draw(f, &splash, name, false))?;
+        let splash = Splash::outro(&art.logo, frames(start));
+        terminal.draw(|f| draw(f, &splash, title, name, false))?;
         if splash.finished() || (event::poll(FRAME)? && skips(&event::read()?)) {
             return Ok(());
         }
@@ -95,42 +121,58 @@ fn frames(start: Instant) -> u32 {
     u32::try_from(start.elapsed().as_millis() / u128::from(FRAME_MS)).unwrap_or(u32::MAX)
 }
 
-/// The logo centred with `ichnos` and `name` under it, and a reading line
-/// when `waiting`. Cells off a shrunk screen are left out.
-pub fn draw(frame: &mut Frame, splash: &Splash, name: &str, waiting: bool) {
+/// The logo centred with the lettering (or `ichnos`) and `name` under it,
+/// and a reading line when `waiting`.
+pub fn draw(frame: &mut Frame, splash: &Splash, title: Option<&Title>, name: &str, waiting: bool) {
     let area = frame.area();
     let logo = splash.logo;
-    let left = area.x + area.width.saturating_sub(logo.width) / 2;
-    let top = area.y + area.height.saturating_sub(logo.height + TEXT) / 2;
-    let buffer = frame.buffer_mut();
-    for cell in splash.cells() {
-        let at = (left.saturating_add(cell.x), top.saturating_add(cell.y));
-        if let Some(c) = buffer.cell_mut(at) {
-            c.set_char(cell.ch).set_style(style(&cell));
-        }
-    }
+    let centre = |width: u16| area.x + area.width.saturating_sub(width) / 2;
+    let top = area.y + area.height.saturating_sub(logo.height + below(title)) / 2;
+    paint(frame, (centre(logo.width), top), &splash.cells());
     if !splash.titled() {
         return;
     }
+    let mut y = top.saturating_add(logo.height + 1);
+    if let Some(t) = title {
+        let cells: Vec<Cell> = t.cells(splash.title_frame()).copied().collect();
+        paint(frame, (centre(t.width), y), &cells);
+        y = y.saturating_add(t.height);
+    }
+    caption(frame, y, name, waiting, title.is_none());
+}
+
+/// Sets `cells` offset by `origin`; cells off a shrunk screen are left out.
+fn paint(frame: &mut Frame, (left, top): (u16, u16), cells: &[Cell]) {
+    let buffer = frame.buffer_mut();
+    for cell in cells {
+        let at = (left.saturating_add(cell.x), top.saturating_add(cell.y));
+        if let Some(c) = buffer.cell_mut(at) {
+            c.set_char(cell.ch).set_style(style(cell));
+        }
+    }
+}
+
+/// `ichnos` when `word` (the lettering spells it otherwise), `name` and,
+/// when `waiting`, a reading line, centred from row `y`.
+fn caption(frame: &mut Frame, y: u16, name: &str, waiting: bool, word: bool) {
+    let area = frame.area();
     let dim = Style::new().fg(Color::DarkGray);
-    let mut lines = vec![
-        Line::styled("ichnos", Style::new().add_modifier(Modifier::BOLD)),
-        Line::styled(clean(name), dim),
-    ];
+    let bold = Style::new().add_modifier(Modifier::BOLD);
+    let mut lines: Vec<Line> = word
+        .then(|| Line::styled("ichnos", bold))
+        .into_iter()
+        .collect();
+    lines.push(Line::styled(clean(name), dim));
     if waiting {
         lines.push(Line::styled("reading trace...", dim));
     }
-    let text = Rect::new(
-        area.x,
-        top.saturating_add(logo.height + 1),
-        area.width,
-        TEXT - 1,
-    );
+    let text = Rect::new(area.x, y, area.width, TEXT - 1);
     frame.render_widget(Paragraph::new(lines).centered(), text.intersection(area));
 }
 
 fn style(cell: &Cell) -> Style {
-    cell.color.map_or_else(Style::new, |c| Style::new().fg(c))
+    let style = cell.color.map_or_else(Style::new, |c| Style::new().fg(c));
+    cell.bg.map_or(style, |c| style.bg(c))
 }
 
 #[cfg(test)]

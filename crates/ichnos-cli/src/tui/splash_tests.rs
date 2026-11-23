@@ -15,7 +15,7 @@
 //! Splash frames on a test backend.
 
 use super::*;
-use crate::tui::logo::{INTRO, OUTRO};
+use crate::tui::logo::{INTRO, OUTRO, TITLE_AT};
 use crate::tui::timeline::ORANGE;
 use ratatui::backend::TestBackend;
 use ratatui::buffer::Buffer;
@@ -25,13 +25,13 @@ use ratatui::crossterm::event::{
 use ratatui::Terminal;
 
 fn medium() -> Logo {
-    Logo::fitting(100, 30).unwrap()
+    Logo::fitting(100, 30, TEXT).unwrap()
 }
 
 fn render(splash: &Splash, waiting: bool) -> Buffer {
     let mut terminal = Terminal::new(TestBackend::new(100, 30)).unwrap();
     terminal
-        .draw(|f| draw(f, splash, "inversion-bad.kev", waiting))
+        .draw(|f| draw(f, splash, None, "inversion-bad.kev", waiting))
         .unwrap();
     terminal.backend().buffer().clone()
 }
@@ -52,7 +52,7 @@ fn inked(buffer: &Buffer) -> usize {
 
 #[test]
 fn the_largest_logo_that_fits_is_picked() {
-    let size = |w, h| Logo::fitting(w, h).map(|l| (l.width, l.height));
+    let size = |w, h| Logo::fitting(w, h, TEXT).map(|l| (l.width, l.height));
     assert_eq!(size(200, 50), Some((152, 36)));
     assert_eq!(size(100, 30), Some((93, 23)));
     assert_eq!(size(80, 24), Some((66, 16)));
@@ -166,7 +166,7 @@ fn the_end_dims_right_to_left() {
 #[test]
 fn every_size_decodes_all_its_frames() {
     for (w, h) in [(200, 50), (100, 30), (80, 24)] {
-        let logo = Logo::fitting(w, h).unwrap();
+        let logo = Logo::fitting(w, h, TEXT).unwrap();
         let last = Splash::intro(&logo, INTRO - 1).cells();
         assert!(last.iter().all(|c| c.x < logo.width && c.y < logo.height));
         assert!(last.iter().any(|c| c.color == Some(ORANGE)));
@@ -186,4 +186,45 @@ fn final_frame_snapshot() {
         .position(|l| l.contains("inversion-bad.kev"))
         .unwrap();
     assert_eq!(lines[name - 1].trim(), "ichnos");
+}
+
+#[test]
+fn the_lettering_goes_under_the_largest_logo_that_still_fits() {
+    let size = |w, h| pick(false, w, h).map(|a| (a.logo.width, a.title.is_some()));
+    assert_eq!(size(200, 55), Some((152, true)));
+    assert_eq!(size(200, 50), Some((93, true)));
+    assert_eq!(size(108, 32), Some((66, true)));
+    // too short for the small logo and the lettering: the plain name
+    assert_eq!(size(100, 30), Some((93, false)));
+    assert_eq!(size(80, 24), Some((66, false)));
+}
+
+#[test]
+fn the_lettering_wipes_in_under_the_logo_with_the_file_name() {
+    let art = pick(false, 108, 32).unwrap();
+    let screen = |frame| {
+        let mut terminal = Terminal::new(TestBackend::new(108, 32)).unwrap();
+        let splash = Splash::intro(&art.logo, frame);
+        terminal
+            .draw(|f| draw(f, &splash, art.title.as_ref(), "inversion-bad.kev", true))
+            .unwrap();
+        terminal.backend().buffer().clone()
+    };
+    let painted = |b: &Buffer| b.content.iter().filter(|c| c.bg != Color::Reset).count();
+    assert_eq!(
+        painted(&screen(TITLE_AT - 1)),
+        0,
+        "no lettering before the notch"
+    );
+    let last = screen(INTRO - 1);
+    assert!(
+        painted(&last) > 50,
+        "the lettering keeps its background colours"
+    );
+    let out = text(&last);
+    assert!(out.contains("inversion-bad.kev") && out.contains("reading trace..."));
+    assert!(
+        !out.contains("ichnos"),
+        "the lettering spells the name, no second word"
+    );
 }

@@ -23,6 +23,7 @@ mod scale;
 mod splash;
 mod tabs;
 mod timeline;
+mod title;
 mod view;
 
 use crate::{gate, load};
@@ -51,7 +52,7 @@ pub fn run(
     if !std::io::stdout().is_terminal() {
         bail!("tui needs a terminal on stdout; use `ichnos report` for piped output");
     }
-    let logo = splash::logo(no_splash);
+    let art = splash::art(no_splash);
     // try_init also installs a panic hook that restores the terminal; a
     // failure half way (raw mode on, no alternate screen) is undone here.
     let mut terminal = ratatui::try_init().map_err(|err| {
@@ -66,15 +67,15 @@ pub fn run(
     // the trace loads while the splash plays
     let result = std::thread::scope(|scope| {
         let job = scope.spawn(|| new_app(trace, compare, baseline, options, config));
-        if let Some(logo) = &logo {
-            splash::intro(&mut terminal, logo, &name, || job.is_finished())?;
+        if let Some(art) = &art {
+            splash::intro(&mut terminal, art, &name, || job.is_finished())?;
         }
         let app = job
             .join()
             .map_err(|_| anyhow!("reading the trace panicked"))??;
         event_loop(&mut terminal, trace, app)?;
-        match &logo {
-            Some(logo) => splash::outro(&mut terminal, logo, &name),
+        match &art {
+            Some(art) => splash::outro(&mut terminal, art, &name),
             None => Ok(()),
         }
     });

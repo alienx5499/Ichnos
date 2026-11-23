@@ -35,13 +35,13 @@ pub const INTRO: u32 = 27;
 /// The end splash in frames, about 0.4 s.
 pub const OUTRO: u32 = 12;
 /// The start frame the notch lights up at; the title shows from then on.
-const TITLE_AT: u32 = 16;
+pub const TITLE_AT: u32 = 16;
 /// End frames the title stays for.
 const OUT_TITLE: u32 = 4;
 /// Rows under the logo: a gap, `ichnos`, the file name, `reading trace...`.
 pub const TEXT: u16 = 4;
 /// Free columns each side and rows above and below.
-const SIDE: u16 = 2;
+pub const SIDE: u16 = 2;
 const END: u16 = 1;
 
 pub struct Logo {
@@ -107,13 +107,13 @@ impl Logo {
         })
     }
 
-    /// The largest logo that fits a `width` x `height` terminal with its
-    /// text and a margin; only that one is decoded.
-    pub fn fitting(width: u16, height: u16) -> Option<Self> {
+    /// The largest logo that fits a `width` x `height` terminal with
+    /// `below` rows of text under it and a margin; only that one is decoded.
+    pub fn fitting(width: u16, height: u16, below: u16) -> Option<Self> {
         let fits = |data: &&&[u8]| {
             split(data)
                 .and_then(|([head, ..], _)| size(head))
-                .is_some_and(|(w, h)| w + 2 * SIDE <= width && h + TEXT + 2 * END <= height)
+                .is_some_and(|(w, h)| w + 2 * SIDE <= width && h + below + 2 * END <= height)
         };
         SIZES.iter().find(fits).and_then(|data| Self::decode(data))
     }
@@ -126,6 +126,8 @@ pub struct Cell {
     pub ch: char,
     /// `None` keeps the terminal's own colour.
     pub color: Option<Color>,
+    /// The cell background, `None` for the terminal's own.
+    pub bg: Option<Color>,
 }
 
 /// One frame of the start splash, or of the end one when `outro`.
@@ -169,6 +171,15 @@ impl<'a> Splash<'a> {
         }
     }
 
+    /// Frames into the title's wipe; the end splash shows it whole.
+    pub fn title_frame(&self) -> u32 {
+        if self.outro {
+            u32::MAX
+        } else {
+            self.frame.saturating_sub(TITLE_AT)
+        }
+    }
+
     /// The non-blank cells of this frame, row by row.
     pub fn cells(&self) -> Vec<Cell> {
         let at = self.frame + if self.outro { INTRO } else { 0 };
@@ -181,6 +192,7 @@ impl<'a> Splash<'a> {
                 y: (i / width) as u16,
                 ch,
                 color,
+                bg: None,
             })
             .collect()
     }
