@@ -16,6 +16,10 @@
 //! Cells can hold text from the trace (process names, marker strings), so
 //! both renderers escape it: one record never spans or forges extra lines.
 
+/// Serialised as `{"kind": "table", "value": {...}}` for the browser page,
+/// which inserts cells as text, never as markup.
+#[derive(serde::Serialize)]
+#[serde(tag = "kind", content = "value", rename_all = "lowercase")]
 pub enum Block {
     Title(String),
     Heading(String),

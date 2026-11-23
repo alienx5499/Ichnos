@@ -21,7 +21,7 @@ use ichnos_core::{Inversion, InversionTotals, MarkerStats, Stats, Summary};
 use std::path::Path;
 
 /// Longer lists are cut so a PR comment stays readable; JSON has them all.
-pub(crate) const MAX_ROWS: usize = 20;
+pub const MAX_ROWS: usize = 20;
 
 pub fn report(path: &Path, s: &Summary) -> Vec<Block> {
     let mut out = vec![Block::Title(format!("ichnos report: {}", path.display()))];
@@ -85,7 +85,7 @@ fn inversions(s: &Summary) -> Vec<Block> {
 }
 
 /// The inversion table's columns, in the report and the TUI.
-pub(crate) const INVERSION_HEADER: [&str; 6] = [
+pub const INVERSION_HEADER: [&str; 6] = [
     "mutex",
     "owner",
     "waiter",
@@ -95,7 +95,7 @@ pub(crate) const INVERSION_HEADER: [&str; 6] = [
 ];
 
 /// One inversion as a row under `INVERSION_HEADER`.
-pub(crate) fn inversion_row(s: &Summary, i: &Inversion) -> Vec<String> {
+pub fn inversion_row(s: &Summary, i: &Inversion) -> Vec<String> {
     vec![
         hex(i.sync_p),
         owner(i),
@@ -107,7 +107,7 @@ pub(crate) fn inversion_row(s: &Summary, i: &Inversion) -> Vec<String> {
 }
 
 /// `Label: 3, worst 2.00 ms, total 5.00 ms`, or `Label: 0`.
-pub(crate) fn totals_title(label: &str, t: &InversionTotals) -> String {
+pub fn totals_title(label: &str, t: &InversionTotals) -> String {
     let mut title = format!("{label}: {}", t.count);
     if t.count > 0 {
         title += &format!(", worst {}, total {}", ns(t.worst_ns), ns(t.total_ns));
@@ -174,21 +174,21 @@ fn sem_stalls(s: &Summary) -> Vec<Block> {
     out
 }
 
-pub(crate) fn more(len: usize) -> Option<Block> {
+pub fn more(len: usize) -> Option<Block> {
     (len > MAX_ROWS)
         .then(|| Block::Line(format!("... {} more (see --format json)", len - MAX_ROWS)))
 }
 
 /// The marker latency heading; the viewer's Latency tab shows it too.
-pub(crate) fn markers_title(m: &MarkerStats) -> String {
+pub fn markers_title(m: &MarkerStats) -> String {
     format!(
         "Marker latency: {} loops, {} deadline misses",
         m.loops, m.deadline_misses
     )
 }
 
-pub(crate) const NO_MARKERS: &str = "no latency markers in this trace";
-pub(crate) const STAT_HEADER: [&str; 6] = ["metric", "count", "p50", "p90", "p99", "max"];
+pub const NO_MARKERS: &str = "no latency markers in this trace";
+pub const STAT_HEADER: [&str; 6] = ["metric", "count", "p50", "p90", "p99", "max"];
 
 fn markers(s: &Summary) -> Vec<Block> {
     let m = &s.markers;
@@ -209,7 +209,7 @@ fn markers(s: &Summary) -> Vec<Block> {
     out
 }
 
-pub(crate) fn stat_row(name: &str, st: &Stats) -> Vec<String> {
+pub fn stat_row(name: &str, st: &Stats) -> Vec<String> {
     vec![
         name.into(),
         st.count.to_string(),

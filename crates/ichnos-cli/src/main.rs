@@ -19,21 +19,17 @@
 mod chrome;
 mod ci;
 mod commands;
-mod describe;
-mod doc;
 mod export;
-mod gate;
 mod inversion_lines;
-mod load;
 mod mcp;
-mod report;
-mod report_ipc;
-mod report_waits;
+// the library's tests use the rest of the builder
 #[cfg(test)]
+#[allow(dead_code)]
 mod test_summary;
 #[cfg(feature = "tui")]
 mod tui;
-mod units;
+
+use ichnos_cli::{describe, doc, gate, load, report, units};
 
 use anyhow::Result;
 use clap::{Args, Parser, Subcommand, ValueEnum};
