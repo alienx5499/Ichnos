@@ -227,3 +227,53 @@ fn the_lettering_wipes_in_under_the_logo_with_the_file_name() {
         "the lettering spells the name, no second word"
     );
 }
+
+#[test]
+fn each_run_fills_the_paw_with_new_glyphs_but_keeps_its_shape() {
+    let shape = |cells: &[Cell]| {
+        cells
+            .iter()
+            .map(|c| (c.x, c.y, c.color))
+            .collect::<Vec<_>>()
+    };
+    let glyphs = |cells: &[Cell]| cells.iter().map(|c| c.ch).collect::<String>();
+    let plain = medium();
+    let runs: Vec<Logo> = (0..4).map(|_| medium().scrambled()).collect();
+    let base = Splash::intro(&plain, INTRO - 1).cells();
+    let firsts: Vec<Vec<Cell>> = runs
+        .iter()
+        .map(|l| Splash::intro(l, INTRO - 1).cells())
+        .collect();
+    for cells in &firsts {
+        assert_eq!(shape(cells), shape(&base), "same cells, same colours");
+        // edges, blocks and rails stay as rendered
+        for (c, b) in cells.iter().zip(&base) {
+            if "|/\\━█▀▄─".contains(b.ch) {
+                assert_eq!(c.ch, b.ch);
+            }
+        }
+    }
+    assert!(
+        firsts.iter().any(|c| glyphs(c) != glyphs(&base)),
+        "the fill changes"
+    );
+    assert!(
+        firsts.windows(2).any(|w| glyphs(&w[0]) != glyphs(&w[1])),
+        "and differs between runs"
+    );
+    // within a run a cell keeps its stand-in from frame to frame
+    let at = |l: &Logo, f| {
+        Splash::intro(l, f)
+            .cells()
+            .into_iter()
+            .map(|c| ((c.x, c.y), c.ch))
+            .collect::<std::collections::HashMap<_, _>>()
+    };
+    let (plain_a, plain_b) = (at(&plain, INTRO - 2), at(&plain, INTRO - 1));
+    let (run_a, run_b) = (at(&runs[0], INTRO - 2), at(&runs[0], INTRO - 1));
+    for (xy, ch) in &plain_a {
+        if plain_b.get(xy) == Some(ch) {
+            assert_eq!(run_a[xy], run_b[xy]);
+        }
+    }
+}

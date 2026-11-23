@@ -21,6 +21,8 @@
 //! glyph index, colour index (0 for the terminal's own colour).
 
 use ratatui::style::Color;
+use std::collections::hash_map::RandomState;
+use std::hash::BuildHasher;
 
 /// Largest first.
 const SIZES: [&[u8]; 3] = [
@@ -50,6 +52,23 @@ pub struct Logo {
     /// The start frames then the end ones, each `width * height` cells of
     /// glyph and colour, `None` for the terminal's own colour.
     frames: Vec<Vec<(char, Option<Color>)>>,
+    /// Picks each fill glyph's stand-in, new every run; `None` keeps the
+    /// rendered glyphs.
+    fill: Option<RandomState>,
+}
+
+/// Fill glyphs and others of about the same ink, so a swap keeps the
+/// relief's shading; edges, blocks and rails are never swapped.
+fn pool(ch: char) -> Option<&'static [char]> {
+    Some(match ch {
+        '@' => &['@', '&', '$', '8', 'B', 'W'],
+        '#' => &['#', 'H', '0', 'N', 'X'],
+        '%' => &['%', '*', 'x', 'o', '='],
+        '+' => &['+', '=', '~', '*'],
+        ':' => &[':', ';', ','],
+        '·' => &['·', '.', ','],
+        _ => return None,
+    })
 }
 
 /// The header's three lines and the run bytes after them.
@@ -104,7 +123,25 @@ impl Logo {
             width,
             height,
             frames,
+            fill: None,
         })
+    }
+
+    /// The same logo with its fill glyphs swapped for random ones of the
+    /// same ink, fixed per cell so nothing flickers.
+    pub fn scrambled(self) -> Self {
+        Self {
+            fill: Some(RandomState::new()),
+            ..self
+        }
+    }
+
+    /// The glyph cell `i` shows in place of `ch`.
+    fn glyph(&self, i: usize, ch: char) -> char {
+        match (&self.fill, pool(ch)) {
+            (Some(state), Some(pool)) => pool[state.hash_one(i) as usize % pool.len()],
+            _ => ch,
+        }
     }
 
     /// The largest logo that fits a `width` x `height` terminal with
@@ -190,7 +227,7 @@ impl<'a> Splash<'a> {
             .map(|(i, &(ch, color))| Cell {
                 x: (i % width) as u16,
                 y: (i / width) as u16,
-                ch,
+                ch: self.logo.glyph(i, ch),
                 color,
                 bg: None,
             })

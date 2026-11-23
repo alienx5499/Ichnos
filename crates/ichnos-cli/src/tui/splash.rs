@@ -54,13 +54,17 @@ fn pick(off: bool, width: u16, height: u16) -> Option<Art> {
         return None;
     }
     let title = Title::load().filter(|t| t.width + 2 * SIDE <= width);
-    if let Some(t) = &title {
-        if let Some(logo) = Logo::fitting(width, height, below(Some(t))) {
-            return Some(Art { logo, title });
-        }
-    }
-    let logo = Logo::fitting(width, height, TEXT)?;
-    Some(Art { logo, title: None })
+    let with_title = title
+        .as_ref()
+        .and_then(|t| Logo::fitting(width, height, below(Some(t))));
+    let (logo, title) = match with_title {
+        Some(logo) => (logo, title),
+        None => (Logo::fitting(width, height, TEXT)?, None),
+    };
+    Some(Art {
+        logo: logo.scrambled(),
+        title,
+    })
 }
 
 /// Rows under the logo: the lettering replaces the `ichnos` line.
