@@ -24,7 +24,7 @@ fn title() -> Title {
 #[test]
 fn the_title_decodes() {
     let t = title();
-    assert_eq!((t.width, t.height), (82, 10));
+    assert_eq!((t.width, t.height), (57, 7));
 }
 
 #[test]

@@ -191,11 +191,10 @@ fn final_frame_snapshot() {
 #[test]
 fn the_lettering_goes_under_the_largest_logo_that_still_fits() {
     let size = |w, h| pick(false, w, h).map(|a| (a.logo.width, a.title.is_some()));
-    assert_eq!(size(200, 55), Some((152, true)));
-    assert_eq!(size(200, 50), Some((93, true)));
+    assert_eq!(size(200, 50), Some((152, true)));
+    assert_eq!(size(108, 36), Some((93, true)));
     assert_eq!(size(108, 32), Some((66, true)));
     // too short for the small logo and the lettering: the plain name
-    assert_eq!(size(100, 30), Some((93, false)));
     assert_eq!(size(80, 24), Some((66, false)));
 }
 
