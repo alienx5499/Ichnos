@@ -197,6 +197,11 @@ fn message(err: &anyhow::Error) -> String {
     parts.join(": ")
 }
 
+/// Gate findings become GitHub annotations when running in Actions.
+fn in_github_actions() -> bool {
+    std::env::var("GITHUB_ACTIONS").is_ok_and(|v| v == "true")
+}
+
 fn run(cli: Cli) -> Result<ExitCode> {
     match cli.command {
         Command::Report {
@@ -216,18 +221,14 @@ fn run(cli: Cli) -> Result<ExitCode> {
             rules,
             junit,
             analysis,
-        } => {
-            let annotate = std::env::var("GITHUB_ACTIONS").is_ok_and(|v| v == "true");
-            let config = analysis.config();
-            cmd_gate(
-                &traces,
-                &baseline,
-                &rules.options(),
-                junit.as_deref(),
-                annotate,
-                &config,
-            )
-        }
+        } => cmd_gate(
+            &traces,
+            &baseline,
+            &rules.options(),
+            junit.as_deref(),
+            in_github_actions(),
+            &analysis.config(),
+        ),
         Command::Export {
             trace,
             format: ExportFormat::Chrome,

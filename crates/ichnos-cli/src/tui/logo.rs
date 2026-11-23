@@ -90,7 +90,8 @@ fn size(head: &str) -> Option<(u16, u16)> {
     Some((numbers.next()?.ok()?, numbers.next()?.ok()?))
 }
 
-fn hex(text: &str) -> Option<Color> {
+/// A `rrggbb` palette entry.
+pub(super) fn hex(text: &str) -> Option<Color> {
     let v = u32::from_str_radix(text, 16).ok()?;
     Some(Color::Rgb((v >> 16) as u8, (v >> 8) as u8, v as u8))
 }

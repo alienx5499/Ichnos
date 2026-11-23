@@ -19,7 +19,7 @@
 //! glyph rows, the foreground rows and the background rows, each colour row
 //! a palette index per cell or `.` for none.
 
-use super::logo::{Cell, INTRO, TITLE_AT};
+use super::logo::{hex, Cell, INTRO, TITLE_AT};
 use ratatui::style::Color;
 
 const DATA: &str = include_str!("logo/title.txt");
@@ -32,11 +32,6 @@ pub struct Title {
     pub height: u16,
     /// The non-blank cells, row by row.
     cells: Vec<Cell>,
-}
-
-fn hex(text: &str) -> Option<Color> {
-    let v = u32::from_str_radix(text, 16).ok()?;
-    Some(Color::Rgb((v >> 16) as u8, (v >> 8) as u8, v as u8))
 }
 
 /// One colour row's entries; `None` where a cell has no colour.
