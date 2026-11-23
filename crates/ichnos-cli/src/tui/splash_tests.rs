@@ -16,6 +16,7 @@
 
 use super::*;
 use crate::tui::logo::{INTRO, OUTRO};
+use crate::tui::timeline::ORANGE;
 use ratatui::backend::TestBackend;
 use ratatui::buffer::Buffer;
 use ratatui::crossterm::event::{
@@ -62,57 +63,58 @@ fn the_largest_logo_that_fits_is_picked() {
 }
 
 #[test]
-fn the_outline_draws_in_then_the_logo_and_name_show() {
+fn the_claw_rises_in_then_the_logo_and_name_show() {
     let logo = medium();
-    let early = render(&Splash::intro(&logo, 2), false);
+    let early = render(&Splash::intro(&logo, 6), false);
     let last = render(&Splash::intro(&logo, INTRO - 1), false);
     let out = text(&last);
+    // the light has only reached the left: a few cells, all on the left
     assert!(
         inked(&early) > 0 && inked(&early) * 3 < inked(&last),
         "{}",
         text(&early)
     );
+    let right = |b: &Buffer| {
+        (60..100)
+            .flat_map(|x| (0..30).map(move |y| (x, y)))
+            .filter(|&p| b[p].symbol() != " ")
+            .count()
+    };
+    assert_eq!(right(&early), 0, "{}", text(&early));
     assert!(!text(&early).contains("ichnos"));
     assert!(
         out.contains("ichnos") && out.contains("inversion-bad.kev"),
         "{out}"
     );
     assert!(!out.contains("reading trace"));
-    // the three lines draw first: the far left of each is in early on
-    let early = text(&early);
-    let left: Vec<String> = early.lines().map(|l| l.chars().take(8).collect()).collect();
-    assert!(
-        left.iter().any(|l| l.contains('─') || l.contains('│')),
-        "{left:?}"
-    );
+    // the lines are drawn in from the left first
+    assert!(text(&early).contains('━'), "{}", text(&early));
 }
 
 #[test]
-fn the_notch_ends_orange_and_new_cells_flicker() {
+fn the_final_claw_is_filled_with_an_orange_notch() {
     let logo = medium();
     let last = Splash::intro(&logo, INTRO - 1);
-    let notch: Vec<_> = last
-        .cells()
-        .into_iter()
-        .filter(|c| c.tone == Tone::Notch)
-        .collect();
-    assert_eq!(notch.len(), 33);
     let buffer = render(&last, false);
     let orange = buffer.content.iter().filter(|c| c.fg == ORANGE).count();
     assert_eq!(orange, 33);
-    // the last frame is plain: no noise, the shimmer has passed
-    assert!(last
+    // a filled footprint, not an outline: dense glyphs inside it
+    let dense = last
         .cells()
         .iter()
-        .all(|c| matches!(c.tone, Tone::Plain | Tone::Notch)));
-    let noisy = (0..INTRO).flat_map(|f| Splash::intro(&logo, f).cells());
-    assert!(noisy.clone().any(|c| c.tone == Tone::Noise));
-    assert!(noisy.clone().any(|c| c.tone == Tone::Bright));
-    // no notch before the outline is done
-    assert!(Splash::intro(&logo, 10)
-        .cells()
-        .iter()
-        .all(|c| c.tone != Tone::Notch));
+        .filter(|c| matches!(c.ch, '#' | '@' | '%'))
+        .count();
+    assert!(dense > 200, "{dense}");
+    // the notch lights up last: steel until frame 16, glowing to full orange by 19
+    let lit = |f| {
+        render(&Splash::intro(&logo, f), false)
+            .content
+            .iter()
+            .any(|c| c.fg == ORANGE)
+    };
+    assert!(!lit(15) && lit(19));
+    // every coloured cell is drawn in the claw palette; blanks keep the terminal's own
+    assert!(last.cells().iter().all(|c| c.color.is_some()));
 }
 
 #[test]
@@ -148,18 +150,27 @@ fn a_key_or_click_skips_to_the_finished_logo() {
 }
 
 #[test]
-fn the_end_erases_right_to_left() {
+fn the_end_dims_right_to_left() {
     let logo = medium();
     let full = Splash::intro(&logo, INTRO - 1).cells().len();
     let first = Splash::outro(&logo, 0).cells();
     assert_eq!(first.len(), full);
-    assert!(first.iter().all(|c| c.tone != Tone::Noise));
     let half = Splash::outro(&logo, OUTRO / 2 + 2).cells();
     assert!(!half.is_empty() && half.len() < full);
     assert!(half.iter().all(|c| c.x < logo.width * 3 / 4));
     let gone = Splash::outro(&logo, OUTRO - 1);
     assert!(gone.finished() && gone.cells().is_empty());
     assert_eq!(inked(&render(&gone, false)), 0);
+}
+
+#[test]
+fn every_size_decodes_all_its_frames() {
+    for (w, h) in [(200, 50), (100, 30), (80, 24)] {
+        let logo = Logo::fitting(w, h).unwrap();
+        let last = Splash::intro(&logo, INTRO - 1).cells();
+        assert!(last.iter().all(|c| c.x < logo.width && c.y < logo.height));
+        assert!(last.iter().any(|c| c.color == Some(ORANGE)));
+    }
 }
 
 #[test]

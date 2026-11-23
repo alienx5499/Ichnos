@@ -14,8 +14,7 @@
 
 //! The logo drawn in at start and out at exit; any key or click skips it.
 
-use super::logo::{Logo, Splash, Tone, FRAME_MS, TEXT};
-use super::timeline::ORANGE;
+use super::logo::{Cell, Logo, Splash, FRAME_MS, TEXT};
 use crate::doc::clean;
 use anyhow::Result;
 use ratatui::crossterm::event::{self, Event, KeyEventKind, MouseEventKind};
@@ -28,7 +27,6 @@ use ratatui::{DefaultTerminal, Frame};
 use std::time::{Duration, Instant};
 
 const FRAME: Duration = Duration::from_millis(FRAME_MS);
-const SHINE: Color = Color::Rgb(255, 178, 120);
 
 /// The logo to play, or none when `--no-splash`, `ICHNOS_NO_SPLASH` or
 /// `CI` is set or the terminal is smaller than the smallest logo.
@@ -108,7 +106,7 @@ pub fn draw(frame: &mut Frame, splash: &Splash, name: &str, waiting: bool) {
     for cell in splash.cells() {
         let at = (left.saturating_add(cell.x), top.saturating_add(cell.y));
         if let Some(c) = buffer.cell_mut(at) {
-            c.set_char(cell.ch).set_style(style(cell.tone));
+            c.set_char(cell.ch).set_style(style(&cell));
         }
     }
     if !splash.titled() {
@@ -131,13 +129,8 @@ pub fn draw(frame: &mut Frame, splash: &Splash, name: &str, waiting: bool) {
     frame.render_widget(Paragraph::new(lines).centered(), text.intersection(area));
 }
 
-fn style(tone: Tone) -> Style {
-    match tone {
-        Tone::Noise => Style::new().fg(Color::DarkGray),
-        Tone::Plain => Style::new(),
-        Tone::Bright => Style::new().fg(SHINE).add_modifier(Modifier::BOLD),
-        Tone::Notch => Style::new().fg(ORANGE),
-    }
+fn style(cell: &Cell) -> Style {
+    cell.color.map_or_else(Style::new, |c| Style::new().fg(c))
 }
 
 #[cfg(test)]

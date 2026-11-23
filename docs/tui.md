@@ -32,9 +32,11 @@ The viewer needs a terminal on stdout. With piped or redirected output it exits 
 
 ## Splash
 
-At start the viewer draws the ichnos logo for about 0.9 s: the three timeline lines left to right, then the footprint, then the orange notch fills and a bright band sweeps across. `ichnos` and the trace file name show under it. The trace is read meanwhile, so the splash costs no extra time; if reading takes longer, the finished logo stays with a `reading trace...` line until the viewer is ready. On quit a 0.4 s reverse plays (the band sweeps back, the outline erases right to left) and the terminal is restored as before, with nothing left in the shell.
+At start the viewer plays the ichnos logo for about 0.9 s: a light sweeps left to right across the raised three-toed footprint and the three timeline lines draw in, the orange notch lights up last, then a shine runs across the toes. `ichnos` and the trace file name show under it. The trace is read meanwhile, so the splash costs no extra time; if reading takes longer, the finished logo stays with a `reading trace...` line until the viewer is ready. On quit a 0.4 s reverse plays (the notch dims, the light retreats right to left) and the terminal is restored as before, with nothing left in the shell.
 
 Any key or mouse click skips the start splash; any key (such as q again) or click skips the end one. The splash is off with `--no-splash`, when `ICHNOS_NO_SPLASH=1` or `CI` is set, and when the terminal is smaller than the smallest logo (70 columns by 22 rows). The largest of three logo sizes that fits is drawn: 152x36, 93x23 (fits 100x30) or 66x16.
+
+The art is pre-rendered: each frame was rendered offline as a lit 3D relief of the logo and turned into coloured glyphs, and the frames ship in `crates/ichnos-cli/src/tui/logo/*.frames` (run-length encoded, about 90 KB for all three sizes). Only foreground colours are set, so it reads on light and dark terminal themes.
 
 ## Tabs
 
