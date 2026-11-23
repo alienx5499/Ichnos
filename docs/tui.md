@@ -30,6 +30,12 @@ ichnos tui fixtures/inversion-bad.kev --compare fixtures/inversion-fixed.kev --m
 
 The viewer needs a terminal on stdout. With piped or redirected output it exits with code 2; use `ichnos report` there.
 
+## Splash
+
+At start the viewer draws the ichnos logo for about 0.9 s: the three timeline lines left to right, then the footprint, then the orange notch fills and a bright band sweeps across. `ichnos` and the trace file name show under it. The trace is read meanwhile, so the splash costs no extra time; if reading takes longer, the finished logo stays with a `reading trace...` line until the viewer is ready. On quit a 0.4 s reverse plays (the band sweeps back, the outline erases right to left) and the terminal is restored as before, with nothing left in the shell.
+
+Any key or mouse click skips the start splash; any key (such as q again) or click skips the end one. The splash is off with `--no-splash`, when `ICHNOS_NO_SPLASH=1` or `CI` is set, and when the terminal is smaller than the smallest logo (70 columns by 22 rows). The largest of three logo sizes that fits is drawn: 152x36, 93x23 (fits 100x30) or 66x16.
+
 ## Tabs
 
 1. Inversions: one row per inversion with the mutex, the owner, waiter and medium thread with their priorities, start and duration, in the columns of `ichnos report`. Enter or `t` opens the Timeline of the selected row; `d` opens a detail pane under the table.
