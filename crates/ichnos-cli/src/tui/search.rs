@@ -69,10 +69,7 @@ impl App {
     pub(super) fn search_key(mut self, code: KeyCode) -> Self {
         match code {
             KeyCode::Enter => self.typing = false,
-            KeyCode::Esc => {
-                self.typing = false;
-                self.filter.clear();
-            }
+            KeyCode::Esc => return self.cleared(),
             KeyCode::Backspace => {
                 self.filter.pop();
             }
@@ -80,6 +77,18 @@ impl App {
             _ => return self,
         }
         Self { row: 0, ..self }
+    }
+
+    /// No filter, the input closed and the same row still selected: with
+    /// every row shown, its summary index is its row.
+    pub(super) fn cleared(self) -> Self {
+        let row = self.visible().get(self.row).copied().unwrap_or(0);
+        Self {
+            filter: String::new(),
+            typing: false,
+            row,
+            ..self
+        }
     }
 }
 

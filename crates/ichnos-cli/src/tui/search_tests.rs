@@ -114,3 +114,19 @@ fn slash_opens_only_on_inversions_and_threads() {
     let app = typed(mixed(), "abc").key(KeyCode::Enter).key(KeyCode::Tab);
     assert!(app.filter.is_empty());
 }
+
+#[test]
+fn clearing_the_filter_keeps_the_selected_inversion() {
+    // the second match is inversion 5; Esc in the table clears and stays on it
+    let kept = typed(mixed(), "abc").key(KeyCode::Enter).key(KeyCode::Down);
+    let app = kept.key(KeyCode::Esc);
+    assert!(app.filter.is_empty() && !app.quit);
+    assert_eq!((app.row, app.inversion().unwrap().0), (5, 5));
+    // Esc in the reopened input does the same
+    let kept = typed(mixed(), "abc").key(KeyCode::Enter).key(KeyCode::End);
+    let app = kept.key(KeyCode::Char('/')).key(KeyCode::Esc);
+    assert!(app.filter.is_empty() && !app.typing);
+    assert_eq!(app.row, 9);
+    // with nothing matching there is no selection to keep
+    assert_eq!(typed(mixed(), "zzz").key(KeyCode::Esc).row, 0);
+}

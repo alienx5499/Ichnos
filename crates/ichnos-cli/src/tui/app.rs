@@ -182,11 +182,7 @@ impl App {
                 detail: false,
                 ..self
             },
-            KeyCode::Esc if !self.filter.is_empty() => Self {
-                filter: String::new(),
-                row: 0,
-                ..self
-            },
+            KeyCode::Esc if !self.filter.is_empty() => self.cleared(),
             KeyCode::Char('q') | KeyCode::Esc => Self { quit: true, ..self },
             KeyCode::Tab => {
                 let tab = next(1);
