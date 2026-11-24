@@ -1,0 +1,17 @@
+#!/usr/bin/env sh
+# Gathers the page, the committed WebAssembly bindings in playground/pkg and the
+# sample traces into playground/dist. Needs no Rust, so a static host can run it.
+set -eu
+
+root="$(cd "$(dirname "$0")/.." && pwd)"
+cd "$root"
+
+dist="playground/dist"
+rm -rf "$dist"
+mkdir -p "$dist/samples"
+cp -R playground/pkg "$dist/pkg"
+cp playground/index.html playground/app.js playground/style.css playground/logo.webp "$dist/"
+for name in inversion-bad inversion-fixed inversion-sem inversion-ipc-bad inversion-ipc-fixed; do
+  cp "fixtures/$name.kev" "$dist/samples/"
+done
+echo "assembled $dist ($(du -sh "$dist" | cut -f1)); serve it with any static file server"

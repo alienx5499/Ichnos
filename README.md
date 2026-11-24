@@ -34,9 +34,11 @@ I built ichnos for automotive software, where a missed control-loop deadline in 
 
 The playground runs the same reader and analysis as `ichnos report`, compiled to WebAssembly. Drop a `.kev` file on the page or click one of the five fixtures above, and it shows the summary, the inversion, semaphore and message-passing tables, latency, and the inversion checks of `ichnos gate --fail-on-inversion`. It runs entirely in your browser; the trace is never uploaded.
 
-Hosted copy: GitHub Pages URL to be added here once I publish it.
+Hosted copy: URL to be added here once I publish it.
 
-To build and serve it locally (needs `rustup target add wasm32-unknown-unknown`; the script installs the matching `wasm-bindgen` CLI under `target/tools` on first run):
+The compiled WebAssembly and its bindings are committed in `playground/pkg`, so serving the page needs no Rust: `scripts/assemble-playground.sh` gathers the page, `pkg` and the samples into `playground/dist`. That is what `vercel.json` runs, so the repository deploys as a static site on Vercel as it is.
+
+After changing the analysis, rebuild the WebAssembly and commit `playground/pkg` again (needs `rustup target add wasm32-unknown-unknown`; the script installs the matching `wasm-bindgen` CLI under `target/tools` on first run):
 
 ```sh
 ./scripts/build-playground.sh

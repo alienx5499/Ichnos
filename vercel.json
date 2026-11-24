@@ -1,0 +1,6 @@
+{
+  "framework": null,
+  "installCommand": "",
+  "buildCommand": "sh scripts/assemble-playground.sh",
+  "outputDirectory": "playground/dist"
+}

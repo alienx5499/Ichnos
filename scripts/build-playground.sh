@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Builds the browser playground into playground/dist: the analysis compiled to
-# WebAssembly, its JavaScript bindings, the page and the sample traces.
+# Compiles the analysis to WebAssembly, writes its JavaScript bindings to
+# playground/pkg (committed), then assembles playground/dist.
 # Needs the wasm32-unknown-unknown target (rustup target add wasm32-unknown-unknown).
 set -euo pipefail
 
@@ -17,13 +17,7 @@ fi
 
 cargo build --target wasm32-unknown-unknown --release -p ichnos-wasm
 
-dist="playground/dist"
-rm -rf "$dist"
-mkdir -p "$dist/samples"
-"$bindgen" --target web --no-typescript --out-dir "$dist/pkg" \
+# The bindings are committed, so the page can be published without Rust.
+"$bindgen" --target web --no-typescript --out-dir playground/pkg \
   target/wasm32-unknown-unknown/release/ichnos_wasm.wasm
-cp playground/index.html playground/app.js playground/style.css playground/logo.webp "$dist/"
-for name in inversion-bad inversion-fixed inversion-sem inversion-ipc-bad inversion-ipc-fixed; do
-  cp "fixtures/$name.kev" "$dist/samples/"
-done
-echo "built $dist ($(du -sh "$dist" | cut -f1)); serve it with any static file server"
+sh scripts/assemble-playground.sh
