@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>ichnos playground</title>
+  <meta name="description" content="Find priority inversions in a QNX tracelogger .kev trace, in your browser. Nothing is uploaded.">
+  <link rel="icon" href="logo.webp" type="image/webp">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;600&family=IBM+Plex+Sans:wght@400;600&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="style.css">
+  <script type="module" src="app.js"></script>
+</head>
+<body>
+  <header class="top">
+    <img src="logo.webp" alt="" width="120" height="67">
+    <div>
+      <h1>ichnos <span>playground</span></h1>
+      <p>Priority inversions, semaphore stalls and message-passing inversions in a QNX 8.0 kernel trace, named the way <code>ichnos report</code> names them.</p>
+    </div>
+  </header>
+
+  <main>
+    <section class="load" aria-label="Load a trace">
+      <label id="drop" class="drop">
+        <input id="file" type="file" accept=".kev" aria-describedby="privacy">
+        <span class="drop-main">Drop a <code>.kev</code> file here</span>
+        <span class="drop-sub">recorded with <code>tracelogger -w</code></span>
+        <span class="pick">Choose a .kev file</span>
+      </label>
+      <p id="privacy" class="privacy">Runs entirely in your browser. Your trace is never uploaded.</p>
+
+      <h2 class="samples-title">Or try a real QNX capture</h2>
+      <div class="samples" id="samples">
+        <button type="button" data-file="inversion-bad.kev"><b>inversion-bad.kev</b><span>mutex, no inheritance</span></button>
+        <button type="button" data-file="inversion-fixed.kev"><b>inversion-fixed.kev</b><span>mutex, PTHREAD_PRIO_INHERIT</span></button>
+        <button type="button" data-file="inversion-sem.kev"><b>inversion-sem.kev</b><span>binary semaphore</span></button>
+        <button type="button" data-file="inversion-ipc-bad.kev"><b>inversion-ipc-bad.kev</b><span>fixed-priority channel</span></button>
+        <button type="button" data-file="inversion-ipc-fixed.kev"><b>inversion-ipc-fixed.kev</b><span>default channel</span></button>
+      </div>
+    </section>
+
+    <p id="status" class="status" role="status" aria-live="polite"></p>
+
+    <section id="result" class="result" hidden aria-label="Report">
+      <div id="verdict" class="verdict"></div>
+      <dl id="cards" class="cards"></dl>
+      <div id="report" class="report"></div>
+      <div id="gate" class="report gate"></div>
+      <p class="gate-note">The gate here runs the inversion checks of <code>ichnos gate --fail-on-inversion</code>. Latency checks compare against a baseline, which the CLI records with <code>ichnos baseline</code>.</p>
+      <button type="button" id="json" class="json">Download every field as JSON</button>
+    </section>
+  </main>
+
+  <footer>
+    <a href="https://github.com/alienx5499/Ichnos">ichnos on GitHub</a>
+    <span>The samples are QEMU captures, not hardware timings.</span>
+  </footer>
+</body>
+</html>

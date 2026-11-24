@@ -30,6 +30,21 @@ Priority inversion happens when a high-priority thread waits for a resource held
 
 I built ichnos for automotive software, where a missed control-loop deadline in a driver-assistance or chassis function is a safety problem, not a slow frame, and where QNX is a common choice: BlackBerry reports that QNX technology is embedded in more than 275 million vehicles ([BlackBerry Form 10-K, fiscal 2026](https://www.sec.gov/Archives/edgar/data/1070235/000107023526000039/bbry-20260228.htm)). An inversion like the one above shows up as rare, unexplained deadline misses. QNX already records everything needed to explain them; ichnos turns the trace into a named cause and a CI check.
 
+## Try it in your browser
+
+The playground runs the same reader and analysis as `ichnos report`, compiled to WebAssembly. Drop a `.kev` file on the page or click one of the five fixtures above, and it shows the summary, the inversion, semaphore and message-passing tables, latency, and the inversion checks of `ichnos gate --fail-on-inversion`. It runs entirely in your browser; the trace is never uploaded.
+
+Hosted copy: GitHub Pages URL to be added here once I publish it.
+
+To build and serve it locally (needs `rustup target add wasm32-unknown-unknown`; the script installs the matching `wasm-bindgen` CLI under `target/tools` on first run):
+
+```sh
+./scripts/build-playground.sh
+npx --yes http-server playground/dist -p 8080
+```
+
+Then open http://localhost:8080. Any static file server works; the page needs no backend. A trace without the demo's run-start marker is analysed across all processes, as `--all` would.
+
 ## Quickstart
 
 Needs a stable Rust toolchain; no QNX installation. The fixtures are QEMU captures of the same program with a mutex that has no priority inheritance (`inversion-bad.kev`), one that has it (`inversion-fixed.kev`), a binary semaphore in its place (`inversion-sem.kev`), and native message passing on a fixed-priority or a default channel (`inversion-ipc-bad.kev`, `inversion-ipc-fixed.kev`); see `qnx/README.md`.

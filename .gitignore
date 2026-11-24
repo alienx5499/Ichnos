@@ -4,3 +4,4 @@
 /qnx/capture/out/
 *.kev.tmp
 .DS_Store
+/playground/dist/
