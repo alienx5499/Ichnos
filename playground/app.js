@@ -112,7 +112,11 @@ function download() {
 }
 
 const drop = $("drop");
-$("file").addEventListener("change", (e) => loadFile(e.target.files[0]));
+$("file").addEventListener("change", (e) => {
+  loadFile(e.target.files[0]);
+  // Clear the input so picking the same file again fires change.
+  e.target.value = "";
+});
 drop.addEventListener("dragover", (e) => {
   e.preventDefault();
   drop.classList.add("over");
