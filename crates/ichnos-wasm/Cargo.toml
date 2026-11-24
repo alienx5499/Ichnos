@@ -1,0 +1,23 @@
+[package]
+name = "ichnos-wasm"
+version = "0.1.0"
+description = "The ichnos report on a QNX trace, compiled for the browser playground"
+edition.workspace = true
+license.workspace = true
+# wasm-bindgen needs 1.81; the other crates keep the workspace minimum.
+rust-version = "1.81"
+repository.workspace = true
+homepage.workspace = true
+readme.workspace = true
+publish = false
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+ichnos-cli = { path = "../ichnos-cli", default-features = false }
+ichnos-core = { path = "../ichnos-core" }
+ichnos-kev = { path = "../ichnos-kev" }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+wasm-bindgen = "0.2"
