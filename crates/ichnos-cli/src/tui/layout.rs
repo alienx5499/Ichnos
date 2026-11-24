@@ -89,16 +89,23 @@ pub fn split_table(area: Rect, rows: usize) -> [Rect; 2] {
     Layout::vertical([Constraint::Length(height), Constraint::Min(0)]).areas(area)
 }
 
-/// `area` split into the inversions table and the trace map under it, the
-/// map left out when the table would keep fewer than `MAP_MIN_ROWS` rows
-/// or there is nothing to plot.
+/// `area` split into the inversions table, as tall as its rows or all the
+/// room left, and the trace map right under it. The map is left out when
+/// the table would keep fewer than `MAP_MIN_ROWS` rows or there is nothing
+/// to plot.
 fn split_map(area: Rect, app: &App) -> (Rect, Option<Rect>) {
     let room = TABLE_CHROME + MAP_MIN_ROWS + trace_map::HEIGHT;
     if app.summary.inversions.is_empty() || area.height < room {
         return (area, None);
     }
-    let [table, map] =
-        Layout::vertical([Constraint::Min(0), Constraint::Length(trace_map::HEIGHT)]).areas(area);
+    let [table, _] = split_table(area, app.rows());
+    let height = table.height.min(area.height - trace_map::HEIGHT);
+    let [table, map, _] = Layout::vertical([
+        Constraint::Length(height),
+        Constraint::Length(trace_map::HEIGHT),
+        Constraint::Min(0),
+    ])
+    .areas(area);
     (table, Some(map))
 }
 

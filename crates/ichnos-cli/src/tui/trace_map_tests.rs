@@ -186,13 +186,30 @@ fn filter_input_shows_in_the_footer_and_on_threads() {
 }
 
 #[test]
+fn table_fits_its_rows_and_fills_the_body_when_they_overflow() {
+    // 16 rows, the header and borders from row 3; the map follows
+    let tall = map_of(&bad(), 160, 45);
+    assert_eq!(tall.y, 3 + 16 + 3);
+    // a filter shrinks the table and pulls the map up
+    let filtered = typed(mixed(), "abc").key(KeyCode::Enter);
+    assert_eq!(map_of(&filtered, 160, 45).y, 3 + 3 + 3);
+    // 20 rows overflow: the table scrolls and the map sits on the footer
+    let short = map_of(&bad(), 120, 20);
+    assert_eq!(short.bottom(), 20 - 1);
+}
+
+#[test]
 fn frames_at_two_sizes() {
     // `cargo test -p ichnos-cli frames_at -- --nocapture` prints them
     let app = (0..6).fold(bad(), |a, _| a.key(KeyCode::Down));
     for (w, h) in [(100, 30), (160, 45)] {
         let out = text(&render(&app, None, w, h));
         eprintln!("{out}");
-        assert!(out.contains("Trace map"), "{w}x{h}\n{out}");
+        // the map sits right under the table's bottom border
+        let lines: Vec<&str> = out.lines().collect();
+        let map = lines.iter().position(|l| l.contains("Trace map")).unwrap();
+        assert!(lines[map - 1].starts_with('└'), "{w}x{h}\n{out}");
+        assert!(lines[map - 2].contains("4.020 s"), "{w}x{h}\n{out}");
     }
     let filtered = typed(mixed(), "abc").key(KeyCode::Enter);
     eprintln!("{}", text(&render(&filtered, None, 100, 30)));

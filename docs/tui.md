@@ -51,7 +51,7 @@ The strip under the inversions table spans the trace from its first event to its
 
 ## Filter
 
-`/` on the Inversions or Threads tab opens a one-line filter in place of the key hints. Typing narrows the table to the rows where a thread's name, tid or pid, or (for inversions) the mutex address as the table shows it, contains the text, ignoring case. Backspace removes a character, Enter keeps the filter and gives the keys back to the table, and Esc clears it. While a filter is set, the table title adds it with the match count, such as `filter "abc": 3 of 16`; the selection, the detail pane and the Timeline (with Left and Right) work on the matching rows, and the trace map draws only the matching inversions. Esc in the table clears a kept filter before it quits, and switching tabs drops it.
+`/` on the Inversions or Threads tab opens a one-line filter in place of the key hints. Typing narrows the table to the rows where a thread's name, tid or pid, or (for inversions) the mutex address as the table shows it, contains the text, ignoring case. Backspace removes a character, Enter keeps the filter and gives the keys back to the table, and Esc clears it, keeping the selected row selected among all rows. While a filter is set, the table title adds it with the match count, such as `filter "abc": 3 of 16`; the selection, the detail pane and the Timeline (with Left and Right) work on the matching rows, and the trace map draws only the matching inversions. Esc in the table clears a kept filter before it quits, and switching tabs drops it.
 
 ## Timeline
 
@@ -99,7 +99,7 @@ The viewer turns on mouse reporting at start and off at exit, also after a panic
 
 ## Layout
 
-The screen follows the terminal size. A table longer than its area scrolls with the selection and shows a scrollbar on its right border. The inversion detail and the gate message are as tall as their text wrapped at the current width, but at most half of the tab, so the table keeps room. The trace map sits between the inversions table and the detail pane and hides when the table would keep fewer than three rows. In the Timeline the lanes grow with the height, up to eight rows each, with the spare rows between them; on a short terminal the detail text above them drops to three lines. Below 60 columns by 15 rows the viewer shows `terminal too small: need 60x15` until the terminal is resized.
+The screen follows the terminal size. A table longer than its area scrolls with the selection and shows a scrollbar on its right border. The inversion detail and the gate message are as tall as their text wrapped at the current width, but at most half of the tab, so the table keeps room. The inversions table is as tall as its rows, with the trace map right under its last row; when the rows overflow, the table takes all the room above the map and scrolls. The map hides when the table would keep fewer than three rows. In the Timeline the lanes grow with the height, up to eight rows each, with the spare rows between them; on a short terminal the detail text above them drops to three lines. Below 60 columns by 15 rows the viewer shows `terminal too small: need 60x15` until the terminal is resized.
 
 ## Building without it
 

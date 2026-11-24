@@ -149,9 +149,9 @@ mod tests {
             })
         };
         let press = key(KeyCode::PageDown, KeyModifiers::NONE, KeyEventKind::Press);
-        // 32 rows: 28 for the body, less the trace map, table borders and header
+        // 32 rows: the table is as tall as its 16 rows, the trace map under it
         let app = apply(bad(), &press, SIZE);
-        assert_eq!((app.page, app.row), (19, 15));
+        assert_eq!((app.page, app.row), (16, 15));
         let small = apply(bad(), &press, Rect::new(0, 0, 80, 20));
         assert_eq!((small.page, small.row), (7, 7));
         let release = key(KeyCode::Down, KeyModifiers::NONE, KeyEventKind::Release);

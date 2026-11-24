@@ -270,7 +270,7 @@ fn long_table_gets_a_scrollbar_and_keeps_the_selection_visible() {
         .contains(&last));
     // a table that fits has a plain border down to the trace map
     let fits = render(&bad(), None, 120, 32);
-    assert!((4..24).all(|y| edge(&fits, y) == "│"), "{}", text(&fits));
+    assert!((4..21).all(|y| edge(&fits, y) == "│"), "{}", text(&fits));
 }
 
 #[test]
