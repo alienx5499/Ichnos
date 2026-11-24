@@ -27,8 +27,10 @@ use ratatui::widgets::{
 };
 use ratatui::Frame;
 
-const KEYS: &str = " ? help   Tab/1-4 switch   j/k move   Enter/t timeline   d detail   q quit";
+const KEYS: &str =
+    " ? help   Tab/1-4 switch   j/k move   Enter/t timeline   d detail   / filter   q quit";
 const TIMELINE_KEYS: &str = " ? help   Left/Right inversion   +/- zoom   Esc back   q quit";
+const FILTER_KEYS: &str = "Enter keep   Esc clear";
 
 /// `lanes` are the selected inversion's, once read; the timeline shows
 /// a loading line until then.
@@ -60,11 +62,14 @@ pub fn draw(frame: &mut Frame, app: &App, lanes: Option<&[Lane]>) {
         Tab::Threads => tabs::threads::draw(frame, body, app),
         Tab::Gate => tabs::gate::draw(frame, body, app),
     }
-    let keys = if app.timeline { TIMELINE_KEYS } else { KEYS };
-    frame.render_widget(
-        Paragraph::new(keys).style(Style::new().fg(Color::DarkGray)),
-        foot,
-    );
+    // the filter input takes the key hints' row while it is open
+    let hints = if app.typing {
+        Paragraph::new(clean(&format!(" /{}█   {FILTER_KEYS}", app.filter)))
+    } else {
+        let keys = if app.timeline { TIMELINE_KEYS } else { KEYS };
+        Paragraph::new(keys).style(Style::new().fg(Color::DarkGray))
+    };
+    frame.render_widget(hints, foot);
     if app.help {
         help::draw(frame, body);
     }
@@ -117,4 +122,4 @@ pub(super) fn grid(
 
 #[cfg(test)]
 #[path = "view_tests.rs"]
-mod tests;
+pub(super) mod tests;

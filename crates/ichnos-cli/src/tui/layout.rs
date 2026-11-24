@@ -16,7 +16,7 @@
 //! handling both read it, so the page size matches what is on screen.
 
 use super::app::{App, Tab};
-use super::tabs;
+use super::{tabs, trace_map};
 use ratatui::layout::{Constraint, Layout, Rect};
 use ratatui::widgets::Paragraph;
 
@@ -30,6 +30,8 @@ const HEAD: u16 = 3;
 const FOOT: u16 = 1;
 /// A table's borders and header row.
 const TABLE_CHROME: u16 = 3;
+/// Table rows the inversions table keeps before the trace map hides.
+const MAP_MIN_ROWS: u16 = 3;
 
 pub fn too_small(area: Rect) -> bool {
     area.width < MIN_WIDTH || area.height < MIN_HEIGHT
@@ -87,10 +89,37 @@ pub fn split_table(area: Rect, rows: usize) -> [Rect; 2] {
     Layout::vertical([Constraint::Length(height), Constraint::Min(0)]).areas(area)
 }
 
+/// `area` split into the inversions table and the trace map under it, the
+/// map left out when the table would keep fewer than `MAP_MIN_ROWS` rows
+/// or there is nothing to plot.
+fn split_map(area: Rect, app: &App) -> (Rect, Option<Rect>) {
+    let room = TABLE_CHROME + MAP_MIN_ROWS + trace_map::HEIGHT;
+    if app.summary.inversions.is_empty() || area.height < room {
+        return (area, None);
+    }
+    let [table, map] =
+        Layout::vertical([Constraint::Min(0), Constraint::Length(trace_map::HEIGHT)]).areas(area);
+    (table, Some(map))
+}
+
+/// The Inversions tab's table, trace map and detail pane within the body.
+pub fn inversion_areas(body: Rect, app: &App) -> (Rect, Option<Rect>, Option<Rect>) {
+    let (rest, detail) = split_bottom(body, tabs::inversions::pane(app).as_ref());
+    let (table, map) = split_map(rest, app);
+    (table, map, detail)
+}
+
+/// The trace map on a terminal of `size`, when the Inversions table shows it.
+pub fn map(size: Rect, app: &App) -> Option<Rect> {
+    let [_, body, _] = screen(size);
+    let table = app.tab == Tab::Inversions && !app.timeline && !too_small(size);
+    table.then(|| inversion_areas(body, app).1).flatten()
+}
+
 /// The current tab's table within the body.
 pub fn table(body: Rect, app: &App) -> Rect {
     match app.tab {
-        Tab::Inversions => split_bottom(body, tabs::inversions::pane(app).as_ref()).0,
+        Tab::Inversions => inversion_areas(body, app).0,
         Tab::Latency => split_table(body, app.latency().len())[0],
         Tab::Threads => body,
         Tab::Gate => split_bottom(body, tabs::gate::pane(app).as_ref()).0,

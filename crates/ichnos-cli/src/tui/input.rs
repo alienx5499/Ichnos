@@ -15,11 +15,11 @@
 //! Terminal events as viewer state changes: keys, the wheel and clicks.
 
 use super::app::App;
-use super::layout;
+use super::{layout, trace_map};
 use ratatui::crossterm::event::{
     Event, KeyCode, KeyEventKind, KeyModifiers, MouseButton, MouseEvent, MouseEventKind,
 };
-use ratatui::layout::Rect;
+use ratatui::layout::{Position, Rect};
 
 /// The state after `event` on a terminal of `size`.
 pub fn apply(app: App, event: &Event, size: Rect) -> App {
@@ -41,7 +41,8 @@ pub fn apply(app: App, event: &Event, size: Rect) -> App {
 }
 
 /// The wheel scrolls the table, or zooms the Timeline (up is in); a left
-/// click on a tab title opens that tab.
+/// click on a tab title opens that tab, one on the trace map selects the
+/// inversion nearest to it.
 fn mouse(app: App, mouse: &MouseEvent, size: Rect) -> App {
     let timeline = app.timeline;
     match mouse.kind {
@@ -49,13 +50,20 @@ fn mouse(app: App, mouse: &MouseEvent, size: Rect) -> App {
         MouseEventKind::ScrollUp if timeline => app.key(KeyCode::Char('+')),
         MouseEventKind::ScrollDown => app.key(KeyCode::Down),
         MouseEventKind::ScrollUp => app.key(KeyCode::Up),
-        MouseEventKind::Down(MouseButton::Left) => {
-            match layout::tab_at(size, mouse.column, mouse.row) {
-                Some(tab) => app.switch(tab),
-                None => app,
-            }
-        }
+        MouseEventKind::Down(MouseButton::Left) => click(app, mouse, size),
         _ => app,
+    }
+}
+
+fn click(app: App, mouse: &MouseEvent, size: Rect) -> App {
+    let (x, y) = (mouse.column, mouse.row);
+    if let Some(tab) = layout::tab_at(size, x, y) {
+        return app.switch(tab);
+    }
+    let on_map = layout::map(size, &app).filter(|m| m.contains(Position::new(x, y)));
+    match on_map.and_then(|m| trace_map::click(&app, m, x)) {
+        Some(row) => App { row, ..app },
+        None => app,
     }
 }
 
@@ -141,11 +149,11 @@ mod tests {
             })
         };
         let press = key(KeyCode::PageDown, KeyModifiers::NONE, KeyEventKind::Press);
-        // 32 rows: 28 for the body, less the table borders and header
+        // 32 rows: 28 for the body, less the trace map, table borders and header
         let app = apply(bad(), &press, SIZE);
-        assert_eq!((app.page, app.row), (25, 15));
+        assert_eq!((app.page, app.row), (19, 15));
         let small = apply(bad(), &press, Rect::new(0, 0, 80, 20));
-        assert_eq!((small.page, small.row), (13, 13));
+        assert_eq!((small.page, small.row), (7, 7));
         let release = key(KeyCode::Down, KeyModifiers::NONE, KeyEventKind::Release);
         assert_eq!(apply(bad(), &release, SIZE).row, 0);
         let ctrl_c = key(

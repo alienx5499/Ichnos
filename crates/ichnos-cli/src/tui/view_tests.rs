@@ -23,7 +23,7 @@ use ratatui::crossterm::event::KeyCode;
 use ratatui::Terminal;
 use std::path::Path;
 
-fn render(app: &App, lanes: Option<&[Lane]>, width: u16, height: u16) -> Buffer {
+pub fn render(app: &App, lanes: Option<&[Lane]>, width: u16, height: u16) -> Buffer {
     let mut terminal = Terminal::new(TestBackend::new(width, height)).unwrap();
     terminal.draw(|f| draw(f, app, lanes)).unwrap();
     terminal.backend().buffer().clone()
@@ -33,7 +33,7 @@ fn screen(app: &App) -> String {
     text(&render(app, None, 120, 32))
 }
 
-fn text(buffer: &Buffer) -> String {
+pub fn text(buffer: &Buffer) -> String {
     (0..buffer.area.height)
         .map(|y| {
             (0..buffer.area.width)
@@ -268,9 +268,9 @@ fn long_table_gets_a_scrollbar_and_keeps_the_selection_visible() {
         .nth(usize::from(selected.unwrap()))
         .unwrap()
         .contains(&last));
-    // a table that fits has a plain border
+    // a table that fits has a plain border down to the trace map
     let fits = render(&bad(), None, 120, 32);
-    assert!((4..30).all(|y| edge(&fits, y) == "│"), "{}", text(&fits));
+    assert!((4..24).all(|y| edge(&fits, y) == "│"), "{}", text(&fits));
 }
 
 #[test]

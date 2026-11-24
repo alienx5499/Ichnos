@@ -38,7 +38,7 @@ impl Scale {
     }
 
     /// The column of time `t`, clamped to the lane.
-    fn col(self, t: u64) -> usize {
+    pub fn col(self, t: u64) -> usize {
         let off = u128::from(t.clamp(self.from, self.to) - self.from);
         let col = off * self.width as u128 / u128::from(self.span());
         (col as usize).min(self.width - 1)

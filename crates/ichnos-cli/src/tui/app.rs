@@ -64,6 +64,10 @@ pub struct App {
     pub timeline: bool,
     /// Each step in halves the timeline window, each step out doubles it.
     pub zoom: i8,
+    /// The `/` filter text; Inversions and Threads show the rows holding it.
+    pub filter: String,
+    /// The filter input open; it takes the keys until Enter or Esc.
+    pub typing: bool,
     /// Key help popup open; it takes the keys until closed.
     pub help: bool,
     /// Table rows on screen, the step of PageUp and PageDown; the event
@@ -86,6 +90,8 @@ impl App {
             detail: false,
             timeline: false,
             zoom: 0,
+            filter: String::new(),
+            typing: false,
             help: false,
             page: 1,
             quit: false,
@@ -96,7 +102,7 @@ impl App {
     /// inversion with a quarter of its duration (at least 2 ms) each side,
     /// then zoomed around its middle.
     pub fn window(&self) -> Option<(u64, u64)> {
-        let inv = self.summary.inversions.get(self.row)?;
+        let (_, inv) = self.inversion()?;
         let half = inv.duration_ns / 2 + (inv.duration_ns / 4).max(MIN_PAD_NS);
         let half = match self.zoom {
             z @ 0.. => half >> z,
@@ -108,7 +114,7 @@ impl App {
 
     /// The timeline's lanes: role and thread, waiter first.
     pub fn lane_threads(&self) -> Vec<(Role, ThreadPrio)> {
-        let Some(i) = self.summary.inversions.get(self.row) else {
+        let Some((_, i)) = self.inversion() else {
             return Vec::new();
         };
         let roles = [
@@ -128,13 +134,8 @@ impl App {
         self.summary.markers.named()
     }
 
-    fn rows(&self) -> usize {
-        match self.tab {
-            Tab::Inversions => self.summary.inversions.len(),
-            Tab::Latency => self.latency().len(),
-            Tab::Threads => self.summary.threads.len(),
-            Tab::Gate => self.gate.as_ref().map_or(0, Vec::len),
-        }
+    pub fn rows(&self) -> usize {
+        self.visible().len()
     }
 
     /// Opens `tab` at its first row, as a click on its title does.
@@ -145,6 +146,8 @@ impl App {
             detail: false,
             timeline: false,
             help: false,
+            filter: String::new(),
+            typing: false,
             ..self
         }
     }
@@ -161,15 +164,27 @@ impl App {
                 _ => self,
             };
         }
+        if self.typing {
+            return self.search_key(code);
+        }
         let next = |step: usize| Tab::ALL[(self.tab.index() + step) % Tab::ALL.len()];
         match code {
             KeyCode::Char('?') => Self { help: true, ..self },
+            KeyCode::Char('/') if self.searchable() => Self {
+                typing: true,
+                ..self
+            },
             KeyCode::Esc if self.timeline => Self {
                 timeline: false,
                 ..self
             },
             KeyCode::Esc if self.detail => Self {
                 detail: false,
+                ..self
+            },
+            KeyCode::Esc if !self.filter.is_empty() => Self {
+                filter: String::new(),
+                row: 0,
                 ..self
             },
             KeyCode::Char('q') | KeyCode::Esc => Self { quit: true, ..self },

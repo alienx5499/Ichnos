@@ -16,9 +16,9 @@
 
 use crate::report::{inversion_row, totals_title, INVERSION_HEADER};
 use crate::tui::app::App;
-use crate::tui::layout::split_bottom;
-use crate::tui::timeline;
+use crate::tui::layout::inversion_areas;
 use crate::tui::view::grid;
+use crate::tui::{timeline, trace_map};
 use ratatui::layout::Rect;
 use ratatui::widgets::{Block, Paragraph, Wrap};
 use ratatui::Frame;
@@ -26,7 +26,7 @@ use ratatui::Frame;
 /// The selected inversion in words, when the detail pane is open.
 pub fn pane(app: &App) -> Option<Paragraph<'static>> {
     let s = &app.summary;
-    let i = s.inversions.get(app.row).filter(|_| app.detail)?;
+    let (_, i) = app.inversion().filter(|_| app.detail)?;
     Some(
         Paragraph::new(timeline::detail(i, &s.trace).join("\n"))
             .wrap(Wrap { trim: true })
@@ -36,10 +36,13 @@ pub fn pane(app: &App) -> Option<Paragraph<'static>> {
 
 pub fn draw(frame: &mut Frame, area: Rect, app: &App) {
     let s = &app.summary;
-    let title = totals_title("Priority inversions", &s.inversion_totals);
-    let rows = s.inversions.iter().map(|i| inversion_row(s, i));
-    let pane = pane(app);
-    let (table_area, detail_area) = split_bottom(area, pane.as_ref());
+    let title = totals_title("Priority inversions", &s.inversion_totals)
+        + &app.filter_note(s.inversions.len());
+    let rows = app
+        .visible()
+        .into_iter()
+        .map(|k| inversion_row(s, &s.inversions[k]));
+    let (table_area, map_area, detail_area) = inversion_areas(area, app);
     grid(
         frame,
         table_area,
@@ -48,7 +51,10 @@ pub fn draw(frame: &mut Frame, area: Rect, app: &App) {
         rows.collect(),
         app.row,
     );
-    if let (Some(pane), Some(area)) = (pane, detail_area) {
+    if let Some(map_area) = map_area {
+        trace_map::draw(frame, map_area, app);
+    }
+    if let (Some(pane), Some(area)) = (pane(app), detail_area) {
         frame.render_widget(pane, area);
     }
 }

@@ -97,13 +97,13 @@ pub(super) fn detail(i: &Inversion, trace: &TraceFacts) -> Vec<String> {
 }
 
 pub(super) fn draw(frame: &mut Frame, area: Rect, app: &App, lanes: Option<&[Lane]>) {
-    let (Some(inv), Some((from, to))) = (app.summary.inversions.get(app.row), app.window()) else {
+    let (Some((_, inv)), Some((from, to))) = (app.inversion(), app.window()) else {
         return;
     };
     let title = format!(
         " Timeline: inversion {} of {}, {}, window {} ",
         app.row + 1,
-        app.summary.inversions.len(),
+        app.rows(),
         ns(inv.duration_ns),
         ns(to - from)
     );

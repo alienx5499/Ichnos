@@ -22,7 +22,9 @@ use ratatui::Frame;
 
 pub fn draw(frame: &mut Frame, area: Rect, app: &App) {
     let opt = |v: Option<u32>| v.map_or("-".into(), |v| v.to_string());
-    let rows = app.summary.threads.iter().map(|t| {
+    let threads = &app.summary.threads;
+    let rows = app.visible().into_iter().map(|k| {
+        let t = &threads[k];
         vec![
             t.pid.to_string(),
             t.tid.to_string(),
@@ -33,7 +35,7 @@ pub fn draw(frame: &mut Frame, area: Rect, app: &App) {
             t.wakeup.as_ref().map_or("-".into(), |w| ns(w.max_ns)),
         ]
     });
-    let title = format!("Threads: {}", app.summary.threads.len());
+    let title = format!("Threads: {}", threads.len()) + &app.filter_note(threads.len());
     let header = [
         "pid",
         "tid",

@@ -20,10 +20,12 @@ mod input;
 mod layout;
 mod logo;
 mod scale;
+mod search;
 mod splash;
 mod tabs;
 mod timeline;
 mod title;
+mod trace_map;
 mod view;
 
 use crate::{gate, load};
@@ -144,7 +146,10 @@ fn event_loop(terminal: &mut DefaultTerminal, trace: &Path, mut app: App) -> Res
     // lanes per (inversion, zoom), so stepping back is instant
     let mut cache: HashMap<(usize, i8), Vec<Lane>> = HashMap::new();
     while !app.quit {
-        let open = app.timeline.then_some((app.row, app.zoom));
+        let open = app
+            .inversion()
+            .filter(|_| app.timeline)
+            .map(|(i, _)| (i, app.zoom));
         if let Some(key) = open.filter(|k| !cache.contains_key(k)) {
             // the loading line shows while the read runs synchronously
             terminal.draw(|frame| view::draw(frame, &app, None))?;
