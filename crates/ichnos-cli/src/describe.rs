@@ -63,13 +63,17 @@ pub fn owner_prose(i: &Inversion) -> String {
     }
 }
 
-/// The gate's form: names the end of the chain only, no duration or cpu.
+/// The gate's form: the mutex owner, then the end of the chain when it was
+/// itself waiting; no duration or cpu.
 pub fn inversion_sentence(i: &Inversion) -> String {
+    let held = match &i.via {
+        Some(via) => format!("{}, itself waiting on {},", thread(via), thread(&i.owner)),
+        None => thread(&i.owner),
+    };
     format!(
-        "waiter {} blocked on mutex {:#x} held by {} while {} ran",
+        "waiter {} blocked on mutex {:#x} held by {held} while {} ran",
         thread(&i.waiter),
         i.sync_p,
-        thread(&i.owner),
         thread(&i.medium)
     )
 }
@@ -120,6 +124,19 @@ mod tests {
         assert_eq!(
             inversion_prose(&i),
             "tid 4 (prio 30) waited 2.00 ms for mutex 0x10 held by tid 2 (prio 10) while tid 3 (prio 20) ran on cpu 1"
+        );
+    }
+
+    #[test]
+    fn gate_sentence_names_the_mutex_owner_in_a_chain() {
+        let via = ThreadPrio {
+            pid: 1,
+            tid: 6,
+            priority: 5,
+        };
+        assert_eq!(
+            inversion_sentence(&inversion(Some(via))),
+            "waiter tid 4 prio 30 blocked on mutex 0x10 held by tid 6 prio 5, itself waiting on tid 2 prio 10, while tid 3 prio 20 ran"
         );
     }
 }
