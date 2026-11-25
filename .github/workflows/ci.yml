@@ -28,13 +28,16 @@ jobs:
       - run: cargo clippy --all-targets -- -D warnings
       - run: cargo test
 
-  cpp-format:
-    name: C++ format
+  cpp:
+    name: C++ format and lint
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           persist-credentials: false
-      - run: sudo apt-get update && sudo apt-get install -y clang-format
-      - run: clang-format --version
+      - run: sudo apt-get update && sudo apt-get install -y clang clang-format clang-tidy
+      - run: clang-format --version && clang-tidy --version
       - run: find qnx \( -name '*.cpp' -o -name '*.hpp' \) -print0 | xargs -0 clang-format --dry-run --Werror
+      # No QNX SDP on a hosted runner: qnx/workload/host stands in for the QNX-only headers, so this
+      # checks naming, warnings and clang-tidy rules, not the real QNX declarations or the q++ build.
+      - run: make -C qnx/workload lint

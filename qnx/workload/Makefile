@@ -23,13 +23,23 @@ OUT      := build/ichnos-demo
 SRCS     := src/main.cpp
 HDRS     := $(wildcard src/*.hpp)
 
+# `make lint` runs on a host without the SDP: host/ stands in for the QNX-only headers,
+# so it checks names, warnings and clang-tidy rules, not the real QNX declarations.
+HOST_CXX   := clang++
+CLANG_TIDY := clang-tidy
+HOST_FLAGS := -std=c++20 -isystem host
+
 all: $(OUT)
 
 $(OUT): $(SRCS) $(HDRS)
 	@mkdir -p $(dir $@)
 	$(CXX) $(CXXFLAGS) -o $@ $(SRCS)
 
+lint:
+	$(HOST_CXX) $(HOST_FLAGS) $(WARNINGS) -fsyntax-only $(SRCS)
+	$(CLANG_TIDY) --quiet --header-filter='src/.*' $(SRCS) -- $(HOST_FLAGS)
+
 clean:
 	rm -rf build
 
-.PHONY: all clean
+.PHONY: all lint clean

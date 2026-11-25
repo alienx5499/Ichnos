@@ -59,7 +59,7 @@ qnx/capture/capture.sh --runs 20
 
 This runs bad and fixed 20 times each in one boot, alternating, and leaves the fixtures alone. Each trace goes to `capture/out/<mode>-<n>.kev` (git ignores it) and is checked with `traceprinter`. Then the script prints min, median and max of the numbers from the program's own summary lines (`capture/out/summary.txt`). `BOOT_TIMEOUT` defaults to 600 s plus 120 s per run.
 
-To build the program by hand inside the container, source `qnxsdp-env.sh` and run `make -C qnx/workload`.
+To build the program by hand inside the container, source `qnxsdp-env.sh` and run `make -C qnx/workload`. `make -C qnx/workload lint` needs no SDP: it runs the host compiler's warnings and `clang-tidy` against the stand-in QNX headers in `workload/host/`, as CI does.
 
 ## What the committed fixtures show
 
