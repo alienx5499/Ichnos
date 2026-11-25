@@ -65,8 +65,7 @@ pub fn cmd_gate(
 ) -> Result<ExitCode> {
     let base = load::baseline(baseline)?;
     let summaries = load::summarize_all(traces, config)?;
-    let raw = ichnos_core::gate(&base, &summaries, options);
-    let checks = gate::lines(&raw);
+    let checks = gate::lines(&ichnos_core::gate(&base, &summaries, options));
     print!("{}", gate::text(&checks, traces.len()));
     if annotate {
         print!("{}", ci::annotations(&checks));
@@ -75,7 +74,7 @@ pub fn cmd_gate(
         std::fs::write(path, ci::junit(&checks))
             .with_context(|| format!("{}: cannot write JUnit report", path.display()))?;
     }
-    Ok(if ichnos_core::passed(&raw) {
+    Ok(if gate::verdict(&checks).passed() {
         ExitCode::SUCCESS
     } else {
         ExitCode::from(1)

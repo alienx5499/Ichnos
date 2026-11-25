@@ -104,6 +104,7 @@ fn gate_matches_the_cli_messages() {
     let data = &r["structuredContent"];
     assert_eq!(data["passed"], false);
     assert_eq!(data["checks"].as_array().unwrap().len(), 8);
+    assert_eq!(data["checks"][0]["status"], "fail");
     let text = r["content"][0]["text"].as_str().unwrap();
     assert!(text.ends_with("gate: FAIL, 8 of 8 checks failed\n"));
     let r = call("gate", json!({"traces": [fixture("inversion-bad.kev")], "baseline": fixture("boot.traceprinter.txt")})).unwrap();

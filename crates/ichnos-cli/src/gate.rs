@@ -143,6 +143,16 @@ pub fn status_word(status: Status) -> &'static str {
     }
 }
 
+/// A check's result as JSON names it.
+pub fn status_id(status: Status) -> &'static str {
+    match status {
+        Status::Pass => "pass",
+        Status::Fail => "fail",
+        Status::Skip => "skip",
+    }
+}
+
+/// The one way every front end decides whether the gate passed.
 pub fn verdict(lines: &[Line]) -> Verdict {
     Verdict::of(lines.iter().map(|l| l.status))
 }

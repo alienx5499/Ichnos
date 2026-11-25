@@ -49,7 +49,7 @@ mod timeline;
 
 pub use analyze::{analyze, AnalysisError, Analyzer, Config, Scope};
 pub use gate::{
-    gate, inversion_checks, metric_checks, passed, Check, Detail, GateOptions, Status, Verdict,
+    gate, inversion_checks, metric_checks, Check, Detail, GateOptions, Status, Verdict,
     NO_INVERSIONS, NO_IPC_INVERSIONS, NO_SEM_STALLS, WAITS_RESOLVED,
 };
 pub use inversion::{Boost, Inversion, ThreadPrio};

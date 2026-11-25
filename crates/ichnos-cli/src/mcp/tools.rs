@@ -234,10 +234,9 @@ fn run_gate(traces: &[PathBuf], baseline: &Path, options: &GateOptions, config: 
     let checks = gate::lines(&ichnos_core::gate(&base, &summaries, options));
     let rows: Vec<Value> = checks
         .iter()
-        .map(|c| {
-            let status = gate::status_word(c.status).to_lowercase();
-            json!({"check": c.name, "status": status, "message": c.message})
-        })
+        .map(
+            |c| json!({"check": c.name, "status": gate::status_id(c.status), "message": c.message}),
+        )
         .collect();
     let passed = gate::verdict(&checks).passed();
     let text = gate::text(&checks, traces.len());

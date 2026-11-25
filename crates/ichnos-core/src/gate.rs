@@ -117,11 +117,6 @@ impl Verdict {
     }
 }
 
-/// Whether `checks` pass as a whole.
-pub fn passed(checks: &[Check]) -> bool {
-    Verdict::of(checks.iter().map(|c| c.status)).passed()
-}
-
 /// The `ichnos gate` checks: the inversion checks when
 /// `options.fail_on_inversion` is set, then one check per metric.
 pub fn gate(base: &Baseline, runs: &[Summary], options: &GateOptions) -> Vec<Check> {
