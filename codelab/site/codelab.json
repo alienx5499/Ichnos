@@ -1,0 +1,25 @@
+{
+  "environment": "web",
+  "format": "html",
+  "prefix": "https://storage.googleapis.com",
+  "mainga": "UA-49880327-14",
+  "updated": "2026-11-18T22:10:54+05:30",
+  "id": "ichnos-priority-inversion",
+  "duration": 87,
+  "title": "Find a priority inversion on QNX with tracelogger and ichnos",
+  "authors": "Prabal Patra",
+  "summary": "Record a QNX 8.0 trace with tracelogger, find mutex and message-passing priority inversions in it with ichnos, fix them with priority inheritance and stop them from coming back in CI",
+  "source": "/Users/prabalpatra/Developer/WeMakeDevs/hackathons/qnx/global-hackathon-2026/Ichnos/codelab/ichnos-priority-inversion.md",
+  "theme": "",
+  "status": [
+    "published"
+  ],
+  "category": [
+    "debugging\u0026tracing"
+  ],
+  "tags": [
+    "intermediate"
+  ],
+  "feedback": "https://github.com/alienx5499/Ichnos/issues",
+  "url": "ichnos-priority-inversion"
+}
