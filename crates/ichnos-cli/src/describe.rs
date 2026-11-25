@@ -17,7 +17,7 @@
 //! lines (`tid 4 prio 30`), prose for the MCP sentences (`tid 4 (prio 30)`).
 
 use crate::units::ns;
-use ichnos_core::{Inversion, ThreadPrio};
+use ichnos_core::{Inversion, Marker, MarkerStats, Stats, ThreadPrio};
 
 /// `tid 4 prio 30`, for tables and gate lines.
 pub fn thread(t: &ThreadPrio) -> String {
@@ -93,6 +93,32 @@ pub fn inversion_prose(i: &Inversion) -> String {
     )
 }
 
+/// A marker's name, from the workload's marker table (qnx/README.md).
+pub fn marker_name(m: Marker) -> &'static str {
+    match m {
+        Marker::RunStart => "run start",
+        Marker::RunSummary => "run summary",
+        Marker::LoopStart => "loop start",
+        Marker::LoopEnd => "loop end",
+        Marker::DeadlineMiss => "deadline miss",
+        Marker::LockRequest => "lock request",
+        Marker::LockAcquired => "lock acquired",
+        Marker::LockReleased => "lock released",
+    }
+}
+
+/// The marker statistics a trace has, with their display names, in display order.
+pub fn marker_stats(m: &MarkerStats) -> Vec<(&'static str, &Stats)> {
+    [
+        ("wake latency", &m.wake_latency),
+        ("response", &m.response),
+        ("lock wait", &m.lock_wait),
+    ]
+    .into_iter()
+    .filter_map(|(name, stats)| stats.as_ref().map(|s| (name, s)))
+    .collect()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -140,5 +166,28 @@ mod tests {
             inversion_sentence(&inversion(Some(end))),
             "waiter tid 4 prio 30 blocked on mutex 0x10 held by tid 2 prio 10, itself waiting on tid 6 prio 5, while tid 3 prio 20 ran"
         );
+    }
+
+    #[test]
+    fn marker_names_and_stats_in_display_order() {
+        assert_eq!(
+            Marker::from_code(22).map(marker_name),
+            Some("lock released")
+        );
+        let stats = Stats {
+            count: 1,
+            min_ns: 1,
+            p50_ns: 1,
+            p90_ns: 1,
+            p99_ns: 1,
+            max_ns: 1,
+        };
+        let m = MarkerStats {
+            lock_wait: Some(stats),
+            wake_latency: Some(stats),
+            ..MarkerStats::default()
+        };
+        let names: Vec<&str> = marker_stats(&m).into_iter().map(|(n, _)| n).collect();
+        assert_eq!(names, ["wake latency", "lock wait"]);
     }
 }

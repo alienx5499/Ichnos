@@ -149,20 +149,6 @@ pub struct MarkerStats {
     pub lock_wait: Option<Stats>,
 }
 
-impl MarkerStats {
-    /// The statistics this trace has, with their display names, in display order.
-    pub fn named(&self) -> Vec<(&'static str, &Stats)> {
-        [
-            ("wake latency", &self.wake_latency),
-            ("response", &self.response),
-            ("lock wait", &self.lock_wait),
-        ]
-        .into_iter()
-        .filter_map(|(name, stats)| stats.as_ref().map(|s| (name, s)))
-        .collect()
-    }
-}
-
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct WaitTotals {
     pub mutex: WaitStat,

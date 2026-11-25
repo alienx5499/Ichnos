@@ -14,7 +14,7 @@
 
 //! Turns a `Summary` into report blocks. Times are shown from trace start.
 
-use crate::describe::{boost, owner_chain as owner, thread, SEM_NO_OWNER};
+use crate::describe::{boost, marker_stats, owner_chain as owner, thread, SEM_NO_OWNER};
 use crate::doc::Block;
 use crate::units::{hex, hex_or_dash, ns};
 use ichnos_core::{Inversion, InversionTotals, MarkerStats, Stats, Summary};
@@ -193,8 +193,7 @@ pub const STAT_HEADER: [&str; 6] = ["metric", "count", "p50", "p90", "p99", "max
 fn markers(s: &Summary) -> Vec<Block> {
     let m = &s.markers;
     let mut out = vec![Block::Heading(markers_title(m))];
-    let rows: Vec<Vec<String>> = m
-        .named()
+    let rows: Vec<Vec<String>> = marker_stats(m)
         .into_iter()
         .map(|(name, st)| stat_row(name, st))
         .collect();

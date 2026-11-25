@@ -87,25 +87,6 @@ fn counts_boosts_of_the_owner_by_pid_and_tid() {
 }
 
 #[test]
-fn named_marker_stats_skip_missing_ones_in_order() {
-    let stats = Stats {
-        count: 1,
-        min_ns: 1,
-        p50_ns: 1,
-        p90_ns: 1,
-        p99_ns: 1,
-        max_ns: 1,
-    };
-    let m = MarkerStats {
-        lock_wait: Some(stats),
-        wake_latency: Some(stats),
-        ..MarkerStats::default()
-    };
-    let names: Vec<&str> = m.named().into_iter().map(|(n, _)| n).collect();
-    assert_eq!(names, ["wake latency", "lock wait"]);
-}
-
-#[test]
 fn inversion_totals_count_sum_and_take_the_worst_duration() {
     let totals = InversionTotals::of_durations([5, 20, 7]);
     assert_eq!((totals.count, totals.total_ns, totals.max_ns), (3, 32, 20));

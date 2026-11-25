@@ -58,19 +58,6 @@ impl Marker {
             _ => return None,
         })
     }
-
-    pub fn name(self) -> &'static str {
-        match self {
-            Self::RunStart => "run start",
-            Self::RunSummary => "run summary",
-            Self::LoopStart => "loop start",
-            Self::LoopEnd => "loop end",
-            Self::DeadlineMiss => "deadline miss",
-            Self::LockRequest => "lock request",
-            Self::LockAcquired => "lock acquired",
-            Self::LockReleased => "lock released",
-        }
-    }
 }
 
 pub const RUN_START: u16 = Marker::RunStart as u16;
@@ -198,10 +185,6 @@ mod tests {
                 assert_eq!(m as u16, code);
             }
         }
-        assert_eq!(
-            Marker::from_code(22).map(Marker::name),
-            Some("lock released")
-        );
         assert_eq!(Marker::from_code(3), None);
         assert_eq!(RUN_START, 1);
     }

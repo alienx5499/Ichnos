@@ -15,7 +15,7 @@
 //! The report's per-thread sections: the worst sync waits and, on traces
 //! without the demo's latency markers, the worst wakeup latencies.
 
-use crate::describe::prio_suffix;
+use crate::describe::{marker_stats, prio_suffix};
 use crate::doc::Block;
 use crate::units::{hex_or_dash, ns};
 use ichnos_core::{Summary, ThreadKey, WaitRecord, WaitStat};
@@ -86,7 +86,7 @@ fn who(s: &Summary, key: ThreadKey) -> String {
 /// Ready to running per thread, worst first; only on traces without the
 /// demo's markers, whose own latency section says nothing there.
 pub fn wakeups(s: &Summary) -> Vec<Block> {
-    if !s.markers.named().is_empty() {
+    if !marker_stats(&s.markers).is_empty() {
         return Vec::new();
     }
     let mut threads: Vec<_> = s

@@ -16,7 +16,7 @@
 //! ui.perfetto.dev and chrome://tracing open). Each thread state becomes a
 //! slice on the thread's track, closed by the thread's next state event.
 
-use crate::describe::prio_suffix;
+use crate::describe::{marker_name, prio_suffix};
 use ichnos_core::{Marker, ThreadKey, Timeline};
 use ichnos_kev::{Event, EventKind, ThreadState, UserData};
 use serde::Serialize;
@@ -116,7 +116,7 @@ impl ChromeMapper {
             },
         };
         out.push(Record {
-            name: marker_name(event.code),
+            name: user_event_name(event.code),
             ph: "i",
             ts: self.us(now),
             dur: None,
@@ -187,10 +187,10 @@ fn meta(kind: &'static str, pid: u32, tid: u32, name: String) -> Record {
 }
 
 /// Names from the workload's marker table (qnx/README.md).
-fn marker_name(code: u16) -> Cow<'static, str> {
+fn user_event_name(code: u16) -> Cow<'static, str> {
     Marker::from_code(code).map_or_else(
         || Cow::Owned(format!("user event {code}")),
-        |m| Cow::Borrowed(m.name()),
+        |m| Cow::Borrowed(marker_name(m)),
     )
 }
 

@@ -15,6 +15,7 @@
 //! Viewer state and key handling, without a terminal.
 
 use super::timeline::Role;
+use crate::describe::marker_stats;
 use crate::gate::Line;
 use ichnos_core::{Stats, Summary, ThreadPrio};
 use ratatui::crossterm::event::KeyCode;
@@ -131,7 +132,7 @@ impl App {
 
     /// The marker statistics this trace has, in display order.
     pub fn latency(&self) -> Vec<(&'static str, &Stats)> {
-        self.summary.markers.named()
+        marker_stats(&self.summary.markers)
     }
 
     pub fn rows(&self) -> usize {
