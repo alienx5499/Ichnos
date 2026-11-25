@@ -179,3 +179,10 @@ fn verdict_fails_on_any_failed_check() {
     assert!(Verdict::of([Status::Pass, Status::Skip]).passed());
     assert!(passed(&[]));
 }
+
+#[test]
+fn worst_counts_runs_with_findings_and_breaks_ties_to_the_later() {
+    let runs: [&[(u64, u8)]; 3] = [&[(5, 0), (2, 1)], &[], &[(5, 2)]];
+    assert_eq!(worst(&runs, |f| f.0), (2, Some((5, 2))));
+    assert_eq!(worst::<(u64, u8)>(&[&[], &[]], |f| f.0), (0, None));
+}

@@ -127,35 +127,16 @@ pub fn passed(checks: &[Check]) -> bool {
 pub fn gate(base: &Baseline, runs: &[Summary], options: &GateOptions) -> Vec<Check> {
     let mut out = Vec::new();
     if options.fail_on_inversion {
-        out.push(no_inversions(
-            &runs
-                .iter()
-                .map(|s| s.inversions.as_slice())
-                .collect::<Vec<_>>(),
-        ));
-        out.push(waits_resolved(
-            &runs
-                .iter()
-                .map(|s| s.unresolved_mutex_waits)
-                .collect::<Vec<_>>(),
-        ));
+        let unresolved: Vec<_> = runs.iter().map(|s| s.unresolved_mutex_waits).collect();
+        out.push(no_inversions(&per_run(runs, |s| &s.inversions)));
+        out.push(waits_resolved(&unresolved));
         // only runs that wait on semaphores at all get this row
         if runs.iter().any(|s| s.waits.semaphore.count > 0) {
-            out.push(no_sem_stalls(
-                &runs
-                    .iter()
-                    .map(|s| s.sem_stalls.as_slice())
-                    .collect::<Vec<_>>(),
-            ));
+            out.push(no_sem_stalls(&per_run(runs, |s| &s.sem_stalls)));
         }
         // only runs with message waits that inheritance decides get this row
         if runs.iter().any(|s| s.ipc_waits > 0) {
-            out.push(no_ipc_inversions(
-                &runs
-                    .iter()
-                    .map(|s| s.ipc_inversions.as_slice())
-                    .collect::<Vec<_>>(),
-            ));
+            out.push(no_ipc_inversions(&per_run(runs, |s| &s.ipc_inversions)));
         }
     }
     for metric in METRICS {
@@ -173,6 +154,11 @@ pub fn gate(base: &Baseline, runs: &[Summary], options: &GateOptions) -> Vec<Che
         });
     }
     out
+}
+
+/// Each run's findings of one kind.
+fn per_run<'a, T>(runs: &'a [Summary], findings: fn(&'a Summary) -> &'a Vec<T>) -> Vec<&'a [T]> {
+    runs.iter().map(|s| findings(s).as_slice()).collect()
 }
 
 fn compare(
@@ -211,19 +197,27 @@ fn fail_if(found: bool) -> Status {
     }
 }
 
-/// `runs` holds each run's inversions.
-fn no_inversions(runs: &[&[Inversion]]) -> Check {
+/// How many runs had a finding, and the longest finding of all runs; a tie
+/// goes to the later one.
+fn worst<T: Clone>(runs: &[&[T]], duration_ns: fn(&T) -> u64) -> (usize, Option<T>) {
+    let runs_with = runs.iter().filter(|r| !r.is_empty()).count();
     let worst = runs
         .iter()
         .flat_map(|r| r.iter())
-        .max_by_key(|i| i.duration_ns);
+        .max_by_key(|f| duration_ns(f));
+    (runs_with, worst.cloned())
+}
+
+/// `runs` holds each run's inversions.
+fn no_inversions(runs: &[&[Inversion]]) -> Check {
+    let (runs_with, worst) = worst(runs, |i| i.duration_ns);
     Check {
         name: NO_INVERSIONS,
         status: fail_if(worst.is_some()),
         detail: Detail::Inversions {
             runs: runs.len(),
-            runs_with: runs.iter().filter(|r| !r.is_empty()).count(),
-            worst: worst.cloned(),
+            runs_with,
+            worst,
         },
     }
 }
@@ -246,17 +240,14 @@ fn waits_resolved(unresolved: &[u64]) -> Check {
 /// `runs` holds each run's semaphore stalls. A semaphore has no owner, so
 /// inheritance cannot fix these; the usual fix is a mutex.
 fn no_sem_stalls(runs: &[&[SemStall]]) -> Check {
-    let worst = runs
-        .iter()
-        .flat_map(|r| r.iter())
-        .max_by_key(|s| s.duration_ns);
+    let (runs_with, worst) = worst(runs, |s| s.duration_ns);
     Check {
         name: NO_SEM_STALLS,
         status: fail_if(worst.is_some()),
         detail: Detail::SemStalls {
             runs: runs.len(),
-            runs_with: runs.iter().filter(|r| !r.is_empty()).count(),
-            worst: worst.cloned(),
+            runs_with,
+            worst,
         },
     }
 }
@@ -264,17 +255,14 @@ fn no_sem_stalls(runs: &[&[SemStall]]) -> Check {
 /// `runs` holds each run's message-passing inversions; the usual fix is a
 /// channel without `_NTO_CHF_FIXED_PRIORITY`, so the server inherits.
 fn no_ipc_inversions(runs: &[&[IpcInversion]]) -> Check {
-    let worst = runs
-        .iter()
-        .flat_map(|r| r.iter())
-        .max_by_key(|i| i.duration_ns);
+    let (runs_with, worst) = worst(runs, |i| i.duration_ns);
     Check {
         name: NO_IPC_INVERSIONS,
         status: fail_if(worst.is_some()),
         detail: Detail::IpcInversions {
             runs: runs.len(),
-            runs_with: runs.iter().filter(|r| !r.is_empty()).count(),
-            worst: worst.cloned(),
+            runs_with,
+            worst,
         },
     }
 }
