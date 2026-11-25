@@ -105,7 +105,8 @@ impl Spread {
         let median = match n {
             0 => return None,
             _ if n % 2 == 1 => v[n / 2],
-            _ => (v[n / 2 - 1] + v[n / 2]) / 2,
+            // sorted, so this cannot overflow as `(a + b) / 2` can
+            _ => v[n / 2 - 1] + (v[n / 2] - v[n / 2 - 1]) / 2,
         };
         Some(Self {
             median,
@@ -170,6 +171,14 @@ mod tests {
         assert_eq!(Spread::of([Some(5)]), s(5, 5));
         assert_eq!(Spread::of([Some(9), None, Some(1), Some(4)]), s(4, 9));
         assert_eq!(Spread::of([Some(9), Some(1), Some(4), Some(6)]), s(5, 9));
+    }
+
+    #[test]
+    fn median_of_two_huge_values_does_not_overflow() {
+        let s = Spread::of([Some(u64::MAX), Some(u64::MAX - 2)]).unwrap();
+        assert_eq!((s.median, s.max), (u64::MAX - 1, u64::MAX));
+        let s = Spread::of([Some(u64::MAX), Some(u64::MAX)]).unwrap();
+        assert_eq!(s.median, u64::MAX);
     }
 
     #[test]
