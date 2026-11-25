@@ -19,7 +19,7 @@
 
 use ichnos_cli::doc::Block;
 use ichnos_cli::{gate, report};
-use ichnos_core::{analyze, AnalysisError, Baseline, Config, GateOptions, Scope, Status, Summary};
+use ichnos_core::{analyze, inversion_checks, AnalysisError, Config, Scope, Summary};
 use ichnos_kev::SortedReader;
 use serde::Serialize;
 use std::io::Cursor;
@@ -75,18 +75,9 @@ fn summarize(bytes: &[u8], scope: Scope) -> Result<Result<Summary, AnalysisError
     Ok(analyze(&header, events, &Config::new(scope, 0)))
 }
 
-/// The gate needs no baseline for its inversion checks; the metric checks
-/// it skips without one are left out.
+/// The gate's inversion checks; they need no baseline.
 fn inversion_gate(summary: &Summary) -> (Vec<Block>, bool) {
-    let base = Baseline::new(String::new(), Vec::new(), &[]);
-    let options = GateOptions {
-        fail_on_inversion: true,
-        ..GateOptions::default()
-    };
-    let checks: Vec<_> = ichnos_core::gate(&base, std::slice::from_ref(summary), &options)
-        .into_iter()
-        .filter(|c| c.status != Status::Skip)
-        .collect();
+    let checks = inversion_checks(std::slice::from_ref(summary));
     let lines = gate::lines(&checks);
     let verdict = gate::verdict(&lines);
     let blocks = vec![

@@ -122,36 +122,31 @@ pub fn passed(checks: &[Check]) -> bool {
     Verdict::of(checks.iter().map(|c| c.status)).passed()
 }
 
-/// The median of the candidate runs must stay within `max_regress` of the
-/// baseline median; medians keep one noisy QEMU run from deciding.
+/// The `ichnos gate` checks: the inversion checks when
+/// `options.fail_on_inversion` is set, then one check per metric.
 pub fn gate(base: &Baseline, runs: &[Summary], options: &GateOptions) -> Vec<Check> {
     let mut out = Vec::new();
     if options.fail_on_inversion {
-        let unresolved: Vec<_> = runs.iter().map(|s| s.unresolved_mutex_waits).collect();
-        out.push(no_inversions(&per_run(runs, |s| &s.inversions)));
-        out.push(waits_resolved(&unresolved));
-        // only runs that wait on semaphores at all get this row
-        if runs.iter().any(|s| s.waits.semaphore.count > 0) {
-            out.push(no_sem_stalls(&per_run(runs, |s| &s.sem_stalls)));
-        }
-        // only runs with message waits that inheritance decides get this row
-        if runs.iter().any(|s| s.ipc_waits > 0) {
-            out.push(no_ipc_inversions(&per_run(runs, |s| &s.ipc_inversions)));
-        }
+        out.extend(inversion_checks(runs));
     }
-    for metric in METRICS {
-        let cand = Spread::of(runs.iter().map(metric.of));
-        let (status, detail) = compare(
-            base.metrics.get(metric.name),
-            cand,
-            metric.unit,
-            options.max_regress,
-        );
-        out.push(Check {
-            name: metric.name,
-            status,
-            detail,
-        });
+    out.extend(metric_checks(base, runs, options.max_regress));
+    out
+}
+
+/// The inversion checks; they need no baseline.
+pub fn inversion_checks(runs: &[Summary]) -> Vec<Check> {
+    let unresolved: Vec<_> = runs.iter().map(|s| s.unresolved_mutex_waits).collect();
+    let mut out = vec![
+        no_inversions(&per_run(runs, |s| &s.inversions)),
+        waits_resolved(&unresolved),
+    ];
+    // only runs that wait on semaphores at all get this row
+    if runs.iter().any(|s| s.waits.semaphore.count > 0) {
+        out.push(no_sem_stalls(&per_run(runs, |s| &s.sem_stalls)));
+    }
+    // only runs with message waits that inheritance decides get this row
+    if runs.iter().any(|s| s.ipc_waits > 0) {
+        out.push(no_ipc_inversions(&per_run(runs, |s| &s.ipc_inversions)));
     }
     out
 }
@@ -159,6 +154,28 @@ pub fn gate(base: &Baseline, runs: &[Summary], options: &GateOptions) -> Vec<Che
 /// Each run's findings of one kind.
 fn per_run<'a, T>(runs: &'a [Summary], findings: fn(&'a Summary) -> &'a Vec<T>) -> Vec<&'a [T]> {
     runs.iter().map(|s| findings(s).as_slice()).collect()
+}
+
+/// The median of the candidate runs must stay within `max_regress` of the
+/// baseline median; medians keep one noisy QEMU run from deciding.
+pub fn metric_checks(base: &Baseline, runs: &[Summary], max_regress: f64) -> Vec<Check> {
+    METRICS
+        .iter()
+        .map(|metric| {
+            let cand = Spread::of(runs.iter().map(metric.of));
+            let (status, detail) = compare(
+                base.metrics.get(metric.name),
+                cand,
+                metric.unit,
+                max_regress,
+            );
+            Check {
+                name: metric.name,
+                status,
+                detail,
+            }
+        })
+        .collect()
 }
 
 fn compare(

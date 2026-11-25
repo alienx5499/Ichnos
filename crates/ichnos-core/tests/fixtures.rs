@@ -16,7 +16,10 @@
 //! show the inversion, fixed mode must show inheritance instead. Expected
 //! numbers come from the workload's own summary marker in each trace.
 
-use ichnos_core::{analyze, Config, Summary, ThreadPrio};
+use ichnos_core::{
+    analyze, gate, inversion_checks, metric_checks, Baseline, Config, GateOptions, Summary,
+    ThreadPrio,
+};
 use ichnos_kev::SortedReader;
 
 fn summary(mode: &str) -> Summary {
@@ -153,4 +156,24 @@ fn summary_round_trips_through_serde() {
     let s = summary("bad");
     let text = serde_json::to_string(&s).unwrap();
     assert_eq!(serde_json::from_str::<Summary>(&text).unwrap(), s);
+}
+
+#[test]
+fn gate_is_the_inversion_checks_then_the_metric_checks() {
+    let runs = [summary("bad"), summary("sem")];
+    let base = Baseline::new(String::new(), Vec::new(), &runs[..1]);
+    let options = GateOptions {
+        fail_on_inversion: true,
+        ..GateOptions::default()
+    };
+    let inversions = inversion_checks(&runs);
+    let names: Vec<_> = inversions.iter().map(|c| c.name).collect();
+    assert_eq!(
+        names,
+        ["no_inversions", "waits_resolved", "no_sem_stalls"],
+        "no metric rows and no baseline needed"
+    );
+    let mut both = inversions;
+    both.extend(metric_checks(&base, &runs, options.max_regress));
+    assert_eq!(gate(&base, &runs, &options), both);
 }
