@@ -30,46 +30,44 @@
 
 namespace ichnos {
 
-class IpcServer {
+class ipc_server_s {
    public:
-    explicit IpcServer(bool fixed_priority) {
-        chid_ = ChannelCreate(fixed_priority ? _NTO_CHF_FIXED_PRIORITY : 0);
-        if (chid_ == -1) die("ChannelCreate", errno);
-        coid_ = ConnectAttach(0, 0, chid_, _NTO_SIDE_CHANNEL, 0);
-        if (coid_ == -1) die("ConnectAttach", errno);
-    }
-    ~IpcServer() {
-        ConnectDetach(coid_);
-        ChannelDestroy(chid_);
-    }
-    IpcServer(const IpcServer &)            = delete;
-    IpcServer &operator=(const IpcServer &) = delete;
+    explicit ipc_server_s(bool fixed_priority) : channel_(fixed_priority ? _NTO_CHF_FIXED_PRIORITY : 0) {}
 
     // Client side: one request. Blocks (SEND, then REPLY) until the server replies.
     void call() const {
         int request = 0;
-        if (MsgSend(coid_, &request, sizeof request, nullptr, 0) == -1) die("MsgSend", errno);
+        if (MsgSend(channel_.coid(), &request, sizeof request, nullptr, 0) == -1) {
+            die("MsgSend", errno);
+        }
     }
 
     // Server side: receive, work for work_us, reply. A pulse (see stop) ends it.
     void serve(std::uint64_t work_us) const {
         for (;;) {
             _pulse        message{};
-            const rcvid_t rcvid = MsgReceive(chid_, &message, sizeof message, nullptr);
-            if (rcvid == -1) die("MsgReceive", errno);
-            if (rcvid == 0) return;
+            const rcvid_t rcvid = MsgReceive(channel_.chid(), &message, sizeof message, nullptr);
+            if (rcvid == -1) {
+                die("MsgReceive", errno);
+            }
+            if (rcvid == 0) {
+                return;
+            }
             spin_for_us(work_us);
-            if (MsgReply(rcvid, EOK, nullptr, 0) == -1) die("MsgReply", errno);
+            if (MsgReply(rcvid, EOK, nullptr, 0) == -1) {
+                die("MsgReply", errno);
+            }
         }
     }
 
     void stop() const {
-        if (MsgSendPulse(coid_, -1, _PULSE_CODE_MINAVAIL, 0) == -1) die("MsgSendPulse", errno);
+        if (MsgSendPulse(channel_.coid(), -1, _PULSE_CODE_MINAVAIL, 0) == -1) {
+            die("MsgSendPulse", errno);
+        }
     }
 
    private:
-    int chid_ = -1;
-    int coid_ = -1;
+    channel_s channel_;
 };
 
 }  // namespace ichnos
