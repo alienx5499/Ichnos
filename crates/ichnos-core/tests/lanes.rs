@@ -17,9 +17,26 @@
 mod common;
 
 use common::{key, thread, PID};
-use ichnos_core::{analyze, lanes, Config, Lane, Segment, ThreadKey};
+use ichnos_core::{analyze, Config, Lane, LaneBuilder, Segment, ThreadKey};
 use ichnos_kev::{Event, SortedReader, ThreadState};
 use ThreadState::{Mutex, NanoSleep, Ready, Running};
+
+/// The lanes of `keys` inside `[from_ns, to_ns]`, driven as the viewer
+/// drives the builder: stops consuming `events` at the first one past the window.
+fn lanes(
+    events: impl IntoIterator<Item = Event>,
+    from_ns: u64,
+    to_ns: u64,
+    keys: &[ThreadKey],
+) -> Vec<Lane> {
+    let mut builder = LaneBuilder::new(from_ns, to_ns, keys);
+    for event in events {
+        if !builder.push(&event) {
+            break;
+        }
+    }
+    builder.finish()
+}
 
 fn seg(start_us: u64, end_us: u64, state: ThreadState, priority: u32) -> Segment {
     Segment {

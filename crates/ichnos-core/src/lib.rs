@@ -52,18 +52,15 @@ pub use gate::{
     gate, inversion_checks, metric_checks, passed, Check, Detail, GateOptions, Status, Verdict,
     NO_INVERSIONS, NO_IPC_INVERSIONS, NO_SEM_STALLS, WAITS_RESOLVED,
 };
-pub use inversion::{Boost, Inversion, InversionFinder, ThreadPrio};
-pub use ipc::{IpcBoost, IpcFinder, IpcFindings, IpcInversion};
-pub use lanes::{lanes, Lane, LaneBuilder, Segment};
-pub use latency::Marker;
-pub use latency::{Latency, Markers, Stats};
-pub use metrics::{
-    spreads, Baseline, BaselineError, Metric, Spread, Unit, BASELINE_VERSION, METRICS,
-};
-pub use sem::{SemStall, SemStallFinder};
+pub use inversion::{Boost, Inversion, ThreadPrio};
+pub use ipc::{IpcBoost, IpcInversion};
+pub use lanes::{Lane, LaneBuilder, Segment};
+pub use latency::{Marker, Stats};
+pub use metrics::{Baseline, BaselineError, Spread, Unit};
+pub use sem::SemStall;
 pub use summary::{
     InversionTotals, MarkerStats, ProcessFacts, Summary, ThreadSummary, TraceFacts, WaitRecord,
     WaitStat, WaitTotals, SCHEMA_VERSION,
 };
-pub use sync::{Change, SyncKind, SyncModel, Wait};
+pub use sync::SyncKind;
 pub use timeline::{ThreadInfo, ThreadKey, Timeline, Transition};

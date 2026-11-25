@@ -147,20 +147,3 @@ impl LaneBuilder {
         }
     }
 }
-
-/// The lanes of `keys` inside `[from_ns, to_ns]`; stops consuming `events`
-/// at the first one past the window.
-pub fn lanes(
-    events: impl IntoIterator<Item = Event>,
-    from_ns: u64,
-    to_ns: u64,
-    keys: &[ThreadKey],
-) -> Vec<Lane> {
-    let mut builder = LaneBuilder::new(from_ns, to_ns, keys);
-    for event in events {
-        if !builder.push(&event) {
-            break;
-        }
-    }
-    builder.finish()
-}

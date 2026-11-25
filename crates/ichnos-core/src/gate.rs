@@ -21,7 +21,7 @@ use crate::metrics::{Baseline, Spread, Unit, METRICS};
 use crate::sem::SemStall;
 use crate::summary::Summary;
 
-/// Names of the inversion checks; metric checks are named after [`METRICS`].
+/// Names of the inversion checks; metric checks are named after their metric.
 pub const NO_INVERSIONS: &str = "no_inversions";
 pub const WAITS_RESOLVED: &str = "waits_resolved";
 pub const NO_SEM_STALLS: &str = "no_sem_stalls";
