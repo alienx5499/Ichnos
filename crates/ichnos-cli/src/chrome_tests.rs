@@ -170,7 +170,7 @@ fn inversions_get_their_own_track() {
     let inv = Inversion {
         sync_p: 0x1e_cbaf_8af0,
         owner: prio(2, 10),
-        via: None,
+        chain_end: None,
         waiter: prio(4, 30),
         medium: prio(3, 20),
         start_ns: 3_000,

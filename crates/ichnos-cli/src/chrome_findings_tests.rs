@@ -56,7 +56,7 @@ fn ipc_inversions_and_sem_stalls_get_sibling_tracks() {
     let stall = |sync_p, likely_holder| SemStall {
         sync_p,
         waiter: p(4, 30),
-        ran: p(3, 20),
+        medium: p(3, 20),
         likely_holder,
         start_ns: 5_000,
         duration_ns: 1_000,
@@ -92,7 +92,7 @@ fn ipc_inversions_and_sem_stalls_get_sibling_tracks() {
         json!({
             "cpu": 0, "duration_us": 1.0, "likely_holder": null, "semaphore": null,
             "waiter": { "pid": 7, "tid": 4, "priority": 30 },
-            "ran": { "pid": 7, "tid": 3, "priority": 20 },
+            "medium": { "pid": 7, "tid": 3, "priority": 20 },
         })
     );
     let tracks = back.iter().filter(|r| r["name"] == "process_name");
@@ -131,11 +131,11 @@ fn unknown_channel_and_connection_are_null() {
 }
 
 #[test]
-fn mutex_slice_names_the_chain_via() {
-    let inv = |via| Inversion {
+fn mutex_slice_names_the_chain_end() {
+    let inv = |chain_end| Inversion {
         sync_p: 0x1ec0,
-        owner: p(1, 5),
-        via,
+        owner: p(2, 10),
+        chain_end,
         waiter: p(4, 30),
         medium: p(3, 20),
         start_ns: 2_000,
@@ -144,7 +144,7 @@ fn mutex_slice_names_the_chain_via() {
         medium_ns: 1_500,
     };
     let back = records(&Findings {
-        inversions: vec![inv(Some(p(2, 10))), inv(None)],
+        inversions: vec![inv(Some(p(1, 5))), inv(None)],
         ..Findings::default()
     });
     let mutex = slices(&back, INVERSIONS_PID);
@@ -152,14 +152,14 @@ fn mutex_slice_names_the_chain_via() {
     assert_eq!(
         mutex[0]["args"],
         json!({
+            "chain_end": { "pid": 7, "tid": 1, "priority": 5 },
             "cpu": 1, "duration_us": 1.5, "mutex": "0x1ec0",
             "medium": { "pid": 7, "tid": 3, "priority": 20 },
-            "owner": { "pid": 7, "tid": 1, "priority": 5 },
-            "via": { "pid": 7, "tid": 2, "priority": 10 },
+            "owner": { "pid": 7, "tid": 2, "priority": 10 },
             "waiter": { "pid": 7, "tid": 4, "priority": 30 },
         })
     );
-    assert_eq!(mutex[1]["args"]["via"], Value::Null);
+    assert_eq!(mutex[1]["args"]["chain_end"], Value::Null);
 }
 
 #[test]

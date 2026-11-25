@@ -19,7 +19,7 @@
 
 use ichnos_cli::doc::Block;
 use ichnos_cli::{gate, report};
-use ichnos_core::{analyze, inversion_checks, AnalysisError, Config, Scope, Summary};
+use ichnos_core::{inversion_checks, AnalysisError, Config, Scope, Summary};
 use ichnos_kev::SortedReader;
 use serde::Serialize;
 use std::io::Cursor;
@@ -40,7 +40,7 @@ pub struct Analysis {
 
 /// `name` is the file name shown in the report title.
 #[wasm_bindgen]
-pub fn analyse(name: &str, bytes: &[u8]) -> Result<String, JsError> {
+pub fn analyze(name: &str, bytes: &[u8]) -> Result<String, JsError> {
     let analysis = analysis(name, bytes).map_err(|e| JsError::new(&e))?;
     serde_json::to_string(&analysis).map_err(|e| JsError::new(&e.to_string()))
 }
@@ -72,7 +72,8 @@ fn summarize(bytes: &[u8], scope: Scope) -> Result<Result<Summary, AnalysisError
     let events = reader
         .collect::<Result<Vec<_>, _>>()
         .map_err(|e| format!("corrupt trace: {e}"))?;
-    Ok(analyze(&header, events, &Config::new(scope, 0)))
+    let config = Config::new(scope, 0);
+    Ok(ichnos_core::analyze(&header, events, &config))
 }
 
 /// The gate's inversion checks; they need no baseline.

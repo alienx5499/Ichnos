@@ -43,37 +43,39 @@ pub fn boost(t: &ThreadPrio, from: u32) -> String {
 /// and the gate both say it.
 pub const SEM_NO_OWNER: &str = "a semaphore has no owner, so no priority inheritance applies; a mutex with PTHREAD_PRIO_INHERIT would bound the wait";
 
-/// The thread that held things up, and the mutex owner it was reached through.
-pub fn owner_chain(i: &Inversion) -> String {
-    match &i.via {
-        Some(via) => format!("{} via {}", thread(&i.owner), thread(via)),
-        None => thread(&i.owner),
-    }
+/// `, itself waiting on tid 6 prio 5` when the mutex owner was blocked on a
+/// chain of mutexes, else nothing.
+pub fn chain_suffix(i: &Inversion) -> String {
+    i.chain_end.map_or(String::new(), |end| {
+        format!(", itself waiting on {}", thread(&end))
+    })
 }
 
-/// The direct mutex owner, and the end of the chain when it was itself waiting.
+/// The mutex owner, and the end of the chain when it was itself waiting.
+pub fn owner_chain(i: &Inversion) -> String {
+    format!("{}{}", thread(&i.owner), chain_suffix(i))
+}
+
+/// [`owner_chain`] for sentences.
 pub fn owner_prose(i: &Inversion) -> String {
-    match &i.via {
-        Some(via) => format!(
+    match &i.chain_end {
+        Some(end) => format!(
             "{}, which was itself waiting on {}",
-            thread_prose(via),
-            thread_prose(&i.owner)
+            thread_prose(&i.owner),
+            thread_prose(end)
         ),
         None => thread_prose(&i.owner),
     }
 }
 
-/// The gate's form: the mutex owner, then the end of the chain when it was
-/// itself waiting; no duration or cpu.
+/// The gate's form: [`owner_chain`], no duration or cpu.
 pub fn inversion_sentence(i: &Inversion) -> String {
-    let held = match &i.via {
-        Some(via) => format!("{}, itself waiting on {},", thread(via), thread(&i.owner)),
-        None => thread(&i.owner),
-    };
+    let comma = if i.chain_end.is_some() { "," } else { "" };
     format!(
-        "waiter {} blocked on mutex {:#x} held by {held} while {} ran",
+        "waiter {} blocked on mutex {:#x} held by {}{comma} while {} ran",
         thread(&i.waiter),
         i.sync_p,
+        owner_chain(i),
         thread(&i.medium)
     )
 }
@@ -95,7 +97,7 @@ pub fn inversion_prose(i: &Inversion) -> String {
 mod tests {
     use super::*;
 
-    fn inversion(via: Option<ThreadPrio>) -> Inversion {
+    fn inversion(chain_end: Option<ThreadPrio>) -> Inversion {
         let t = |tid, priority| ThreadPrio {
             pid: 1,
             tid,
@@ -104,7 +106,7 @@ mod tests {
         Inversion {
             sync_p: 0x10,
             owner: t(2, 10),
-            via,
+            chain_end,
             waiter: t(4, 30),
             medium: t(3, 20),
             start_ns: 0,
@@ -129,14 +131,14 @@ mod tests {
 
     #[test]
     fn gate_sentence_names_the_mutex_owner_in_a_chain() {
-        let via = ThreadPrio {
+        let end = ThreadPrio {
             pid: 1,
             tid: 6,
             priority: 5,
         };
         assert_eq!(
-            inversion_sentence(&inversion(Some(via))),
-            "waiter tid 4 prio 30 blocked on mutex 0x10 held by tid 6 prio 5, itself waiting on tid 2 prio 10, while tid 3 prio 20 ran"
+            inversion_sentence(&inversion(Some(end))),
+            "waiter tid 4 prio 30 blocked on mutex 0x10 held by tid 2 prio 10, itself waiting on tid 6 prio 5, while tid 3 prio 20 ran"
         );
     }
 }

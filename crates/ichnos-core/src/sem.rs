@@ -40,18 +40,17 @@ pub struct SemStall {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub sync_p: Option<u64>,
     pub waiter: ThreadPrio,
-    /// The lower thread that ran longest during the stall. Called `ran`, not
-    /// `medium`: a medium sits between an owner and the waiter, and a
-    /// semaphore has no owner to place it against.
-    pub ran: ThreadPrio,
-    /// The one Ready thread of the waiter's process below `ran` while it
+    /// The lower thread that ran longest during the stall, ahead of the
+    /// waiter (and of `likely_holder`, when one was seen).
+    pub medium: ThreadPrio,
+    /// The one Ready thread of the waiter's process below `medium` while it
     /// ran, if only one was seen. A holder, not an owner: a semaphore has no
     /// owner, only a thread likely to post it; `owner` names mutex owners.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub likely_holder: Option<ThreadPrio>,
     pub start_ns: u64,
     pub duration_ns: u64,
-    /// The CPU `ran` ran on.
+    /// The CPU `medium` ran on.
     pub cpu: u8,
 }
 
@@ -153,7 +152,7 @@ impl SemStallFinder {
         self.found.push(SemStall {
             sync_p: open.wait.sync_p,
             waiter: waiter.at(open.waiter_priority),
-            ran: key.at(run.priority),
+            medium: key.at(run.priority),
             likely_holder,
             start_ns: first_ns,
             duration_ns: last_ns - first_ns,

@@ -57,7 +57,7 @@ fn counts_boosts_of_the_owner_by_pid_and_tid() {
     let i = Inversion {
         sync_p: 0x10,
         owner: t(1, 2, 10),
-        via: Some(t(1, 6, 10)),
+        chain_end: Some(t(1, 6, 10)),
         waiter: t(1, 4, 30),
         medium: t(1, 3, 20),
         start_ns: 100,
@@ -108,10 +108,7 @@ fn named_marker_stats_skip_missing_ones_in_order() {
 #[test]
 fn inversion_totals_count_sum_and_take_the_worst_duration() {
     let totals = InversionTotals::of_durations([5, 20, 7]);
-    assert_eq!(
-        (totals.count, totals.total_ns, totals.worst_ns),
-        (3, 32, 20)
-    );
+    assert_eq!((totals.count, totals.total_ns, totals.max_ns), (3, 32, 20));
     assert_eq!(
         InversionTotals::of_durations([]),
         InversionTotals::default()

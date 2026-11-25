@@ -17,11 +17,11 @@ use crate::inversion::ThreadPrio;
 
 const SPREAD: Spread = Spread {
     median: 100,
-    worst: 150,
+    max: 150,
 };
 
 fn with_median(median: u64) -> Option<Spread> {
-    Some(Spread { median, worst: 999 })
+    Some(Spread { median, max: 999 })
 }
 
 #[test]
@@ -67,7 +67,7 @@ fn worst_inversion_fails_the_gate() {
     let inv = |duration_ns| Inversion {
         sync_p: 0x10,
         owner: prio(2, 10),
-        via: None,
+        chain_end: None,
         waiter: prio(3, 20),
         medium: prio(4, 15),
         start_ns: 0,
@@ -122,7 +122,7 @@ fn worst_sem_stall_fails_the_gate() {
     let stall = |duration_ns| SemStall {
         sync_p: None,
         waiter: prio(4, 30),
-        ran: prio(3, 20),
+        medium: prio(3, 20),
         likely_holder: Some(prio(2, 10)),
         start_ns: 0,
         duration_ns,

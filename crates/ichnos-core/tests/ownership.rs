@@ -94,7 +94,7 @@ fn owner_blocked_on_another_mutex_is_followed_to_its_owner() {
     let s = run(chain_to(6), 0);
     assert_eq!(s.inversions.len(), 1, "{:?}", s.inversions);
     let inv = &s.inversions[0];
-    assert_eq!((inv.owner, inv.via), (prio(6, 5), Some(prio(2, 10))));
+    assert_eq!((inv.owner, inv.chain_end), (prio(2, 10), Some(prio(6, 5))));
     assert_eq!((inv.waiter, inv.medium), (prio(4, 30), prio(3, 20)));
     assert_eq!(
         (inv.sync_p, inv.start_ns, inv.duration_ns),

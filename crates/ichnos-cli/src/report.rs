@@ -110,7 +110,7 @@ pub fn inversion_row(s: &Summary, i: &Inversion) -> Vec<String> {
 pub fn totals_title(label: &str, t: &InversionTotals) -> String {
     let mut title = format!("{label}: {}", t.count);
     if t.count > 0 {
-        title += &format!(", worst {}, total {}", ns(t.worst_ns), ns(t.total_ns));
+        title += &format!(", worst {}, total {}", ns(t.max_ns), ns(t.total_ns));
     }
     title
 }
@@ -148,7 +148,7 @@ fn sem_stalls(s: &Summary) -> Vec<Block> {
         vec![
             hex_or_dash(x.sync_p),
             thread(&x.waiter),
-            thread(&x.ran),
+            thread(&x.medium),
             x.likely_holder.as_ref().map_or("-".into(), thread),
             ns(s.trace.since_start(x.start_ns)),
             ns(x.duration_ns),
@@ -161,7 +161,7 @@ fn sem_stalls(s: &Summary) -> Vec<Block> {
             header: vec![
                 "semaphore",
                 "waiter",
-                "ran",
+                "medium",
                 "likely holder",
                 "start",
                 "duration",

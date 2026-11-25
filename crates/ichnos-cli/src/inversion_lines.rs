@@ -55,11 +55,11 @@ pub fn inversion_lines(s: &Summary) -> Vec<String> {
             .as_ref()
             .map_or(String::new(), |h| format!(", likely holder {}", thread(h)));
         let line = format!(
-            "{}: semaphore {}, waiter {}, ran {} on cpu {}{holder}",
+            "{}: semaphore {}, waiter {}, medium {} on cpu {}{holder}",
             at(x.start_ns, x.duration_ns),
             hex_or_dash(x.sync_p),
             thread(&x.waiter),
-            thread(&x.ran),
+            thread(&x.medium),
             x.cpu
         );
         (x.start_ns, "sem", line)
@@ -92,7 +92,7 @@ mod tests {
         let mutex = Inversion {
             sync_p: 0x10,
             owner: t(2, 10),
-            via: None,
+            chain_end: None,
             waiter: t(4, 30),
             medium: t(3, 20),
             start_ns: 2_000,
@@ -106,7 +106,7 @@ mod tests {
         s.sem_stalls.push(SemStall {
             sync_p: None,
             waiter: t(4, 30),
-            ran: t(3, 20),
+            medium: t(3, 20),
             likely_holder: None,
             start_ns: 1_000,
             duration_ns: 500,
@@ -117,7 +117,7 @@ mod tests {
         assert_eq!(
             lines[0],
             format!(
-                "sem: at {} for 500 ns: semaphore -, waiter tid 4 prio 30, ran tid 3 prio 20 on cpu 0",
+                "sem: at {} for 500 ns: semaphore -, waiter tid 4 prio 30, medium tid 3 prio 20 on cpu 0",
                 ns(s.trace.since_start(1_000))
             )
         );

@@ -56,7 +56,7 @@ fn medium_running_while_holder_ready_is_a_stall() {
     let want = SemStall {
         sync_p: Some(SEM),
         waiter: prio(4, 30),
-        ran: prio(3, 20),
+        medium: prio(3, 20),
         likely_holder: Some(prio(2, 10)),
         start_ns: 120_000,
         duration_ns: 5_000_000,
@@ -105,8 +105,8 @@ fn only_cpus_the_process_used_count() {
     ev.insert(1, thread(50, 1, PID, 5, NanoSleep, 40));
     let found = stalls(ev, 0);
     assert_eq!(found.len(), 1, "{found:?}");
-    let ran = found[0].ran;
-    assert_eq!((ran.pid, ran.tid, found[0].cpu), (PID + 1, 9, 1));
+    let medium = found[0].medium;
+    assert_eq!((medium.pid, medium.tid, found[0].cpu), (PID + 1, 9, 1));
 }
 
 #[test]

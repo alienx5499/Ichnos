@@ -104,7 +104,7 @@ fn compared(unit: Unit, candidate: &Spread, baseline_median: u64, limit: u64) ->
     format!(
         "median {} (worst {}) vs baseline median {}, limit {}",
         show(candidate.median),
-        show(candidate.worst),
+        show(candidate.max),
         show(baseline_median),
         show(limit)
     )
@@ -119,7 +119,7 @@ fn sem_stalls(runs: usize, runs_with: usize, s: &SemStall) -> String {
         ns(s.duration_ns),
         thread(&s.waiter),
         hex_or(s.sync_p, "(unknown)"),
-        thread(&s.ran),
+        thread(&s.medium),
     )
 }
 
@@ -216,7 +216,7 @@ mod tests {
         let stall = ichnos_core::SemStall {
             sync_p: None,
             waiter: prio(4, 30),
-            ran: prio(3, 20),
+            medium: prio(3, 20),
             likely_holder: None,
             start_ns: 0,
             duration_ns: 2_000_000,

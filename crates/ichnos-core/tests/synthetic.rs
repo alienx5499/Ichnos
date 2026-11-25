@@ -50,7 +50,7 @@ fn names_owner_waiter_and_medium() {
     assert_eq!((inv.sync_p, inv.cpu), (MUTEX, 0));
     assert_eq!((inv.start_ns, inv.duration_ns), (120_000, 5_000_000));
     assert_eq!(s.inversion_totals.count, 1);
-    assert_eq!(s.inversion_totals.worst_ns, 5_000_000);
+    assert_eq!(s.inversion_totals.max_ns, 5_000_000);
     assert_eq!(s.waits.mutex.count, 1);
     let worst = s.waits.mutex.worst.as_ref().unwrap();
     assert_eq!(

@@ -23,7 +23,7 @@ use crate::timeline::ThreadKey;
 use serde::{Deserialize, Serialize};
 
 /// Bumped when a field changes meaning; added fields keep the version.
-pub const SCHEMA_VERSION: u32 = 1;
+pub const SCHEMA_VERSION: u32 = 2;
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Summary {
@@ -71,10 +71,10 @@ pub struct Summary {
 }
 
 impl Summary {
-    /// Boosts of the inversion's owner or `via` thread (pid and tid) on its
+    /// Boosts of the inversion's owner or chain end (pid and tid) on its
     /// mutex within its time window: priority inheritance acting on it.
     pub fn boosts_during(&self, i: &Inversion) -> usize {
-        let owners = [Some(i.owner), i.via].map(|t| t.map(|t| t.key()));
+        let owners = [Some(i.owner), i.chain_end].map(|t| t.map(|t| t.key()));
         let window = i.start_ns..=i.start_ns.saturating_add(i.duration_ns);
         self.boosts
             .iter()
@@ -114,7 +114,7 @@ pub struct ProcessFacts {
 pub struct InversionTotals {
     pub count: u64,
     pub total_ns: u64,
-    pub worst_ns: u64,
+    pub max_ns: u64,
 }
 
 impl InversionTotals {
@@ -122,12 +122,12 @@ impl InversionTotals {
         Self::of_durations(inversions.iter().map(|i| i.duration_ns))
     }
 
-    /// Count, total and worst of any inversion durations, in nanoseconds.
+    /// Count, total and longest of any inversion durations, in nanoseconds.
     pub fn of_durations(durations: impl IntoIterator<Item = u64>) -> Self {
         durations.into_iter().fold(Self::default(), |t, ns| Self {
             count: t.count + 1,
             total_ns: t.total_ns + ns,
-            worst_ns: t.worst_ns.max(ns),
+            max_ns: t.max_ns.max(ns),
         })
     }
 }

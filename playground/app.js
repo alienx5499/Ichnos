@@ -1,7 +1,7 @@
 // Loads a trace, hands its bytes to the analysis compiled to WebAssembly and
 // renders the report blocks it returns. Trace text is only ever set as
 // textContent, never as markup.
-import init, { analyse } from "./pkg/ichnos_wasm.js";
+import init, { analyze } from "./pkg/ichnos_wasm.js";
 
 const $ = (id) => document.getElementById(id);
 const ready = init();
@@ -80,7 +80,7 @@ async function load(name, bytesPromise) {
   status.textContent = `Analysing ${name}...`;
   try {
     const [bytes] = await Promise.all([bytesPromise, ready]);
-    show(name, analyse(name, new Uint8Array(bytes)));
+    show(name, analyze(name, new Uint8Array(bytes)));
     status.textContent = `Analysed ${name} in your browser.`;
   } catch (err) {
     $("result").hidden = true;

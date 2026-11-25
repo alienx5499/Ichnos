@@ -17,7 +17,7 @@ use crate::doc;
 use ichnos_core::{Inversion, ThreadPrio};
 
 #[test]
-fn chained_owner_names_the_direct_owner() {
+fn chained_owner_names_the_mutex_owner_then_the_chain_end() {
     let prio = |tid, priority| ThreadPrio {
         pid: 1,
         tid,
@@ -25,8 +25,8 @@ fn chained_owner_names_the_direct_owner() {
     };
     let mut i = Inversion {
         sync_p: 0x10,
-        owner: prio(6, 5),
-        via: None,
+        owner: prio(2, 10),
+        chain_end: None,
         waiter: prio(4, 30),
         medium: prio(3, 20),
         start_ns: 0,
@@ -34,9 +34,9 @@ fn chained_owner_names_the_direct_owner() {
         cpu: 0,
         medium_ns: 1,
     };
-    assert_eq!(owner(&i), "tid 6 prio 5");
-    i.via = Some(prio(2, 10));
-    assert_eq!(owner(&i), "tid 6 prio 5 via tid 2 prio 10");
+    assert_eq!(owner(&i), "tid 2 prio 10");
+    i.chain_end = Some(prio(6, 5));
+    assert_eq!(owner(&i), "tid 2 prio 10, itself waiting on tid 6 prio 5");
 }
 
 #[test]

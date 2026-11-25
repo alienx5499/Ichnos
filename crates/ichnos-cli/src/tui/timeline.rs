@@ -17,7 +17,7 @@
 
 use super::app::App;
 use super::scale::{runs, Cell, Scale};
-use crate::describe::{owner_chain, thread};
+use crate::describe::{chain_suffix, thread};
 use crate::doc::clean;
 use crate::units::ns;
 use ichnos_core::{Inversion, Lane, ThreadPrio, TraceFacts};
@@ -51,10 +51,10 @@ const AROUND: u16 = GAP + AXIS + GAP + LEGEND;
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Role {
     Waiter,
-    /// The end of the owner chain.
+    /// The thread the wait depended on: the end of the owner chain.
+    Low,
+    /// The mutex owner, when it was itself waiting on `Low`.
     Owner,
-    /// The direct mutex owner, when it was itself waiting on `Owner`.
-    Via,
     Medium,
 }
 
@@ -63,8 +63,8 @@ impl Role {
     pub fn label(self) -> &'static str {
         match self {
             Role::Waiter => "high",
-            Role::Owner => "low",
-            Role::Via => "via",
+            Role::Low => "low",
+            Role::Owner => "owner",
             Role::Medium => "medium",
         }
     }
@@ -80,7 +80,12 @@ pub(super) fn detail(i: &Inversion, trace: &TraceFacts) -> Vec<String> {
             ns(i.duration_ns),
             i.sync_p
         ),
-        format!("held by owner {} (pid {})", owner_chain(i), i.owner.pid),
+        format!(
+            "held by owner {} (pid {}){}",
+            thread(&i.owner),
+            i.owner.pid,
+            chain_suffix(i)
+        ),
         format!(
             "while medium {} (pid {}) ran on cpu {}",
             thread(&i.medium),

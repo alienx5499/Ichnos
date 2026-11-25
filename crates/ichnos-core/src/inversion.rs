@@ -48,14 +48,14 @@ use std::collections::HashMap;
 pub struct Inversion {
     /// Address of the mutex in the owner's process.
     pub sync_p: u64,
-    /// The thread the wait depended on: the owner at the priority it had
-    /// when the waiter called lock or the mutex passed to it, or, while the
-    /// owner was itself blocked on a mutex, the end of that chain of waits
-    /// at its priority in the first slice.
+    /// The mutex's owner at the priority it had when the waiter called lock
+    /// or the mutex passed to it.
     pub owner: ThreadPrio,
-    /// The mutex's own owner, when `owner` is the end of a chain.
+    /// While `owner` was itself blocked on a mutex, the end of that chain of
+    /// waits at its priority in the first slice: the thread the wait
+    /// depended on.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub via: Option<ThreadPrio>,
+    pub chain_end: Option<ThreadPrio>,
     pub waiter: ThreadPrio,
     /// The in-between thread that ran longest during the episode.
     pub medium: ThreadPrio,
@@ -67,6 +67,13 @@ pub struct Inversion {
     /// when mediums ran on several CPUs at once.
     #[serde(default)]
     pub medium_ns: u64,
+}
+
+impl Inversion {
+    /// The thread the wait depended on: the end of the chain, else the owner.
+    pub fn blocker(&self) -> ThreadPrio {
+        self.chain_end.unwrap_or(self.owner)
+    }
 }
 
 /// The owner ran at (at least) the waiter's priority while the waiter was

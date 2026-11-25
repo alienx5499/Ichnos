@@ -88,7 +88,7 @@ fn bad_run_names_the_inversion() {
     // the worst episode is the workload's worst lock wait, less the owner's
     // own share of the critical section
     let lock_wait = reported(&s, "max_lock_wait_us") * 1000;
-    let worst = s.inversion_totals.worst_ns;
+    let worst = s.inversion_totals.max_ns;
     assert!(worst <= lock_wait, "{worst} > {lock_wait}");
     assert_close("worst inversion", worst, lock_wait, 2_500_000);
     assert_eq!(s.inversion_totals.count, s.inversions.len() as u64);
@@ -139,7 +139,7 @@ fn sem_run_shows_stalls_and_no_mutex_inversion() {
         .filter(|x| x.duration_ns > 1_000_000)
         .collect();
     assert_eq!(long.len(), 12);
-    assert!(long.iter().all(|x| x.ran == t(3, 20) && x.cpu == 0));
+    assert!(long.iter().all(|x| x.medium == t(3, 20) && x.cpu == 0));
     let worst = long.iter().map(|x| x.duration_ns).max().unwrap();
     let lock_wait = reported(&s, "max_lock_wait_us") * 1000;
     assert!(worst <= lock_wait, "{worst} > {lock_wait}");

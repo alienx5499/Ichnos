@@ -121,7 +121,7 @@ fn inversions_lists_message_passing_and_semaphore_kinds() {
     assert_eq!(sem.lines().count(), 13);
     assert!(sem.lines().all(|l| l.starts_with("sem: at ")), "{sem}");
     assert!(sem.starts_with(
-        "sem: at 1.377 s for 21.18 ms: semaphore 0x2b2ec24c48, waiter tid 4 prio 30, ran tid 3 prio 20 on cpu 0, likely holder tid 2 prio 10\n"
+        "sem: at 1.377 s for 21.18 ms: semaphore 0x2b2ec24c48, waiter tid 4 prio 30, medium tid 3 prio 20 on cpu 0, likely holder tid 2 prio 10\n"
     ));
 }
 

@@ -70,17 +70,20 @@ fn inversions_screen_names_the_threads() {
 }
 
 #[test]
-fn chained_owner_shows_the_via_thread() {
+fn chained_owner_shows_the_chain_end() {
     let mut app = bad().key(KeyCode::Char('d'));
-    app.summary.inversions[0].via = Some(ichnos_core::ThreadPrio {
+    app.summary.inversions[0].chain_end = Some(ichnos_core::ThreadPrio {
         pid: 1,
         tid: 6,
         priority: 10,
     });
     let out = screen(&app);
-    assert!(out.contains("tid 2 prio 10 via tid 6 prio 10"), "{out}");
     assert!(
-        out.contains("held by owner tid 2 prio 10 via tid 6 prio 10 (pid"),
+        out.contains("tid 2 prio 10, itself waiting on tid 6 prio 10"),
+        "{out}"
+    );
+    assert!(
+        out.contains("held by owner tid 2 prio 10 (pid 569362), itself waiting on tid 6 prio 10"),
         "{out}"
     );
 }

@@ -119,8 +119,8 @@ impl App {
         };
         let roles = [
             (Role::Waiter, Some(i.waiter)),
-            (Role::Owner, Some(i.owner)),
-            (Role::Via, i.via),
+            (Role::Low, Some(i.blocker())),
+            (Role::Owner, i.chain_end.map(|_| i.owner)),
             (Role::Medium, Some(i.medium)),
         ];
         roles

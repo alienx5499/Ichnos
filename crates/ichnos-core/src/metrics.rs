@@ -21,7 +21,8 @@ use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use thiserror::Error;
 
-pub const BASELINE_VERSION: u32 = 1;
+/// Bumped when a metric or field is renamed or changes meaning.
+pub const BASELINE_VERSION: u32 = 2;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Unit {
@@ -52,9 +53,9 @@ pub const METRICS: &[Metric] = &[
         of: |s| Some(s.inversion_totals.count),
     },
     Metric {
-        name: "worst_inversion_ns",
+        name: "inversion_max_ns",
         unit: Unit::Nanos,
-        of: |s| Some(s.inversion_totals.worst_ns),
+        of: |s| Some(s.inversion_totals.max_ns),
     },
     Metric {
         name: "deadline_misses",
@@ -92,7 +93,7 @@ pub const METRICS: &[Metric] = &[
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Spread {
     pub median: u64,
-    pub worst: u64,
+    pub max: u64,
 }
 
 impl Spread {
@@ -108,7 +109,7 @@ impl Spread {
         };
         Some(Self {
             median,
-            worst: v[n - 1],
+            max: v[n - 1],
         })
     }
 }
@@ -162,10 +163,10 @@ mod tests {
     use super::*;
 
     #[test]
-    fn median_and_worst() {
+    fn median_and_max() {
         assert_eq!(Spread::of([]), None);
         assert_eq!(Spread::of([None, None]), None);
-        let s = |median, worst| Some(Spread { median, worst });
+        let s = |median, max| Some(Spread { median, max });
         assert_eq!(Spread::of([Some(5)]), s(5, 5));
         assert_eq!(Spread::of([Some(9), None, Some(1), Some(4)]), s(4, 9));
         assert_eq!(Spread::of([Some(9), Some(1), Some(4), Some(6)]), s(5, 9));
@@ -175,10 +176,10 @@ mod tests {
     fn other_versions_are_refused() {
         let base = Baseline::new("ichnos 0.1.0".into(), vec![], &[]);
         assert_eq!(base.clone().supported(), Ok(base.clone()));
-        let old = Baseline { version: 2, ..base };
+        let old = Baseline { version: 1, ..base };
         assert_eq!(
             old.supported().unwrap_err().to_string(),
-            "baseline version 2 is not supported (expected 1)"
+            "baseline version 1 is not supported (expected 2)"
         );
     }
 }

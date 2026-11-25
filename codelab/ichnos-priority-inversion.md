@@ -720,7 +720,7 @@ ichnos gate: 1 candidate trace(s)
   pass    waits_resolved       every mutex wait judged in 1 run(s)
   FAIL    no_ipc_inversions    1 of 1 run(s) have message-passing inversions; worst 25.05 ms: client tid 4 prio 30 waited on server tid 2 prio 10 on channel 1 while tid 3 prio 20 ran; a channel without _NTO_CHF_FIXED_PRIORITY lets the server inherit
   pass    inversions           median 0 (worst 0) vs baseline median 0, limit 0
-  pass    worst_inversion_ns   median 0 ns (worst 0 ns) vs baseline median 0 ns, limit 0 ns
+  pass    inversion_max_ns     median 0 ns (worst 0 ns) vs baseline median 0 ns, limit 0 ns
   FAIL    deadline_misses      median 72 (worst 72) vs baseline median 0, limit 0
   FAIL    response_p99_ns      median 27.31 ms (worst 27.31 ms) vs baseline median 2.30 ms, limit 2.76 ms
   FAIL    response_max_ns      median 27.34 ms (worst 27.34 ms) vs baseline median 2.34 ms, limit 2.81 ms
@@ -773,7 +773,7 @@ ichnos gate: 1 candidate trace(s)
   FAIL    no_inversions        1 of 1 run(s) have priority inversions; worst 25.01 ms: waiter tid 4 prio 30 blocked on mutex 0x1ecbaf8af0 held by tid 2 prio 10 while tid 3 prio 20 ran
   pass    waits_resolved       every mutex wait judged in 1 run(s)
   FAIL    inversions           median 16 (worst 16) vs baseline median 0, limit 0
-  FAIL    worst_inversion_ns   median 25.01 ms (worst 25.01 ms) vs baseline median 0 ns, limit 0 ns
+  FAIL    inversion_max_ns     median 25.01 ms (worst 25.01 ms) vs baseline median 0 ns, limit 0 ns
   FAIL    deadline_misses      median 16 (worst 16) vs baseline median 0, limit 0
   FAIL    response_p99_ns      median 23.72 ms (worst 23.72 ms) vs baseline median 1.58 ms, limit 1.90 ms
   FAIL    response_max_ns      median 25.28 ms (worst 25.28 ms) vs baseline median 2.08 ms, limit 2.50 ms
@@ -797,7 +797,7 @@ ichnos gate: 1 candidate trace(s)
   pass    no_inversions        no priority inversion in 1 run(s)
   pass    waits_resolved       every mutex wait judged in 1 run(s)
   pass    inversions           median 0 (worst 0) vs baseline median 0, limit 0
-  pass    worst_inversion_ns   median 0 ns (worst 0 ns) vs baseline median 0 ns, limit 0 ns
+  pass    inversion_max_ns     median 0 ns (worst 0 ns) vs baseline median 0 ns, limit 0 ns
   pass    deadline_misses      median 0 (worst 0) vs baseline median 0, limit 0
   pass    response_p99_ns      median 1.58 ms (worst 1.58 ms) vs baseline median 1.58 ms, limit 1.90 ms
   pass    response_max_ns      median 2.08 ms (worst 2.08 ms) vs baseline median 2.08 ms, limit 2.50 ms

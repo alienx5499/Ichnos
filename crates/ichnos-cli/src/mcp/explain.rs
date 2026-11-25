@@ -37,7 +37,7 @@ pub fn facts(s: &Summary, index: usize) -> Value {
         "mutex": hex(i.sync_p),
         "waiter": who(&i.waiter),
         "owner": who(&i.owner),
-        "via": i.via.as_ref().map(who),
+        "chain_end": i.chain_end.as_ref().map(who),
         "medium": who(&i.medium),
         "medium_ns": i.medium_ns,
         "cpu": i.cpu,
@@ -57,16 +57,16 @@ pub fn explain(s: &Summary, index: usize) -> Value {
     } else {
         format!(
             "The trace records no priority inheritance boost of the holder on mutex {:#x} during this inversion ({} boost(s) in the whole analysed scope). A mutex using PTHREAD_PRIO_INHERIT would have raised {} to prio {} while the waiter was blocked.",
-            i.sync_p, s.boosts.len(), thread(&i.owner), i.waiter.priority
+            i.sync_p, s.boosts.len(), thread(&i.blocker()), i.waiter.priority
         )
     };
     let mut remedies = vec![
         format!("Priority inheritance: create the mutex with pthread_mutexattr_setprotocol(&attr, PTHREAD_PRIO_INHERIT) so the holder runs at the waiter's prio {} while it is blocked.", i.waiter.priority),
         format!("Priority ceiling: pthread_mutexattr_setprotocol(&attr, PTHREAD_PRIO_PROTECT) with pthread_mutexattr_setprioceiling at prio {} or above, so any holder runs at least that high.", i.waiter.priority),
         format!("Shorten the critical section: the waiter's {} wait is bounded by how long the holder keeps mutex {:#x}.", ns(i.duration_ns), i.sync_p),
-        format!("Avoid sharing the mutex across priority bands: prio {} and prio {} threads use mutex {:#x} while a prio {} thread runs between them.", i.waiter.priority, i.via.unwrap_or(i.owner).priority, i.sync_p, i.medium.priority),
+        format!("Avoid sharing the mutex across priority bands: prio {} and prio {} threads use mutex {:#x} while a prio {} thread runs between them.", i.waiter.priority, i.owner.priority, i.sync_p, i.medium.priority),
     ];
-    if i.via.is_some() {
+    if i.chain_end.is_some() {
         remedies.push("The holder was itself blocked on another mutex, so a fix on this mutex alone may not help: every mutex in the chain needs the same protocol.".into());
     }
     let unknown = [
@@ -103,13 +103,13 @@ mod tests {
             "tid 4 (prio 30) waited 20.42 ms for mutex 0x1ecbaf8af0 held by tid 2 (prio 10) while tid 3 (prio 20) ran on cpu 0"
         );
         let mut i = s.inversions[0].clone();
-        i.via = Some(ThreadPrio {
+        i.chain_end = Some(ThreadPrio {
             pid: 1,
             tid: 6,
             priority: 10,
         });
         assert!(sentence(&i)
-            .contains("held by tid 6 (prio 10), which was itself waiting on tid 2 (prio 10)"));
+            .contains("held by tid 2 (prio 10), which was itself waiting on tid 6 (prio 10)"));
     }
 
     #[test]

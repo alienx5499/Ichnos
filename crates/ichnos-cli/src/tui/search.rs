@@ -107,7 +107,7 @@ fn names(s: &Summary) -> HashMap<(u32, u32), &str> {
 /// What the filter looks in: the mutex as the table shows it, and each
 /// thread's tid, pid and name.
 fn inversion_fields(i: &Inversion, names: &HashMap<(u32, u32), &str>) -> Vec<String> {
-    let threads = [Some(i.waiter), Some(i.owner), i.via, Some(i.medium)];
+    let threads = [Some(i.waiter), Some(i.owner), i.chain_end, Some(i.medium)];
     let thread = |t: ThreadPrio| {
         let name = names.get(&(t.pid, t.tid)).copied().unwrap_or_default();
         [t.tid.to_string(), t.pid.to_string(), name.to_string()]

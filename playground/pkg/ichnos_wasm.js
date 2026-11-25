@@ -4,7 +4,7 @@
  * @param {Uint8Array | number[]} bytes
  * @returns {string}
  */
-export function analyse(name, bytes) {
+export function analyze(name, bytes) {
     let deferred4_0;
     let deferred4_1;
     try {
@@ -19,7 +19,7 @@ export function analyse(name, bytes) {
             if (ptr0) { wasm.__wbindgen_free(ptr0, len0 * 1, 1); }
             throw e;
         }
-        const ret = wasm.analyse(ptr0, len0, ptr1, len1);
+        const ret = wasm.analyze(ptr0, len0, ptr1, len1);
         var ptr3 = ret[0];
         var len3 = ret[1];
         if (ret[3]) {

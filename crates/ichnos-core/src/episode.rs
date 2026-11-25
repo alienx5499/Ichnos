@@ -174,8 +174,8 @@ impl Episode {
         let owner = self.owner.at(self.owner_priority);
         Some(Inversion {
             sync_p: self.sync_p,
-            owner: self.chain_end.unwrap_or(owner),
-            via: self.chain_end.map(|_| owner),
+            owner,
+            chain_end: self.chain_end,
             waiter: self.waiter,
             medium: key.at(run.priority),
             start_ns: span.first_ns,

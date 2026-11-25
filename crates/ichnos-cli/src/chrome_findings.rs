@@ -37,12 +37,12 @@ pub struct Findings {
 /// Args of a `priority inversion` slice, in name order.
 #[derive(Debug, Serialize)]
 pub struct MutexArgs {
+    chain_end: Option<ThreadPrio>,
     cpu: u8,
     duration_us: f64,
     medium: ThreadPrio,
     mutex: String,
     owner: ThreadPrio,
-    via: Option<ThreadPrio>,
     waiter: ThreadPrio,
 }
 
@@ -64,7 +64,7 @@ pub struct SemArgs {
     cpu: u8,
     duration_us: f64,
     likely_holder: Option<ThreadPrio>,
-    ran: ThreadPrio,
+    medium: ThreadPrio,
     semaphore: Option<String>,
     waiter: ThreadPrio,
 }
@@ -101,12 +101,12 @@ pub fn push(findings: &Findings, at: impl Fn(u64) -> f64, out: &mut Vec<Record>)
 
 fn mutex(inv: &Inversion, ts: f64) -> Record {
     let args = Args::Mutex(MutexArgs {
+        chain_end: inv.chain_end,
         cpu: inv.cpu,
         duration_us: us(inv.duration_ns),
         medium: inv.medium,
         mutex: hex(inv.sync_p),
         owner: inv.owner,
-        via: inv.via,
         waiter: inv.waiter,
     });
     slice(
@@ -142,7 +142,7 @@ fn sem(stall: &SemStall, ts: f64) -> Record {
         cpu: stall.cpu,
         duration_us: us(stall.duration_ns),
         likely_holder: stall.likely_holder,
-        ran: stall.ran,
+        medium: stall.medium,
         semaphore: stall.sync_p.map(hex),
         waiter: stall.waiter,
     });
