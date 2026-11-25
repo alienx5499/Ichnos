@@ -13,8 +13,12 @@
 // limitations under the License.
 
 //! Threads and inversions in words, shared by the report, the gate, the
-//! viewer and the MCP tools. Two registers: terse for tables and gate
-//! lines (`tid 4 prio 30`), prose for the MCP sentences (`tid 4 (prio 30)`).
+//! viewer and the MCP tools. Two registers: terse for tables, gate lines and
+//! the `ichnos inversions` listing (`tid 4 prio 30`), prose for the MCP
+//! sentences (`tid 4 (prio 30)`). An inversion has three wordings on
+//! purpose: the gate's (no duration), the listing's (`inversion_lines`, with
+//! time and cpu) and the MCP sentence; all name the owner via `owner_chain`
+//! or `owner_prose`.
 
 use crate::units::ns;
 use ichnos_core::{Inversion, Marker, MarkerStats, Stats, ThreadPrio};

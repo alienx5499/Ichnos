@@ -148,9 +148,10 @@ fn summarize(path: &Path, config: &Config) -> Ran {
     Ok((text, json!({"summary": s, "omitted": omitted})))
 }
 
-/// Mutex inversions with their sentences, then message-passing inversions
-/// and semaphore stalls when the trace has some, as `ichnos inversions`
-/// lists them; every entry carries the kind that command prefixes it with.
+/// Mutex inversions with their MCP sentences (prose, not the `ichnos
+/// inversions` lines), then message-passing inversions and semaphore stalls
+/// when the trace has some; every entry carries the kind that `ichnos
+/// inversions` prefixes it with.
 fn inversions(path: &Path, config: &Config, limit: usize) -> Ran {
     let s = read(path, config)?;
     let entries: Vec<Value> = (0..s.inversions.len().min(limit))
