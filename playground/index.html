@@ -54,8 +54,32 @@
   </main>
 
   <footer>
-    <a href="https://github.com/alienx5499/Ichnos">ichnos on GitHub</a>
-    <span>The samples are QEMU captures, not hardware timings.</span>
+    <div class="foot">
+      <div class="foot-about">
+        <p class="foot-name"><img src="logo.webp" alt="" width="40" height="22"> ichnos</p>
+        <p>Finds priority inversions in QNX 8.0 kernel traces and stops them from coming back in CI.</p>
+      </div>
+      <nav class="foot-col" aria-labelledby="foot-learn">
+        <h2 id="foot-learn">Learn</h2>
+        <ul>
+          <li><a href="codelab/">Codelab: find a priority inversion on QNX</a></li>
+          <li><a href="https://github.com/alienx5499/Ichnos">Source on GitHub</a></li>
+          <li><a href="https://github.com/alienx5499/Ichnos/issues">Report an issue</a></li>
+        </ul>
+      </nav>
+      <div class="foot-col">
+        <h2>Credits</h2>
+        <ul>
+          <li>Traces from <a href="https://www.qnx.com/developers/docs/8.0/">QNX 8.0</a> <code>tracelogger</code> on QEMU</li>
+          <li>Analysis in <a href="https://www.rust-lang.org">Rust</a>, run here as <a href="https://webassembly.org">WebAssembly</a></li>
+          <li>Codelab rendered with <a href="https://github.com/qnx/tools">claat</a>, Apache 2.0</li>
+        </ul>
+      </div>
+    </div>
+    <p class="foot-note">
+      <span>The samples are QEMU captures, not hardware timings.</span>
+      <span>Apache 2.0 licence</span>
+    </p>
   </footer>
 </body>
 </html>

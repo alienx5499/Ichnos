@@ -21,6 +21,11 @@ body {
   background: var(--ink);
   color: var(--text);
   font: 16px/1.5 var(--sans);
+  /* The footer sits at the bottom, so the first screen fits the window. */
+  display: flex;
+  flex-direction: column;
+  min-height: 100vh;
+  min-height: 100dvh;
 }
 
 code { font-family: var(--mono); font-size: 0.92em; color: var(--steel-300); }
@@ -29,9 +34,9 @@ a:hover { color: var(--accent); }
 
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 
-.top, main, footer { max-width: 1200px; margin: 0 auto; padding: 0 16px; }
+.top, main, .top, main, footer { width: 100%; max-width: 1200px; margin: 0 auto; padding: 0 16px; }
 
-.top { display: flex; gap: 20px; align-items: center; padding-top: 32px; padding-bottom: 24px; }
+.top { display: flex; gap: 20px; align-items: center; padding-top: 24px; padding-bottom: 16px; }
 .top img { flex: none; width: 120px; height: auto; }
 .top h1 { margin: 0; font: 600 2rem/1.1 var(--mono); letter-spacing: -0.02em; }
 .top h1 span { color: var(--steel-500); font-weight: 400; }
@@ -43,7 +48,7 @@ a:hover { color: var(--accent); }
   flex-direction: column;
   align-items: center;
   gap: 6px;
-  padding: 36px 16px;
+  padding: 28px 16px;
   border: 1.5px dashed var(--steel-700);
   border-radius: 10px;
   background: var(--panel);
@@ -67,7 +72,7 @@ a:hover { color: var(--accent); }
 
 .privacy { margin: 10px 0 0; color: var(--steel-500); font-size: 0.9rem; text-align: center; }
 
-.samples-title { margin: 28px 0 10px; font: 600 0.8rem var(--mono); letter-spacing: 0.08em; text-transform: uppercase; color: var(--steel-500); }
+.samples-title { margin: 20px 0 10px; font: 600 0.8rem var(--mono); letter-spacing: 0.08em; text-transform: uppercase; color: var(--steel-500); }
 .samples { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 10px; }
 .samples button {
   display: flex;
@@ -134,16 +139,34 @@ td.fail { color: var(--accent); font-weight: 600; }
 }
 .json:hover { border-color: var(--accent); color: var(--text); }
 
-footer {
+footer { margin-top: auto; padding-top: 32px; padding-bottom: 20px; color: var(--steel-500); font-size: 0.875rem; }
+.foot {
+  display: grid;
+  grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr) minmax(0, 1fr);
+  gap: 32px;
+  padding-top: 20px;
+  border-top: 1px solid var(--line);
+}
+.foot p, .foot ul { margin: 0; }
+.foot ul { display: grid; gap: 8px; padding: 0; list-style: none; }
+.foot-about { display: grid; gap: 10px; align-content: start; max-width: 32ch; }
+.foot-name { display: flex; align-items: center; gap: 10px; color: var(--text); font: 600 1rem var(--mono); }
+.foot-col h2 { margin: 0 0 12px; font: 600 0.8rem var(--mono); letter-spacing: 0.08em; text-transform: uppercase; color: var(--steel-500); }
+.foot-col li { color: var(--steel-500); }
+.foot-col a { color: var(--steel-300); text-underline-offset: 3px; }
+.foot-col a:hover { color: var(--accent); }
+.foot-note {
   display: flex;
   flex-wrap: wrap;
+  justify-content: space-between;
   gap: 8px 20px;
-  margin-top: 48px;
-  padding-top: 20px;
-  padding-bottom: 32px;
+  margin: 16px 0 0;
+  padding-top: 12px;
   border-top: 1px solid var(--line);
-  color: var(--steel-500);
-  font-size: 0.85rem;
+  font-size: 0.8rem;
+}
+@media (max-width: 760px) {
+  .foot { grid-template-columns: 1fr; gap: 24px; }
 }
 
 @media (max-width: 520px) {
