@@ -112,7 +112,7 @@ pub fn call(name: &str, args: Value) -> Result<Value, RpcError> {
             "isError": false,
         }),
         Err(err) => json!({
-            "content": [{"type": "text", "text": crate::message(&err)}],
+            "content": [{"type": "text", "text": load::message(&err)}],
             "isError": true,
         }),
     })

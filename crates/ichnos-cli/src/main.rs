@@ -175,22 +175,10 @@ fn main() -> ExitCode {
         Ok(code) => code,
         Err(err) => {
             // paths and trace text in the message may hold terminal control characters
-            eprintln!("ichnos: error: {}", doc::clean(&message(&err)));
+            eprintln!("ichnos: error: {}", doc::clean(&load::message(&err)));
             ExitCode::from(2)
         }
     }
-}
-
-/// The error chain on one line, without causes their parent already quotes
-/// (an I/O error wrapper repeats the OS message).
-fn message(err: &anyhow::Error) -> String {
-    let mut parts: Vec<String> = Vec::new();
-    for cause in err.chain().map(|c| c.to_string()) {
-        if !parts.last().is_some_and(|last| last.contains(&cause)) {
-            parts.push(cause);
-        }
-    }
-    parts.join(": ")
 }
 
 /// Gate findings become GitHub annotations when running in Actions.

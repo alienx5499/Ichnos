@@ -50,6 +50,18 @@ pub fn with_hint(err: AnalysisError) -> anyhow::Error {
     }
 }
 
+/// The error chain on one line, without causes their parent already quotes
+/// (an I/O error wrapper repeats the OS message).
+pub fn message(err: &anyhow::Error) -> String {
+    let mut parts: Vec<String> = Vec::new();
+    for cause in err.chain().map(|c| c.to_string()) {
+        if !parts.last().is_some_and(|last| last.contains(&cause)) {
+            parts.push(cause);
+        }
+    }
+    parts.join(": ")
+}
+
 pub fn summarize_all(paths: &[PathBuf], config: &Config) -> Result<Vec<Summary>> {
     paths.iter().map(|p| summarize(p, config)).collect()
 }
