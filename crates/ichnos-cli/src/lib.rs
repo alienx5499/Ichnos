@@ -16,6 +16,7 @@
 //! binary and the browser playground. Only `load` touches files.
 #![forbid(unsafe_code)]
 
+pub mod cards;
 pub mod describe;
 pub mod doc;
 pub mod gate;

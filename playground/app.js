@@ -5,7 +5,6 @@ import init, { analyze } from "./pkg/ichnos_wasm.js";
 
 const $ = (id) => document.getElementById(id);
 const ready = init();
-let lastSummary = null;
 
 function el(tag, text, className) {
   const node = document.createElement(tag);
@@ -14,21 +13,22 @@ function el(tag, text, className) {
   return node;
 }
 
-function table({ header, rows }) {
+// failed[i]: the gate marks row i's result cell
+function table({ header, rows }, failed = []) {
   const wrap = el("div", undefined, "scroll");
   wrap.tabIndex = 0;
   const t = wrap.appendChild(el("table"));
   const head = t.createTHead().insertRow();
   header.forEach((h) => head.appendChild(el("th", h)).setAttribute("scope", "col"));
   const body = t.createTBody();
-  rows.forEach((r) => {
+  rows.forEach((r, i) => {
     const tr = body.insertRow();
-    r.forEach((cell) => tr.appendChild(el("td", cell, cell === "FAIL" ? "fail" : "")));
+    r.forEach((cell, j) => tr.appendChild(el("td", cell, failed[i] && j === 0 ? "fail" : "")));
   });
   return wrap;
 }
 
-function render(target, blocks) {
+function render(target, blocks, failed) {
   target.replaceChildren();
   let section = target;
   for (const { kind, value } of blocks) {
@@ -37,26 +37,16 @@ function render(target, blocks) {
       section = target.appendChild(el("section"));
       section.appendChild(el("h3", value));
     } else if (kind === "line") section.appendChild(el("p", value));
-    else section.appendChild(table(value));
+    else section.appendChild(table(value, failed));
   }
 }
 
-function cards(s) {
-  const m = s.markers;
-  // empty lists are left out of the JSON
-  const count = (list) => (list || []).length;
-  const items = [
-    ["inversions", "Priority inversions", count(s.inversions), count(s.inversions) > 0],
-    ["sem", "Semaphore stalls", count(s.sem_stalls), count(s.sem_stalls) > 0],
-    ["ipc", "Message-passing inversions", count(s.ipc_inversions), count(s.ipc_inversions) > 0],
-    ["boosts", "Inheritance boosts", count(s.boosts) + count(s.ipc_boosts), false],
-    ["misses", "Deadline misses", m.loops ? `${m.deadline_misses} of ${m.loops}` : "-", m.deadline_misses > 0],
-  ];
+function cards(items) {
   $("cards").replaceChildren(
-    ...items.map(([key, label, value, bad]) => {
+    ...items.map(({ key, label, value, bad }) => {
       const card = el("div", undefined, "card");
       card.dataset.key = key;
-      card.append(el("dt", label), el("dd", String(value), bad ? "bad" : ""));
+      card.append(el("dt", label), el("dd", value, bad ? "bad" : ""));
       return card;
     }),
   );
@@ -64,13 +54,13 @@ function cards(s) {
 
 function show(name, json) {
   const result = JSON.parse(json);
-  lastSummary = { name, summary: result.summary };
   const verdict = $("verdict");
   verdict.className = `verdict ${result.passed ? "pass" : "fail"}`;
-  verdict.textContent = `inversion ${result.gate[0].value}`;
-  cards(result.summary);
+  verdict.textContent = result.verdict;
+  cards(result.cards);
   render($("report"), result.report);
-  render($("gate"), result.gate);
+  render($("gate"), result.gate, result.gate_failed);
+  $("json").onclick = () => download(name, result.summary);
   $("result").hidden = false;
 }
 
@@ -101,14 +91,14 @@ function loadSample(name) {
   load(name, bytes);
 }
 
-function download() {
-  const { name, summary } = lastSummary;
+function download(name, summary) {
   const blob = new Blob([JSON.stringify(summary, null, 2)], { type: "application/json" });
   const a = el("a");
   a.href = URL.createObjectURL(blob);
   a.download = name.replace(/\.kev$/i, "") + ".json";
   a.click();
-  URL.revokeObjectURL(a.href);
+  // revoking in the same task can cancel the download in some browsers
+  setTimeout(() => URL.revokeObjectURL(a.href), 0);
 }
 
 const drop = $("drop");
@@ -131,4 +121,3 @@ $("samples").addEventListener("click", (e) => {
   const button = e.target.closest("button[data-file]");
   if (button) loadSample(button.dataset.file);
 });
-$("json").addEventListener("click", download);

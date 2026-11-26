@@ -17,7 +17,7 @@
 
 use crate::describe::{boost, thread};
 use crate::doc::Block;
-use crate::report::{more, totals_title, MAX_ROWS};
+use crate::report::{more, totals_title, IPC_INVERSIONS, MAX_ROWS};
 use crate::units::{hex_or_dash, ns};
 use ichnos_core::{InversionTotals, Summary};
 
@@ -45,7 +45,7 @@ fn inversions(s: &Summary) -> Vec<Block> {
     });
     let t = InversionTotals::of_durations(found.iter().map(|x| x.duration_ns));
     let mut out = vec![
-        Block::Heading(totals_title("Message-passing inversions", &t)),
+        Block::Heading(totals_title(IPC_INVERSIONS, &t)),
         Block::Table {
             header: vec![
                 "chid",

@@ -14,7 +14,7 @@
 
 //! The Inversions tab: one row per inversion, the selected one in words below.
 
-use crate::report::{inversion_row, totals_title, INVERSION_HEADER};
+use crate::report::{inversion_row, totals_title, INVERSIONS, INVERSION_HEADER};
 use crate::tui::app::App;
 use crate::tui::layout::inversion_areas;
 use crate::tui::view::grid;
@@ -36,8 +36,8 @@ pub fn pane(app: &App) -> Option<Paragraph<'static>> {
 
 pub fn draw(frame: &mut Frame, area: Rect, app: &App) {
     let s = &app.summary;
-    let title = totals_title("Priority inversions", &s.inversion_totals)
-        + &app.filter_note(s.inversions.len());
+    let title =
+        totals_title(INVERSIONS, &s.inversion_totals) + &app.filter_note(s.inversions.len());
     let rows = app
         .visible()
         .into_iter()

@@ -64,6 +64,35 @@ fn gate_names_the_worst_inversion() {
     assert!(gate.contains("gate: FAIL, 1 of 2 checks failed"), "{gate}");
     assert!(gate.contains("FAIL    no_inversions"), "{gate}");
     assert!(gate.contains("worst 25.01 ms"), "{gate}");
+    assert_eq!(page.verdict, "inversion gate: FAIL, 1 of 2 checks failed");
+    let Block::Table { rows, .. } = &page.gate[1] else {
+        panic!("no gate table");
+    };
+    let failed: Vec<bool> = rows.iter().map(|r| r[0] == "FAIL").collect();
+    assert_eq!(page.gate_failed, failed);
+    assert!(failed.contains(&true));
+}
+
+#[test]
+fn cards_count_the_findings_the_page_marks() {
+    let (page, _) = both("inversion-bad.kev");
+    let shown: Vec<_> = page
+        .cards
+        .iter()
+        .map(|c| (c.key, c.value.as_str(), c.bad))
+        .collect();
+    assert_eq!(
+        shown,
+        [
+            ("inversions", "16", true),
+            ("sem", "0", false),
+            ("ipc", "0", false),
+            ("boosts", "0", false),
+            ("misses", "16 of 300", true),
+        ]
+    );
+    let (fixed, _) = both("inversion-fixed.kev");
+    assert_eq!(fixed.cards[3].value, "40");
 }
 
 #[test]

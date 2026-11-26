@@ -17,6 +17,7 @@
 //! words anything itself; it wires the reader, the analysis and the report.
 #![forbid(unsafe_code)]
 
+use ichnos_cli::cards::{cards, Card};
 use ichnos_cli::doc::Block;
 use ichnos_cli::{gate, report};
 use ichnos_core::{inversion_checks, Analyzer, Config, Scope, Summary};
@@ -33,7 +34,13 @@ pub struct Analysis {
     pub report: Vec<Block>,
     /// The inversion checks of `ichnos gate --fail-on-inversion`.
     pub gate: Vec<Block>,
+    /// One per gate table row: whether that check failed.
+    pub gate_failed: Vec<bool>,
+    /// The gate's one-line result, e.g. `inversion gate: PASS`.
+    pub verdict: String,
     pub passed: bool,
+    /// The headline counts above the report.
+    pub cards: Vec<Card>,
     /// Every field, as `ichnos report --format json` prints it.
     pub summary: Summary,
 }
@@ -49,11 +56,23 @@ pub fn analyze(name: &str, bytes: &[u8]) -> Result<String, JsError> {
 /// across all processes, since the page has no `--pid` or `--all` to ask for.
 pub fn analysis(name: &str, bytes: &[u8]) -> Result<Analysis, String> {
     let summary = summarize(bytes)?;
-    let (gate, passed) = inversion_gate(&summary);
+    let checks = inversion_checks(std::slice::from_ref(&summary));
+    let lines = gate::lines(&checks);
+    let verdict = gate::verdict(&lines);
+    let heading = format!("gate: {}", gate::verdict_words(verdict));
     Ok(Analysis {
         report: report::report(Path::new(name), &summary),
-        gate,
-        passed,
+        verdict: format!("inversion {heading}"),
+        gate: vec![
+            Block::Heading(heading),
+            Block::Table {
+                header: gate::HEADER.to_vec(),
+                rows: gate::rows(&lines),
+            },
+        ],
+        gate_failed: lines.iter().map(gate::Line::failed).collect(),
+        passed: verdict.passed(),
+        cards: cards(&summary),
         summary,
     })
 }
@@ -70,21 +89,6 @@ fn summarize(bytes: &[u8]) -> Result<Summary, String> {
         analyzer.push(&event.map_err(|e| format!("corrupt trace: {e}"))?);
     }
     analyzer.finish(&header).map_err(|e| e.to_string())
-}
-
-/// The gate's inversion checks; they need no baseline.
-fn inversion_gate(summary: &Summary) -> (Vec<Block>, bool) {
-    let checks = inversion_checks(std::slice::from_ref(summary));
-    let lines = gate::lines(&checks);
-    let verdict = gate::verdict(&lines);
-    let blocks = vec![
-        Block::Heading(format!("gate: {}", gate::verdict_words(verdict))),
-        Block::Table {
-            header: gate::HEADER.to_vec(),
-            rows: gate::rows(&lines),
-        },
-    ];
-    (blocks, verdict.passed())
 }
 
 #[cfg(test)]

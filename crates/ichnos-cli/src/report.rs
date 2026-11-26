@@ -23,6 +23,11 @@ use std::path::Path;
 /// Longer lists are cut so a PR comment stays readable; JSON has them all.
 pub const MAX_ROWS: usize = 20;
 
+/// Section headings the TUI and the playground cards share.
+pub const INVERSIONS: &str = "Priority inversions";
+pub const SEM_STALLS: &str = "Semaphore stalls";
+pub const IPC_INVERSIONS: &str = "Message-passing inversions";
+
 pub fn report(path: &Path, s: &Summary) -> Vec<Block> {
     let mut out = vec![Block::Title(format!("ichnos report: {}", path.display()))];
     out.extend(facts(s));
@@ -69,7 +74,7 @@ fn facts(s: &Summary) -> Vec<Block> {
 
 fn inversions(s: &Summary) -> Vec<Block> {
     let mut out = vec![Block::Heading(totals_title(
-        "Priority inversions",
+        INVERSIONS,
         &s.inversion_totals,
     ))];
     if s.inversions.is_empty() {
@@ -156,7 +161,7 @@ fn sem_stalls(s: &Summary) -> Vec<Block> {
     });
     let t = InversionTotals::of_durations(s.sem_stalls.iter().map(|x| x.duration_ns));
     let mut out = vec![
-        Block::Heading(totals_title("Semaphore stalls", &t)),
+        Block::Heading(totals_title(SEM_STALLS, &t)),
         Block::Table {
             header: vec![
                 "semaphore",
