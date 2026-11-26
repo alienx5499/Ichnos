@@ -19,7 +19,7 @@
 
 use ichnos_cli::doc::Block;
 use ichnos_cli::{gate, report};
-use ichnos_core::{inversion_checks, AnalysisError, Config, Scope, Summary};
+use ichnos_core::{inversion_checks, Analyzer, Config, Scope, Summary};
 use ichnos_kev::SortedReader;
 use serde::Serialize;
 use std::io::Cursor;
@@ -48,12 +48,7 @@ pub fn analyze(name: &str, bytes: &[u8]) -> Result<String, JsError> {
 /// The report on `bytes`. A trace without the run-start marker is analysed
 /// across all processes, since the page has no `--pid` or `--all` to ask for.
 pub fn analysis(name: &str, bytes: &[u8]) -> Result<Analysis, String> {
-    let summary = match summarize(bytes, Scope::RunMarker)? {
-        Ok(summary) => summary,
-        Err(AnalysisError::NoRunMarker) => {
-            summarize(bytes, Scope::All)?.map_err(|e| e.to_string())?
-        }
-    };
+    let summary = summarize(bytes)?;
     let (gate, passed) = inversion_gate(&summary);
     Ok(Analysis {
         report: report::report(Path::new(name), &summary),
@@ -63,17 +58,18 @@ pub fn analysis(name: &str, bytes: &[u8]) -> Result<Analysis, String> {
     })
 }
 
-/// The outer error says why the bytes are not a readable trace; like the
-/// CLI, any malformed event stops the read rather than report on part of it.
-fn summarize(bytes: &[u8], scope: Scope) -> Result<Result<Summary, AnalysisError>, String> {
+/// Streams the events into the analyser, as the CLI does, so the decoded
+/// trace is never held whole. Like the CLI, any malformed event stops the
+/// read rather than report on part of it.
+fn summarize(bytes: &[u8]) -> Result<Summary, String> {
     let reader = SortedReader::open(|| Ok(Cursor::new(bytes)))
         .map_err(|e| format!("unreadable trace: {e}"))?;
     let header = reader.header().clone();
-    let events = reader
-        .collect::<Result<Vec<_>, _>>()
-        .map_err(|e| format!("corrupt trace: {e}"))?;
-    let config = Config::new(scope, 0);
-    Ok(ichnos_core::analyze(&header, events, &config))
+    let mut analyzer = Analyzer::new(Config::new(Scope::RunMarkerOrAll, 0));
+    for event in reader {
+        analyzer.push(&event.map_err(|e| format!("corrupt trace: {e}"))?);
+    }
+    analyzer.finish(&header).map_err(|e| e.to_string())
 }
 
 /// The gate's inversion checks; they need no baseline.

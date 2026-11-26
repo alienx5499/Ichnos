@@ -40,6 +40,8 @@ pub enum Scope {
     RunMarker,
     Pid(u32),
     All,
+    /// The run-start marker's process, or every process when there is none.
+    RunMarkerOrAll,
 }
 
 impl Scope {
@@ -187,6 +189,7 @@ impl Analyzer {
             Scope::RunMarker => Some(self.run_pid.ok_or(AnalysisError::NoRunMarker)?),
             Scope::Pid(pid) => Some(pid),
             Scope::All => None,
+            Scope::RunMarkerOrAll => self.run_pid,
         };
         let in_scope = |p: u32| pid.map_or(true, |want| want == p);
         let (threads, processes) = self.threads_and_processes(pid, in_scope);

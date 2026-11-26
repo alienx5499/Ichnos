@@ -101,4 +101,7 @@ fn a_trace_without_the_run_marker_covers_all_processes() {
     let bytes = std::fs::read(fixture("boot.kev")).unwrap();
     let page = analysis("boot.kev", &bytes).unwrap();
     assert!(page.summary.process.is_none());
+    let all = load::summarize(&fixture("boot.kev"), &Config::new(Scope::All, 0)).unwrap();
+    let json = |s: &Summary| serde_json::to_string(s).unwrap();
+    assert_eq!(json(&page.summary), json(&all));
 }
