@@ -107,10 +107,11 @@ impl App {
         let half = inv.duration_ns / 2 + (inv.duration_ns / 4).max(MIN_PAD_NS);
         let half = match self.zoom {
             z @ 0.. => half >> z,
-            z => half << -z,
+            // a shift would drop the high bits silently
+            z => half.saturating_mul(1 << -z),
         };
-        let mid = inv.start_ns + inv.duration_ns / 2;
-        Some((mid.saturating_sub(half), mid + half.max(1)))
+        let mid = inv.start_ns.saturating_add(inv.duration_ns / 2);
+        Some((mid.saturating_sub(half), mid.saturating_add(half.max(1))))
     }
 
     /// The timeline's lanes: role and thread, waiter first.

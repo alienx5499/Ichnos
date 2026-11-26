@@ -132,3 +132,15 @@ fn timeline_opens_steps_zooms_and_closes() {
     assert!(!press(bad(), &[KeyCode::Char('3'), KeyCode::Char('t')]).timeline);
     assert_eq!(press(bad(), &[KeyCode::Char('+')]).zoom, 0);
 }
+
+#[test]
+fn timeline_window_saturates_on_huge_timestamps() {
+    let mut app = press(bad(), &[KeyCode::Char('t')]);
+    let inv = &mut app.summary.inversions[0];
+    inv.start_ns = u64::MAX - 1;
+    inv.duration_ns = u64::MAX / 2;
+    let (from, to) = app.window().unwrap();
+    assert!(from < u64::MAX - 1 && to == u64::MAX, "{from} {to}");
+    app.zoom = -3;
+    assert_eq!(app.window(), Some((0, u64::MAX)));
+}
