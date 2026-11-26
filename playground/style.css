@@ -179,3 +179,20 @@ footer { margin-top: auto; padding-top: 32px; padding-bottom: 20px; color: var(-
 @media (prefers-reduced-motion: reduce) {
   * { transition: none !important; }
 }
+
+.page-404 { display: flex; flex-direction: column; height: 100vh; height: 100dvh; }
+.page-404 footer { width: 100%; margin-top: 32px; }
+.notfound { flex: 1; display: flex; flex-direction: column; gap: 28px; min-height: 0; width: 100%; padding-top: 56px; }
+.notfound-text { display: grid; gap: 14px; justify-items: start; max-width: 60ch; }
+.notfound-text h1 { margin: 0; font: 600 2.25rem/1.15 var(--mono); letter-spacing: -0.02em; }
+.notfound-text p { margin: 0; color: var(--steel-300); }
+.notfound-code { font: 600 0.8rem var(--mono); letter-spacing: 0.08em; text-transform: uppercase; color: var(--accent) !important; }
+.notfound-actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 8px !important; }
+.btn { display: inline-flex; align-items: center; min-height: 44px; padding: 0 18px; border: 1px solid var(--steel-700); border-radius: 6px; color: var(--text); font-weight: 600; text-decoration: none; }
+.btn:hover { border-color: var(--accent); color: var(--text); }
+.btn-primary { border-color: var(--accent); background: var(--accent); color: #0b1115; }
+.btn-primary:hover { background: #f07a42; color: #0b1115; }
+.notfound-art { flex: 1; min-height: 140px; max-height: 400px; margin: 0; }
+/* The art fills whatever height is left, so the page fits the window without scrolling. */
+.notfound-art img { display: block; width: 100%; height: 100%; object-fit: cover; object-position: 25% 82%; border-radius: 8px; }
+@media (max-width: 520px) { .notfound { padding-top: 32px; } .notfound-text h1 { font-size: 1.7rem; } }

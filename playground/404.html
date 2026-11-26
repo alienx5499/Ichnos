@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Page not found · ichnos</title>
+  <meta name="robots" content="noindex">
+  <link rel="icon" href="/logo.webp" type="image/webp">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;600&family=IBM+Plex+Sans:wght@400;600&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body class="page-404">
+  <main class="notfound">
+    <div class="notfound-text">
+      <p class="notfound-code">Error 404</p>
+      <h1>The tracks stop here.</h1>
+      <p>Nothing was recorded at this address, or the page has moved. These links lead back to the trail.</p>
+      <p class="notfound-actions">
+        <a class="btn btn-primary" href="/">Open the playground</a>
+        <a class="btn" href="/codelab/">Read the codelab</a>
+      </p>
+    </div>
+    <figure class="notfound-art">
+      <img src="/not-found.webp" alt="A line of footprints in the snow that ends at a blank stretch of fresh snow" width="2400" height="800" onerror="this.closest('figure').remove()">
+    </figure>
+  </main>
+
+  <footer>
+    <div class="foot">
+      <div class="foot-about">
+        <p class="foot-name"><img src="/logo.webp" alt="" width="40" height="22"> ichnos</p>
+        <p>Finds priority inversions in QNX 8.0 kernel traces and stops them from coming back in CI.</p>
+      </div>
+      <nav class="foot-col" aria-labelledby="foot-learn">
+        <h2 id="foot-learn">Learn</h2>
+        <ul>
+          <li><a href="/codelab/">Codelab: find a priority inversion on QNX</a></li>
+          <li><a href="https://github.com/alienx5499/Ichnos">Source on GitHub</a></li>
+          <li><a href="https://github.com/alienx5499/Ichnos/issues">Report an issue</a></li>
+        </ul>
+      </nav>
+      <div class="foot-col">
+        <h2>Credits</h2>
+        <ul>
+          <li>Traces from <a href="https://www.qnx.com/developers/docs/8.0/">QNX 8.0</a> <code>tracelogger</code> on QEMU</li>
+          <li>Analysis in <a href="https://www.rust-lang.org">Rust</a>, run here as <a href="https://webassembly.org">WebAssembly</a></li>
+          <li>Codelab rendered with <a href="https://github.com/qnx/tools">claat</a>, Apache 2.0</li>
+        </ul>
+      </div>
+    </div>
+    <p class="foot-note">
+      <span>The samples are QEMU captures, not hardware timings.</span>
+      <span>Apache 2.0 licence</span>
+    </p>
+  </footer>
+</body>
+</html>
