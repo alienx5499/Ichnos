@@ -61,6 +61,8 @@ pub(crate) struct MsgLinks {
     connections: HashMap<(u32, u32), (u32, u32)>,
     priorities: HashMap<ThreadKey, u32>,
     links: HashMap<ThreadKey, Link>,
+    /// How many open waits name each thread as their server.
+    servers: HashMap<ThreadKey, u32>,
 }
 
 impl MsgLinks {
@@ -130,8 +132,14 @@ impl MsgLinks {
         self.links.get(&client)
     }
 
+    /// Whether `key` is the server of an open wait.
+    pub(crate) fn serves(&self, key: ThreadKey) -> bool {
+        self.servers.contains_key(&key)
+    }
+
     /// Ends every open wait, by client.
     pub(crate) fn drain(&mut self) -> Vec<(ThreadKey, Link)> {
+        self.servers.clear();
         let mut open: Vec<(ThreadKey, Link)> = self.links.drain().collect();
         open.sort_by_key(|(client, _)| *client);
         open
@@ -157,7 +165,9 @@ impl MsgLinks {
 
     fn close(&mut self, client: ThreadKey) -> Option<(ThreadKey, Link)> {
         self.sends.retain(|_, s| s.client != client);
-        self.links.remove(&client).map(|link| (client, link))
+        let link = self.links.remove(&client)?;
+        unserve(&mut self.servers, link.server);
+        Some((client, link))
     }
 
     /// Names `server` as the thread holding `client`'s message.
@@ -169,6 +179,8 @@ impl MsgLinks {
             return;
         }
         let (chid, from) = self.receiving.get(&server).copied().unzip();
+        unserve(&mut self.servers, link.server);
+        *self.servers.entry(server).or_default() += 1;
         link.server = Some(server);
         link.chid = link.chid.or(chid);
         link.server_from = from
@@ -176,6 +188,17 @@ impl MsgLinks {
             .or_else(|| self.priorities.get(&server).copied());
         if let (Some(coid), Some(chid)) = (link.coid, link.chid) {
             (self.connections).insert((client.pid, coid), (server.pid, chid));
+        }
+    }
+}
+
+/// Drops one open wait from `server`'s count.
+fn unserve(servers: &mut HashMap<ThreadKey, u32>, server: Option<ThreadKey>) {
+    let Some(server) = server else { return };
+    if let Some(n) = servers.get_mut(&server) {
+        *n -= 1;
+        if *n == 0 {
+            servers.remove(&server);
         }
     }
 }

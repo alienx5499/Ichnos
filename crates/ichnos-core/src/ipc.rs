@@ -33,7 +33,7 @@ use crate::inversion::ThreadPrio;
 use crate::ipc_link::{Link, MsgLinks};
 use crate::runs::{is_medium, OpenRuns};
 use crate::timeline::{ThreadKey, Transition};
-use ichnos_kev::{KernelCall, ThreadState};
+use ichnos_kev::{KernelCall, MsgCall, ThreadState};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, HashMap};
 
@@ -121,7 +121,10 @@ impl IpcFinder {
     ) {
         if let Some(caller) = caller {
             self.links.on_kernel_call(cpu, call, caller);
-            self.note_boosts(time_ns);
+            // only a receive naming its client changes a link: to this server
+            if matches!(call.msg_call(), Some(MsgCall::Received { .. })) {
+                self.note_boosts(time_ns, caller);
+            }
         }
     }
 
@@ -156,7 +159,10 @@ impl IpcFinder {
             }
             _ => {}
         }
-        self.note_boosts(t.time_ns);
+        // a boost needs a change to the client or its server: here only `t.key`
+        if self.judged.contains_key(&t.key) || self.links.serves(t.key) {
+            self.note_boosts(t.time_ns, t.key);
+        }
     }
 
     /// Closes the waits still open at the end of the trace.
@@ -208,12 +214,16 @@ impl IpcFinder {
     }
 
     /// Records a boost the first time a wait's server, having waited below
-    /// the client, shows the client's priority or more.
-    fn note_boosts(&mut self, time_ns: u64) {
+    /// the client, shows the client's priority or more. Checks the waits
+    /// whose client or server is `changed`, the thread whose event this is.
+    fn note_boosts(&mut self, time_ns: u64, changed: ThreadKey) {
         for (client, j) in self.judged.iter_mut().filter(|(_, j)| !j.boosted) {
             let Some(link) = self.links.link(*client) else {
                 continue;
             };
+            if *client != changed && link.server != Some(changed) {
+                continue;
+            }
             let (Some(server), Some(from)) = (link.server, link.server_from) else {
                 continue;
             };

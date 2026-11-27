@@ -166,3 +166,27 @@ fn a_receive_exit_naming_the_client_names_the_server() {
     );
     assert_eq!(found.duration_ns, 5_000);
 }
+
+#[test]
+fn a_receive_exit_naming_a_raised_server_is_a_boost_at_that_call() {
+    let mut f = IpcFinder::new(0);
+    at(&mut f, SERVER, 0, Running, 10);
+    call(&mut f, 1, 14, vec![2, 1, 0, 0], SERVER);
+    at(&mut f, SERVER, 2, Receive, 10);
+    at(&mut f, CLIENT, 3, Running, 30);
+    call(&mut f, 4, 11, vec![9, 1, 0, 0], CLIENT);
+    at(&mut f, CLIENT, 5, Send, 30);
+    // another thread's event ends the send, so no transition names the server
+    at(&mut f, MEDIUM, 6, Running, 20);
+    at(&mut f, SERVER, 7, Ready, 30);
+    at(&mut f, SERVER, 8, Running, 30);
+    assert!(f.out.boosts.is_empty());
+    let mut words = vec![0; 20];
+    (words[0], words[6], words[7], words[8], words[10]) = (0x3_0001, PID, 4, 2, 9);
+    call(&mut f, 9, 0x80 | 14, words, SERVER);
+    let out = f.finish(10);
+    assert_eq!(out.boosts.len(), 1, "{:?}", out.boosts);
+    let boost = &out.boosts[0];
+    assert_eq!((boost.server, boost.from_priority), (prio(SERVER, 30), 10));
+    assert_eq!((boost.client, boost.time_ns), (prio(CLIENT, 30), 9));
+}
