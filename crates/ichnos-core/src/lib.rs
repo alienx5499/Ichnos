@@ -33,6 +33,7 @@
 
 mod analyze;
 mod episode;
+mod fast_map;
 mod gate;
 mod inversion;
 mod ipc;

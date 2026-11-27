@@ -23,9 +23,9 @@
 //! - A `MSG_RECEIVEV` exit that names the client (servers that pass an info
 //!   buffer) wins over both.
 
+use crate::fast_map::FastMap;
 use crate::timeline::{ThreadKey, Transition};
 use ichnos_kev::{KernelCall, MsgCall, ThreadState};
-use std::collections::HashMap;
 
 /// procnto runs every call at its caller's priority, and its calls are
 /// system calls in message form, not the run's own servers.
@@ -51,18 +51,18 @@ struct PendingSend {
 
 #[derive(Debug, Default)]
 pub(crate) struct MsgLinks {
-    sends: HashMap<u8, PendingSend>,
-    receives: HashMap<u8, (ThreadKey, u32)>,
+    sends: FastMap<u8, PendingSend>,
+    receives: FastMap<u8, (ThreadKey, u32)>,
     /// Each thread's last receive: the channel and its priority meanwhile.
-    receiving: HashMap<ThreadKey, (u32, Option<u32>)>,
+    receiving: FastMap<ThreadKey, (u32, Option<u32>)>,
     /// The thread last seen receiving on each channel, by server pid and chid.
-    receivers: HashMap<(u32, u32), ThreadKey>,
+    receivers: FastMap<(u32, u32), ThreadKey>,
     /// Where each connection led, by client pid and coid: server pid, chid.
-    connections: HashMap<(u32, u32), (u32, u32)>,
-    priorities: HashMap<ThreadKey, u32>,
-    links: HashMap<ThreadKey, Link>,
+    connections: FastMap<(u32, u32), (u32, u32)>,
+    priorities: FastMap<ThreadKey, u32>,
+    links: FastMap<ThreadKey, Link>,
     /// How many open waits name each thread as their server.
-    servers: HashMap<ThreadKey, u32>,
+    servers: FastMap<ThreadKey, u32>,
 }
 
 impl MsgLinks {
@@ -193,7 +193,7 @@ impl MsgLinks {
 }
 
 /// Drops one open wait from `server`'s count.
-fn unserve(servers: &mut HashMap<ThreadKey, u32>, server: Option<ThreadKey>) {
+fn unserve(servers: &mut FastMap<ThreadKey, u32>, server: Option<ThreadKey>) {
     let Some(server) = server else { return };
     if let Some(n) = servers.get_mut(&server) {
         *n -= 1;

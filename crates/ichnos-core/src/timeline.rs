@@ -16,6 +16,7 @@
 //! thread runs on each CPU. Kernel calls and user events carry no thread id,
 //! so they belong to whichever thread runs on their CPU.
 
+use crate::fast_map::FastMap;
 use ichnos_kev::{Event, EventKind, ProcessEvent, ThreadEvent, ThreadState};
 use serde::{Deserialize, Serialize};
 use std::collections::hash_map::{Entry, HashMap};
@@ -82,7 +83,7 @@ pub struct Transition {
 
 #[derive(Debug, Default)]
 pub struct Timeline {
-    threads: HashMap<ThreadKey, ThreadInfo>,
+    threads: FastMap<ThreadKey, ThreadInfo>,
     running: Vec<Option<ThreadKey>>,
     process_names: HashMap<u32, String>,
 }

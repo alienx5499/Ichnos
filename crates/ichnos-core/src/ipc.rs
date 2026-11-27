@@ -29,6 +29,7 @@
 //! A server seen at or above its blocked client's priority after waiting
 //! below it is a boost: inheritance at work.
 
+use crate::fast_map::FastMap;
 use crate::inversion::ThreadPrio;
 use crate::ipc_link::{Link, MsgLinks};
 use crate::runs::{is_medium, OpenRuns};
@@ -97,9 +98,9 @@ pub struct IpcFinder {
     min_duration_ns: u64,
     links: MsgLinks,
     runs: OpenRuns,
-    last_cpu: HashMap<ThreadKey, u8>,
-    threads: HashMap<ThreadKey, (ThreadState, Option<u32>)>,
-    judged: HashMap<ThreadKey, Judged>,
+    last_cpu: FastMap<ThreadKey, u8>,
+    threads: FastMap<ThreadKey, (ThreadState, Option<u32>)>,
+    judged: FastMap<ThreadKey, Judged>,
     out: IpcFindings,
 }
 

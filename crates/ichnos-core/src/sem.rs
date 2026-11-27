@@ -27,12 +27,13 @@
 //! thread that ran longest is reported; a Ready thread below it is named the
 //! likely holder only when it was the only one seen while that thread ran.
 
+use crate::fast_map::FastMap;
 use crate::runs::{cpu_bit, CpuSet, OpenRuns};
 use crate::sync::{Change, SyncKind, Wait};
 use crate::timeline::{ThreadKey, ThreadPrio, Transition};
 use ichnos_kev::ThreadState;
 use serde::{Deserialize, Serialize};
-use std::collections::{BTreeMap, HashMap};
+use std::collections::BTreeMap;
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SemStall {
@@ -60,7 +61,7 @@ struct Open {
     wait: Wait,
     waiter_priority: u32,
     span: Option<(u64, u64)>,
-    mediums: HashMap<ThreadKey, Run>,
+    mediums: FastMap<ThreadKey, Run>,
 }
 
 /// A lower thread's stalling run time within one wait.
@@ -78,11 +79,11 @@ pub struct SemStallFinder {
     min_duration_ns: u64,
     runs: OpenRuns,
     /// The Ready threads and their priorities, by pid.
-    ready: HashMap<u32, BTreeMap<ThreadKey, u32>>,
+    ready: FastMap<u32, BTreeMap<ThreadKey, u32>>,
     /// The CPUs each process has run on so far.
-    cpus: HashMap<u32, CpuSet>,
+    cpus: FastMap<u32, CpuSet>,
     /// The open semaphore waits, by the waiter's pid, then waiter.
-    open: HashMap<u32, HashMap<ThreadKey, Open>>,
+    open: FastMap<u32, FastMap<ThreadKey, Open>>,
     found: Vec<SemStall>,
 }
 
@@ -115,7 +116,7 @@ impl SemStallFinder {
                 wait,
                 waiter_priority: priority,
                 span: None,
-                mediums: HashMap::new(),
+                mediums: FastMap::default(),
             };
             let waits = self.open.entry(wait.waiter.pid).or_default();
             waits.insert(wait.waiter, open);
