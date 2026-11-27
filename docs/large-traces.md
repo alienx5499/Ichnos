@@ -10,7 +10,7 @@ I made it synthetic because my captures come off a QEMU target over its serial c
 
 What this proves:
 
-- Memory: reading events does not buffer the trace. Peak RSS stays between 10 and 21 MB for a 2 GiB, 61.6 million event file, and the part that grows is the list of findings (see below).
+- Memory: reading events does not buffer the trace. Peak RSS stays between 10 and 22 MB for a 2 GiB, 61.6 million event file, and the part that grows is the list of findings (see below).
 - Throughput: how fast the reader and analyser chew through this kind of event mix on one core.
 - Correctness at scale: the 2849 x repeat reports 2849 x 16 = 45584 inversions, the exact multiple.
 
@@ -52,7 +52,7 @@ The same three commands ran on `fixtures/inversion-bad.kev` for contrast. `gate`
 - `hw.model`: Mac17,7 (Apple M5 Max)
 - `hw.memsize`: 38654705664 (36 GiB)
 - `hw.ncpu`: 18 (`hw.perflevel0.physicalcpu` 6, `hw.perflevel1.physicalcpu` 12)
-- macOS 27.2, rustc 1.98.0, release profile
+- macOS 27.2.1, rustc 1.98.0, release profile, `powermode` 2 (AC power)
 
 ## Results
 
@@ -60,25 +60,27 @@ The same three commands ran on `fixtures/inversion-bad.kev` for contrast. `gate`
 
 | Command | Run | Wall time | Peak RSS | Events/s | MB/s | Inversions |
 |---|---|---|---|---|---|---|
-| `report` | 1 | 7.04 s | 10.2 MB | 8.75 M | 305 | 45584 in summary |
-| `report` | 2 | 6.79 s | 10.2 MB | 9.07 M | 316 | 45584 in summary |
-| `inversions` | 1 | 6.87 s | 20.5 MB | 8.97 M | 313 | 45584 |
-| `inversions` | 2 | 7.00 s | 20.5 MB | 8.80 M | 307 | 45584 |
-| `gate` | 1 | 6.78 s | 10.3 MB | 9.09 M | 317 | 45584 (FAIL) |
-| `gate` | 2 | 6.83 s | 10.2 MB | 9.02 M | 314 | 45584 (FAIL) |
+| `report` | 1 | 7.12 s | 10.6 MB | 8.65 M | 301 | 45584 in summary |
+| `report` | 2 | 7.14 s | 10.6 MB | 8.63 M | 300 | 45584 in summary |
+| `inversions` | 1 | 7.11 s | 21.7 MB | 8.67 M | 302 | 45584 |
+| `inversions` | 2 | 7.16 s | 21.7 MB | 8.61 M | 299 | 45584 |
+| `gate` | 1 | 7.12 s | 10.6 MB | 8.65 M | 301 | 45584 (FAIL) |
+| `gate` | 2 | 7.13 s | 10.6 MB | 8.64 M | 301 | 45584 (FAIL) |
+
+One warm-up `report` ran first, so the file was in the page cache. These runs include the semaphore stall and message-passing finders.
 
 Real 757 KB fixture: 757 KB, 21628 events, 6 s of trace time.
 
 | Command | Wall time | Peak RSS | Inversions |
 |---|---|---|---|
-| `report` | under 0.01 s | 4.5 MB | 16 in summary |
-| `inversions` | under 0.01 s | 4.4 MB | 16 |
-| `gate` | under 0.01 s | 4.5 MB | 16 (FAIL) |
+| `report` | under 0.01 s | 4.9 MB | 16 in summary |
+| `inversions` | under 0.01 s | 4.8 MB | 16 |
+| `gate` | under 0.01 s | 4.9 MB | 16 (FAIL) |
 
 The fixture runs finish below the 0.01 s resolution of `/usr/bin/time`, so I give no rate for them.
 
 ## Reading the numbers
 
-The file grew about 2800 times and peak RSS grew from about 4.5 MB to 10 MB for `report` and `gate`. That growth is not the event stream: ichnos keeps one record per inversion found, and this file has 45584 of them. `inversions` sits higher, at 20.5 MB, because it formats every output line before printing. So memory grows with the number of findings, not with the number of events read. I did not measure a big trace with few findings.
+The file grew about 2800 times and peak RSS grew from about 4.9 MB to 10.6 MB for `report` and `gate`. That growth is not the event stream: ichnos keeps one record per inversion found, and this file has 45584 of them. `inversions` sits higher, at 21.7 MB, because it formats every output line before printing. So memory grows with the number of findings, not with the number of events read. I did not measure a big trace with few findings.
 
-Throughput was steady at about 9 million events per second (about 310 MB/s) across all six big runs. ichnos runs on a single thread, so the other cores sat idle.
+Throughput was steady at 8.6-8.7 million events per second (299-302 MB/s) across all six big runs. ichnos runs on a single thread, so the other cores sat idle.
