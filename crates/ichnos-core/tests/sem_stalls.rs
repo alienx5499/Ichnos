@@ -142,3 +142,29 @@ fn mutex_waits_are_not_semaphore_stalls() {
     assert!(s.sem_stalls.is_empty(), "{:?}", s.sem_stalls);
     assert_eq!(s.inversions.len(), 1);
 }
+
+#[test]
+fn every_waiter_of_the_process_is_stalled_by_the_same_run() {
+    // a second waiter, tid 7 at 25, blocks on CPU 1 before the runner starts
+    let mut ev = with_runner(PID, 3, 20, 0);
+    ev.insert(5, thread(100, 1, PID, 7, Running, 25));
+    ev.insert(6, sem_wait(110, 1, SEM));
+    ev.insert(7, thread(115, 1, PID, 7, Sem, 25));
+    ev.push(thread(5300, 1, PID, 7, Ready, 25));
+    let found = stalls(ev, 0);
+    let who: Vec<_> = found
+        .iter()
+        .map(|s| (s.waiter, s.medium, s.likely_holder))
+        .collect();
+    let holder = Some(prio(2, 10));
+    assert_eq!(
+        who,
+        [
+            (prio(4, 30), prio(3, 20), holder),
+            (prio(7, 25), prio(3, 20), holder)
+        ]
+    );
+    let spans: Vec<_> = found.iter().map(|s| (s.start_ns, s.duration_ns)).collect();
+    // tid 7 itself ran below tid 4 on CPU 1 from 100 us, so tid 4's stall starts there
+    assert_eq!(spans, [(100_000, 5_020_000), (120_000, 5_000_000)]);
+}

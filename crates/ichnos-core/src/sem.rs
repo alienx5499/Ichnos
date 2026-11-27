@@ -27,7 +27,7 @@
 //! thread that ran longest is reported; a Ready thread below it is named the
 //! likely holder only when it was the only one seen while that thread ran.
 
-use crate::runs::{cpu_bit, CpuSet, OpenRuns, Slice};
+use crate::runs::{cpu_bit, CpuSet, OpenRuns};
 use crate::sync::{Change, SyncKind, Wait};
 use crate::timeline::{ThreadKey, ThreadPrio, Transition};
 use ichnos_kev::ThreadState;
@@ -60,7 +60,7 @@ struct Open {
     wait: Wait,
     waiter_priority: u32,
     span: Option<(u64, u64)>,
-    ran: HashMap<ThreadKey, Run>,
+    mediums: HashMap<ThreadKey, Run>,
 }
 
 /// A lower thread's stalling run time within one wait.
@@ -77,10 +77,12 @@ struct Run {
 pub struct SemStallFinder {
     min_duration_ns: u64,
     runs: OpenRuns,
-    ready: HashMap<ThreadKey, u32>,
+    /// The Ready threads and their priorities, by pid.
+    ready: HashMap<u32, BTreeMap<ThreadKey, u32>>,
     /// The CPUs each process has run on so far.
     cpus: HashMap<u32, CpuSet>,
-    open: HashMap<ThreadKey, Open>,
+    /// The open semaphore waits, by the waiter's pid, then waiter.
+    open: HashMap<u32, HashMap<ThreadKey, Open>>,
     found: Vec<SemStall>,
 }
 
@@ -99,9 +101,10 @@ impl SemStallFinder {
         if t.to == ThreadState::Running {
             *self.cpus.entry(t.key.pid).or_default() |= cpu_bit(t.cpu);
         }
+        let ready = self.ready.entry(t.key.pid).or_default();
         match t.priority.filter(|_| t.to == ThreadState::Ready) {
-            Some(priority) => self.ready.insert(t.key, priority),
-            None => self.ready.remove(&t.key),
+            Some(priority) => ready.insert(t.key, priority),
+            None => ready.remove(&t.key),
         };
         if let Some((wait, _)) = change.ended {
             self.close(wait.waiter);
@@ -112,16 +115,18 @@ impl SemStallFinder {
                 wait,
                 waiter_priority: priority,
                 span: None,
-                ran: HashMap::new(),
+                mediums: HashMap::new(),
             };
-            self.open.insert(wait.waiter, open);
+            let waits = self.open.entry(wait.waiter.pid).or_default();
+            waits.insert(wait.waiter, open);
         }
     }
 
     /// Closes the stalls still open at the end of the trace.
     pub fn finish(mut self, end_ns: u64) -> Vec<SemStall> {
         self.credit(end_ns);
-        let mut waiters: Vec<ThreadKey> = self.open.keys().copied().collect();
+        let mut waiters: Vec<ThreadKey> =
+            self.open.values().flat_map(|w| w.keys().copied()).collect();
         waiters.sort();
         for waiter in waiters {
             self.close(waiter);
@@ -132,7 +137,11 @@ impl SemStallFinder {
     }
 
     fn close(&mut self, waiter: ThreadKey) {
-        let Some(open) = self.open.remove(&waiter) else {
+        let Some(open) = self
+            .open
+            .get_mut(&waiter.pid)
+            .and_then(|w| w.remove(&waiter))
+        else {
             return;
         };
         let Some((first_ns, last_ns)) = open.span else {
@@ -141,7 +150,7 @@ impl SemStallFinder {
         if last_ns - first_ns < self.min_duration_ns {
             return;
         }
-        let Some((key, run)) = open.ran.iter().max_by_key(|(key, r)| (r.ns, **key)) else {
+        let Some((key, run)) = open.mediums.iter().max_by_key(|(key, r)| (r.ns, **key)) else {
             return;
         };
         let mut holders = run.holders.iter();
@@ -163,38 +172,40 @@ impl SemStallFinder {
     /// Credits every run's unjudged part up to `now_ns` to the stalls it
     /// causes, then restarts it at `now_ns`.
     fn credit(&mut self, now_ns: u64) {
-        for &Slice {
-            key,
-            priority,
-            cpu,
-            start_ns,
-            ..
-        } in self.runs.cut(now_ns)
-        {
-            for open in self.open.values_mut() {
-                let pid = open.wait.waiter.pid;
-                let on_cpu = self.cpus.get(&pid).copied().unwrap_or(0) & cpu_bit(cpu);
-                if priority >= open.waiter_priority || on_cpu == 0 {
-                    continue;
+        let slices = self.runs.cut(now_ns);
+        if slices.is_empty() {
+            return;
+        }
+        // each wait sees the slices in CPU order, as before; waits are independent
+        for (pid, waits) in &mut self.open {
+            let (Some(&cpus), Some(ready)) = (self.cpus.get(pid), self.ready.get(pid)) else {
+                continue;
+            };
+            let lower = |priority: u32| ready.iter().filter(move |(_, &p)| p < priority);
+            // the slices on this process's CPUs with a lower Ready thread of it
+            let mut stalling = slices
+                .iter()
+                .filter(|s| cpus & cpu_bit(s.cpu) != 0 && lower(s.priority).next().is_some())
+                .peekable();
+            if stalling.peek().is_none() {
+                continue;
+            }
+            for open in waits.values_mut() {
+                for s in stalling
+                    .clone()
+                    .filter(|s| s.priority < open.waiter_priority)
+                {
+                    let span = open.span.get_or_insert((s.start_ns, now_ns));
+                    span.1 = now_ns;
+                    let run = open.mediums.entry(s.key).or_insert_with(|| Run {
+                        priority: s.priority,
+                        cpu: s.cpu,
+                        ns: 0,
+                        holders: BTreeMap::new(),
+                    });
+                    run.ns += now_ns - s.start_ns;
+                    run.holders.extend(lower(s.priority).map(|(k, &p)| (*k, p)));
                 }
-                let mut lower = self
-                    .ready
-                    .iter()
-                    .filter(|(k, &p)| k.pid == pid && p < priority)
-                    .peekable();
-                if lower.peek().is_none() {
-                    continue;
-                }
-                let span = open.span.get_or_insert((start_ns, now_ns));
-                span.1 = now_ns;
-                let run = open.ran.entry(key).or_insert_with(|| Run {
-                    priority,
-                    cpu,
-                    ns: 0,
-                    holders: BTreeMap::new(),
-                });
-                run.ns += now_ns - start_ns;
-                run.holders.extend(lower.map(|(k, &p)| (*k, p)));
             }
         }
     }
