@@ -239,18 +239,25 @@ impl IpcFinder {
     /// Credits every run's unjudged part up to `now_ns` to the waits it
     /// inverts, then restarts it at `now_ns`.
     fn credit(&mut self, now_ns: u64) {
-        for p in self.runs.cut(now_ns) {
-            for (client, j) in &mut self.judged {
-                let Some(server) = self.links.link(*client).and_then(|l| l.server) else {
-                    continue;
-                };
-                let Some(&(ThreadState::Ready, Some(server_now))) = self.threads.get(&server)
-                else {
-                    continue;
-                };
+        let slices = self.runs.cut(now_ns);
+        if slices.is_empty() {
+            return;
+        }
+        // each wait sees the slices in CPU order, as before; waits are independent
+        for (client, j) in &mut self.judged {
+            let Some(server) = self.links.link(*client).and_then(|l| l.server) else {
+                continue;
+            };
+            let Some(&(ThreadState::Ready, Some(server_now))) = self.threads.get(&server) else {
+                continue;
+            };
+            let Some(&server_cpu) = self.last_cpu.get(&server) else {
+                continue;
+            };
+            for p in slices {
                 if p.key == *client
                     || p.key == server
-                    || self.last_cpu.get(&server) != Some(&p.cpu)
+                    || p.cpu != server_cpu
                     || !is_medium(server_now, p.priority, j.client_now)
                 {
                     continue;
