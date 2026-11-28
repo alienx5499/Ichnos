@@ -81,7 +81,7 @@ pub struct Transition {
     pub priority: Option<u32>,
 }
 
-#[derive(Debug, Default)]
+#[derive(Debug, Default, Clone)]
 pub struct Timeline {
     threads: FastMap<ThreadKey, ThreadInfo>,
     running: Vec<Option<ThreadKey>>,

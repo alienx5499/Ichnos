@@ -55,8 +55,8 @@ enum Entry {
     },
 }
 
-#[derive(Clone, Copy, Default)]
-struct Clock {
+#[derive(Debug, Clone, Copy, Default)]
+pub(crate) struct Clock {
     msb: u32,
     last_lsb: Option<u32>,
 }
@@ -87,6 +87,19 @@ impl Assembler {
             one_clock: true,
             ..Self::default()
         }
+    }
+
+    /// A one-clock assembler that goes on from `clock`.
+    pub(crate) fn one_clock_from(clock: Clock) -> Self {
+        let mut assembler = Self::one_clock();
+        assembler.clocks[0] = clock;
+        assembler
+    }
+
+    /// The clock of a one-clock assembler holding no event, the whole state
+    /// it needs to go on; `None` while an event is still queued.
+    pub(crate) fn idle_clock(&self) -> Option<Clock> {
+        (self.one_clock && self.queue.is_empty()).then_some(self.clocks[0])
     }
 
     pub fn push(&mut self, slot: Slot) {

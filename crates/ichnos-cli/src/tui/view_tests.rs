@@ -122,7 +122,8 @@ fn timeline(width: u16, height: u16) -> (App, Buffer) {
         env!("CARGO_MANIFEST_DIR"),
         "/../../fixtures/inversion-bad.kev"
     ));
-    let lanes = crate::tui::read_lanes(path, &app).unwrap();
+    let (_, index) = crate::tui::lane_index::summarize(path, &Default::default()).unwrap();
+    let lanes = crate::tui::read_lanes(path, &index, &app).unwrap();
     let buffer = render(&app, Some(&lanes), width, height);
     (app, buffer)
 }

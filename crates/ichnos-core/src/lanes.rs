@@ -45,16 +45,19 @@ pub struct Lane {
 /// Each thread's open state, closed by the thread's next state event.
 /// `Dead` opens nothing: it is a thread's last event, and the kernel logs
 /// nothing when the zombie is joined or freed, so the trace gives it no end.
-#[derive(Debug, Default)]
+/// Cloning it saves the state, to cut lanes later from that point on.
+#[derive(Debug, Default, Clone)]
 pub struct SegmentTracker {
     timeline: Timeline,
     open: FastMap<ThreadKey, Segment>,
+    last_ns: u64,
 }
 
 impl SegmentTracker {
     /// Applies one event (in time order); returns the segment it closed.
     /// Apply and outcome in one call: the segment is only known at this event.
     pub fn push(&mut self, event: &Event) -> Option<(ThreadKey, Segment)> {
+        self.last_ns = event.time.ns;
         let t = self.timeline.apply(event)?;
         let now = t.time_ns;
         let closed = self.open.remove(&t.key).map(|seg| {
@@ -106,6 +109,17 @@ pub struct LaneBuilder {
 impl LaneBuilder {
     /// One lane per key, in the order given, for `[from_ns, to_ns]`.
     pub fn new(from_ns: u64, to_ns: u64, keys: &[ThreadKey]) -> Self {
+        Self::from_state(from_ns, to_ns, keys, SegmentTracker::default())
+    }
+
+    /// As [`LaneBuilder::new`], going on from `segments`, the state after
+    /// the events before the ones pushed next.
+    pub fn from_state(
+        from_ns: u64,
+        to_ns: u64,
+        keys: &[ThreadKey],
+        segments: SegmentTracker,
+    ) -> Self {
         Self {
             from_ns,
             to_ns,
@@ -116,8 +130,8 @@ impl LaneBuilder {
                     segments: Vec::new(),
                 })
                 .collect(),
-            segments: SegmentTracker::default(),
-            last_ns: 0,
+            last_ns: segments.last_ns,
+            segments,
         }
     }
 

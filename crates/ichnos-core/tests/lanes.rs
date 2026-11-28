@@ -17,7 +17,7 @@
 mod common;
 
 use common::{key, thread, PID};
-use ichnos_core::{analyze, Config, Lane, LaneBuilder, Segment, ThreadKey};
+use ichnos_core::{analyze, Config, Lane, LaneBuilder, Segment, SegmentTracker, ThreadKey};
 use ichnos_kev::{Event, SortedReader, ThreadState};
 use ThreadState::{Mutex, NanoSleep, Ready, Running};
 
@@ -165,4 +165,51 @@ fn a_lane_ends_at_the_thread_dead_event() {
     ];
     let got = lanes(events, 0, 100_000, &[key(2)]);
     assert_eq!(got[0].segments, vec![seg(0, 40, Running, 10)]);
+}
+
+/// The lanes of `keys` in `[from, to]` from the state after `events[..cut]`.
+fn lanes_from(events: &[Event], cut: usize, from: u64, to: u64, keys: &[ThreadKey]) -> Vec<Lane> {
+    let mut state = SegmentTracker::default();
+    for event in &events[..cut] {
+        state.push(event);
+    }
+    let mut builder = LaneBuilder::from_state(from, to, keys, state.clone());
+    for event in &events[cut..] {
+        if !builder.push(event) {
+            break;
+        }
+    }
+    builder.finish()
+}
+
+#[test]
+fn lanes_from_a_saved_state_match_lanes_read_from_the_start() {
+    let path = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../fixtures/inversion-bad.kev"
+    );
+    let events: Vec<Event> = SortedReader::from_path(path)
+        .unwrap()
+        .map(|e| e.unwrap())
+        .collect();
+    let header = SortedReader::from_path(path).unwrap().header().clone();
+    let summary = analyze(&header, events.clone(), &Config::default()).unwrap();
+    let inv = summary.inversions.last().unwrap();
+    let (from, to) = (inv.start_ns, inv.start_ns + inv.duration_ns);
+    let keys: Vec<ThreadKey> = [inv.waiter, inv.owner, inv.medium]
+        .iter()
+        .map(|t| t.key())
+        .collect();
+    let want = lanes(events.clone(), from, to, &keys);
+    let before = events.iter().filter(|e| e.time.ns <= from).count();
+    for cut in [0, before / 2, before] {
+        assert_eq!(lanes_from(&events, cut, from, to, &keys), want, "cut {cut}");
+    }
+    // a state saved at the last event still ends its open states there
+    let end = events.last().unwrap().time.ns;
+    let tail = lanes(events.clone(), end - 1_000_000, end + 1, &keys);
+    assert_eq!(
+        lanes_from(&events, events.len(), end - 1_000_000, end + 1, &keys),
+        tail
+    );
 }

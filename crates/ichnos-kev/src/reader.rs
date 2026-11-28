@@ -24,10 +24,10 @@ use std::io::BufRead;
 
 /// Slots in, typed events out. Shared by both readers.
 pub(crate) struct Pipeline<S> {
-    slots: S,
-    assembler: Assembler,
+    pub(crate) slots: S,
+    pub(crate) assembler: Assembler,
     header: TraceHeader,
-    ended: bool,
+    pub(crate) ended: bool,
 }
 
 impl<S: Iterator<Item = Result<Slot>>> Pipeline<S> {

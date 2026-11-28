@@ -28,6 +28,10 @@ use std::fs::File;
 use std::io::{self, BufReader, Read, Seek, SeekFrom};
 use std::path::Path;
 
+#[path = "sorted_resume.rs"]
+mod resume;
+pub use resume::Checkpoint;
+
 /// A kernel trace buffer is 16 KiB of 16-byte slots, minus its own header.
 const MAX_BUFFER_EVENTS: u32 = 1024;
 /// Holds a whole kernel buffer and more, so checking its framing seeks in memory.
@@ -58,15 +62,13 @@ impl<R: Read + Seek> SortedReader<R> {
         let (header, syspage, start) = read_header(&mut BufReader::new(open()?))?;
         let mut streams = Vec::with_capacity(usize::from(header.cpu_num));
         for cpu in 0..header.cpu_num {
-            let mut inner = open()?;
-            inner.seek(SeekFrom::Start(start))?;
-            let slots = SlotReader::new(BufReader::with_capacity(CURSOR_BUFFER, inner), start);
-            let cursor = CpuSlots::new(slots, cpu, header.cpu_num);
-            streams.push(Pipeline::new(
-                cursor,
-                header.clone(),
+            streams.push(stream(
+                &mut open,
+                &header,
+                cpu,
+                start,
                 Assembler::one_clock(),
-            ));
+            )?);
         }
         let n = streams.len();
         Ok(Self {
@@ -108,6 +110,21 @@ impl<R: Read + Seek> Iterator for SortedReader<R> {
             .min()?;
         self.heads[earliest.1].take().map(Ok)
     }
+}
+
+/// CPU `cpu`'s events from byte `offset`, on a new handle from `open`.
+fn stream<R: Read + Seek>(
+    open: &mut impl FnMut() -> io::Result<R>,
+    header: &TraceHeader,
+    cpu: u8,
+    offset: u64,
+    assembler: Assembler,
+) -> Result<Pipeline<CpuSlots<R>>> {
+    let mut inner = open()?;
+    inner.seek(SeekFrom::Start(offset))?;
+    let slots = SlotReader::new(BufReader::with_capacity(CURSOR_BUFFER, inner), offset);
+    let cursor = CpuSlots::new(slots, cpu, header.cpu_num);
+    Ok(Pipeline::new(cursor, header.clone(), assembler))
 }
 
 /// The slots of one CPU's buffers. A well-framed buffer goes whole to the CPU

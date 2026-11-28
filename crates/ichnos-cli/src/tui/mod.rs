@@ -18,6 +18,7 @@ mod app;
 mod help;
 mod input;
 mod lane_cache;
+mod lane_index;
 mod layout;
 mod logo;
 mod scale;
@@ -32,7 +33,8 @@ mod view;
 use crate::{gate, load};
 use anyhow::{anyhow, bail, Result};
 use app::App;
-use ichnos_core::{Baseline, Config, GateOptions, Lane, LaneBuilder, Summary, ThreadKey};
+use ichnos_core::{Baseline, Config, GateOptions, Lane, Summary, ThreadKey};
+use lane_index::LaneIndex;
 use ratatui::crossterm::event::{self, DisableMouseCapture, EnableMouseCapture};
 use ratatui::crossterm::ExecutableCommand;
 use ratatui::layout::Rect;
@@ -72,10 +74,10 @@ pub fn run(
         if let Some(art) = &art {
             splash::intro(&mut terminal, art, &name, || job.is_finished())?;
         }
-        let app = job
+        let (app, index) = job
             .join()
             .map_err(|_| anyhow!("reading the trace panicked"))??;
-        event_loop(&mut terminal, trace, app)?;
+        event_loop(&mut terminal, trace, &index, app)?;
         match &art {
             Some(art) => splash::outro(&mut terminal, art, &name),
             None => Ok(()),
@@ -94,8 +96,8 @@ fn new_app(
     baseline: Option<&Path>,
     options: &GateOptions,
     config: &Config,
-) -> Result<App> {
-    let summary = load::summarize(trace, config)?;
+) -> Result<(App, LaneIndex)> {
+    let (summary, index) = lane_index::summarize(trace, config)?;
     let base = match (compare, baseline) {
         (Some(path), _) => Some(load::new_baseline(
             &[path],
@@ -105,7 +107,8 @@ fn new_app(
         (None, None) => None,
     };
     let checks = base.map(|b| checks(&b, &summary, options));
-    Ok(App::new(trace.display().to_string(), summary, checks))
+    let app = App::new(trace.display().to_string(), summary, checks);
+    Ok((app, index))
 }
 
 /// The Gate tab's rows: the one viewed trace gated against `base`.
@@ -117,10 +120,9 @@ fn checks(base: &Baseline, summary: &Summary, options: &GateOptions) -> Vec<gate
     ))
 }
 
-/// The lanes of the selected inversion's timeline, read on demand: the
-/// trace is streamed from its start up to the window end, so a late
-/// inversion in a big trace takes a while.
-fn read_lanes(trace: &Path, app: &App) -> Result<Vec<Lane>> {
+/// The lanes of the selected inversion's timeline, read on demand from the
+/// index's last mark before the window up to the window end.
+fn read_lanes(trace: &Path, index: &LaneIndex, app: &App) -> Result<Vec<Lane>> {
     let Some((from, to)) = app.window() else {
         return Ok(Vec::new());
     };
@@ -132,17 +134,15 @@ fn read_lanes(trace: &Path, app: &App) -> Result<Vec<Lane>> {
             tid: t.tid,
         })
         .collect();
-    let (_, events) = load::events(trace)?;
-    let mut lanes = LaneBuilder::new(from, to, &keys);
-    for event in events {
-        if !lanes.push(&event?) {
-            break;
-        }
-    }
-    Ok(lanes.finish())
+    index.lanes(trace, from, to, &keys)
 }
 
-fn event_loop(terminal: &mut DefaultTerminal, trace: &Path, mut app: App) -> Result<()> {
+fn event_loop(
+    terminal: &mut DefaultTerminal,
+    trace: &Path,
+    index: &LaneIndex,
+    mut app: App,
+) -> Result<()> {
     let mut cache = lane_cache::LaneCache::default();
     while !app.quit {
         let open = app
@@ -154,7 +154,7 @@ fn event_loop(terminal: &mut DefaultTerminal, trace: &Path, mut app: App) -> Res
             terminal.draw(|frame| view::draw(frame, &app, None))?;
         }
         let lanes = match open {
-            Some(key) => Some(cache.get_or_load(key, || read_lanes(trace, &app))?),
+            Some(key) => Some(cache.get_or_load(key, || read_lanes(trace, index, &app))?),
             None => None,
         };
         terminal.draw(|frame| view::draw(frame, &app, lanes))?;

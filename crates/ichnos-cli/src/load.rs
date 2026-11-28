@@ -17,6 +17,7 @@
 use anyhow::{anyhow, Context, Result};
 use ichnos_core::{AnalysisError, Analyzer, Baseline, Config, Summary};
 use ichnos_kev::{Event, SortedReader, TraceHeader};
+use std::fs::File;
 use std::path::{Path, PathBuf};
 
 /// Any malformed event stops the read: a report or gate on part of a trace
@@ -27,8 +28,13 @@ pub fn summarize(path: &Path, config: &Config) -> Result<Summary> {
     for event in events {
         analyzer.push(&event?);
     }
+    finish(analyzer, &header, path)
+}
+
+/// The summary of the events `analyzer` was given from `path`.
+pub fn finish(analyzer: Analyzer, header: &TraceHeader, path: &Path) -> Result<Summary> {
     analyzer
-        .finish(&header)
+        .finish(header)
         .map_err(with_hint)
         .with_context(|| format!("{}: cannot analyse", path.display()))
 }
@@ -36,11 +42,19 @@ pub fn summarize(path: &Path, config: &Config) -> Result<Summary> {
 /// The trace's header and its events in time order. An unreadable file or a
 /// malformed event is an error naming `path`; callers stop at the first one.
 pub fn events(path: &Path) -> Result<(TraceHeader, impl Iterator<Item = Result<Event>> + '_)> {
-    let shown = path.display();
-    let reader = SortedReader::from_path(path).with_context(|| format!("{shown}: cannot read"))?;
+    let reader = reader(path)?;
     let header = reader.header().clone();
-    let events = reader.map(move |e| e.with_context(|| format!("{shown}: corrupt trace")));
-    Ok((header, events))
+    Ok((header, reader.map(move |e| checked(path, e))))
+}
+
+/// The sorted reader of `path`, for callers that also save checkpoints.
+pub fn reader(path: &Path) -> Result<SortedReader<File>> {
+    SortedReader::from_path(path).with_context(|| format!("{}: cannot read", path.display()))
+}
+
+/// One event read from `path`, its error naming the file.
+pub fn checked(path: &Path, event: ichnos_kev::Result<Event>) -> Result<Event> {
+    event.with_context(|| format!("{}: corrupt trace", path.display()))
 }
 
 /// The analysis error with what to do about it on the command line.
