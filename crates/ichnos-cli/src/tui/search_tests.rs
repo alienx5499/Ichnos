@@ -47,7 +47,7 @@ pub fn typed(app: App, text: &str) -> App {
 #[test]
 fn filter_narrows_rows_and_counts_them() {
     let app = typed(mixed(), "ABC1");
-    assert!(app.typing);
+    assert!(app.overlay == Overlay::Filter);
     assert_eq!(app.visible(), [2, 5, 9]);
     assert_eq!(app.filter_note(16), ", filter \"ABC1\": 3 of 16");
     // a thread name, any case, and a tid
@@ -67,17 +67,17 @@ fn filter_narrows_rows_and_counts_them() {
 fn typing_takes_the_keys_until_enter_and_esc_clears() {
     // q, digits and ? are text while the input is open
     let app = typed(mixed(), "q?2");
-    assert!(!app.quit && !app.help && app.tab == Tab::Inversions);
+    assert!(!app.quit && app.overlay != Overlay::Help && app.tab == Tab::Inversions);
     assert_eq!(app.filter, "q?2");
     // Enter keeps the filter and gives the keys back
     let app = typed(mixed(), "abc").key(KeyCode::Enter);
-    assert!(!app.typing && app.filter == "abc");
+    assert!(app.overlay != Overlay::Filter && app.filter == "abc");
     let app = app.key(KeyCode::Down).key(KeyCode::Down);
     assert_eq!(app.row, 2);
     assert_eq!(app.key(KeyCode::Down).row, 2, "stays on the last match");
     // Esc while typing clears it
     let app = typed(mixed(), "abc").key(KeyCode::Esc);
-    assert!(!app.typing && app.filter.is_empty() && !app.quit);
+    assert!(app.overlay != Overlay::Filter && app.filter.is_empty() && !app.quit);
     assert_eq!(app.rows(), 16);
     // Esc after Enter clears it before quitting
     let app = typed(mixed(), "abc").key(KeyCode::Enter).key(KeyCode::Esc);
@@ -104,12 +104,33 @@ fn selection_maps_to_the_real_inversion() {
 
 #[test]
 fn slash_opens_only_on_inversions_and_threads() {
-    assert!(bad().key(KeyCode::Char('/')).typing);
+    assert!(bad().key(KeyCode::Char('/')).overlay == Overlay::Filter);
     let threads = typed(bad().key(KeyCode::Char('3')), "zzz");
-    assert_eq!((threads.typing, threads.rows()), (true, 0));
-    assert!(!bad().key(KeyCode::Char('2')).key(KeyCode::Char('/')).typing);
-    assert!(!bad().key(KeyCode::Char('4')).key(KeyCode::Char('/')).typing);
-    assert!(!bad().key(KeyCode::Char('t')).key(KeyCode::Char('/')).typing);
+    assert_eq!(
+        (threads.overlay == Overlay::Filter, threads.rows()),
+        (true, 0)
+    );
+    assert!(
+        bad()
+            .key(KeyCode::Char('2'))
+            .key(KeyCode::Char('/'))
+            .overlay
+            != Overlay::Filter
+    );
+    assert!(
+        bad()
+            .key(KeyCode::Char('4'))
+            .key(KeyCode::Char('/'))
+            .overlay
+            != Overlay::Filter
+    );
+    assert!(
+        bad()
+            .key(KeyCode::Char('t'))
+            .key(KeyCode::Char('/'))
+            .overlay
+            != Overlay::Filter
+    );
     // a tab switch drops the filter
     let app = typed(mixed(), "abc").key(KeyCode::Enter).key(KeyCode::Tab);
     assert!(app.filter.is_empty());
@@ -125,7 +146,7 @@ fn clearing_the_filter_keeps_the_selected_inversion() {
     // Esc in the reopened input does the same
     let kept = typed(mixed(), "abc").key(KeyCode::Enter).key(KeyCode::End);
     let app = kept.key(KeyCode::Char('/')).key(KeyCode::Esc);
-    assert!(app.filter.is_empty() && !app.typing);
+    assert!(app.filter.is_empty() && app.overlay != Overlay::Filter);
     assert_eq!(app.row, 9);
     // with nothing matching there is no selection to keep
     assert_eq!(typed(mixed(), "zzz").key(KeyCode::Esc).row, 0);

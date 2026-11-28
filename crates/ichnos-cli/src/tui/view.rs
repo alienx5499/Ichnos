@@ -15,7 +15,7 @@
 //! Draws an `App` into a frame. Every string goes through `doc::clean`, so
 //! trace text (thread and process names) cannot move the cursor or recolour.
 
-use super::app::{App, Tab};
+use super::app::{App, Overlay, Pane, Tab};
 use super::{help, layout, tabs, timeline};
 use crate::doc::clean;
 use ichnos_core::Lane;
@@ -56,21 +56,25 @@ pub fn draw(frame: &mut Frame, app: &App, lanes: Option<&[Lane]>) {
         head,
     );
     match app.tab {
-        Tab::Inversions if app.timeline => timeline::draw(frame, body, app, lanes),
+        Tab::Inversions if app.pane == Pane::Timeline => timeline::draw(frame, body, app, lanes),
         Tab::Inversions => tabs::inversions::draw(frame, body, app),
         Tab::Latency => tabs::latency::draw(frame, body, app),
         Tab::Threads => tabs::threads::draw(frame, body, app),
         Tab::Gate => tabs::gate::draw(frame, body, app),
     }
     // the filter input takes the key hints' row while it is open
-    let hints = if app.typing {
+    let hints = if app.overlay == Overlay::Filter {
         Paragraph::new(clean(&format!(" /{}█   {FILTER_KEYS}", app.filter)))
     } else {
-        let keys = if app.timeline { TIMELINE_KEYS } else { KEYS };
+        let keys = if app.pane == Pane::Timeline {
+            TIMELINE_KEYS
+        } else {
+            KEYS
+        };
         Paragraph::new(keys).style(Style::new().fg(Color::DarkGray))
     };
     frame.render_widget(hints, foot);
-    if app.help {
+    if app.overlay == Overlay::Help {
         help::draw(frame, body);
     }
 }

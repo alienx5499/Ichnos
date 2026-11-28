@@ -76,33 +76,43 @@ fn page_keys_jump_by_the_page_and_to_the_ends() {
 #[test]
 fn question_mark_opens_help_and_it_takes_the_keys() {
     let app = press(bad(), &[KeyCode::Char('d'), KeyCode::Char('?')]);
-    assert!(app.help && app.detail);
+    assert!(app.overlay == Overlay::Help && app.pane == Pane::Detail);
     // keys other than ?, Esc and q do nothing while help is open
     let app = press(app, &[KeyCode::Down, KeyCode::Char('2'), KeyCode::Enter]);
-    assert!(app.help && app.tab == Tab::Inversions && app.row == 0 && !app.timeline);
+    assert!(
+        app.overlay == Overlay::Help
+            && app.tab == Tab::Inversions
+            && app.row == 0
+            && app.pane != Pane::Timeline
+    );
     // Esc closes the help first, then the detail, then quits
     let app = press(app, &[KeyCode::Esc]);
-    assert!(!app.help && app.detail && !app.quit);
-    assert!(!press(bad(), &[KeyCode::Char('?'), KeyCode::Char('?')]).help);
+    assert!(app.overlay != Overlay::Help && app.pane == Pane::Detail && !app.quit);
+    assert!(press(bad(), &[KeyCode::Char('?'), KeyCode::Char('?')]).overlay != Overlay::Help);
     assert!(press(bad(), &[KeyCode::Char('?'), KeyCode::Char('q')]).quit);
-    assert!(!press(bad(), &[KeyCode::Char('?')]).switch(Tab::Gate).help);
+    assert!(
+        press(bad(), &[KeyCode::Char('?')])
+            .switch(Tab::Gate)
+            .overlay
+            != Overlay::Help
+    );
 }
 
 #[test]
 fn d_opens_detail_and_esc_closes_it_before_quitting() {
     let app = press(bad(), &[KeyCode::Char('d')]);
-    assert!(app.detail);
+    assert!(app.pane == Pane::Detail);
     let app = press(app, &[KeyCode::Esc]);
-    assert!(!app.detail && !app.quit);
+    assert!(app.pane != Pane::Detail && !app.quit);
     assert!(press(app, &[KeyCode::Esc]).quit);
-    assert!(!press(bad(), &[KeyCode::Char('3'), KeyCode::Char('d')]).detail);
+    assert!(press(bad(), &[KeyCode::Char('3'), KeyCode::Char('d')]).pane != Pane::Detail);
     assert!(press(bad(), &[KeyCode::Char('q')]).quit);
 }
 
 #[test]
 fn timeline_opens_steps_zooms_and_closes() {
     let app = press(bad(), &[KeyCode::Char('d'), KeyCode::Enter]);
-    assert!(app.timeline && !app.detail);
+    assert_eq!(app.pane, Pane::Timeline);
     let inv = app.summary.inversions[0].clone();
     let pad = (inv.duration_ns / 4).max(MIN_PAD_NS);
     let want = (inv.start_ns - pad, inv.start_ns + inv.duration_ns + pad);
@@ -125,11 +135,11 @@ fn timeline_opens_steps_zooms_and_closes() {
     assert_eq!(press(app, &[KeyCode::Left; 3]).row, 0);
     // Esc goes back to the table, a tab switch closes it, t opens it
     let app = press(bad(), &[KeyCode::Char('t')]);
-    assert!(app.timeline);
-    assert!(!press(app, &[KeyCode::Char('2')]).timeline);
+    assert!(app.pane == Pane::Timeline);
+    assert!(press(app, &[KeyCode::Char('2')]).pane != Pane::Timeline);
     let app = press(bad(), &[KeyCode::Char('t'), KeyCode::Esc]);
-    assert!(!app.timeline && !app.quit);
-    assert!(!press(bad(), &[KeyCode::Char('3'), KeyCode::Char('t')]).timeline);
+    assert!(app.pane != Pane::Timeline && !app.quit);
+    assert!(press(bad(), &[KeyCode::Char('3'), KeyCode::Char('t')]).pane != Pane::Timeline);
     assert_eq!(press(bad(), &[KeyCode::Char('+')]).zoom, 0);
 }
 
@@ -143,4 +153,29 @@ fn timeline_window_saturates_on_huge_timestamps() {
     assert!(from < u64::MAX - 1 && to == u64::MAX, "{from} {to}");
     app.zoom = -3;
     assert_eq!(app.window(), Some((0, u64::MAX)));
+}
+
+#[test]
+fn the_view_is_one_pane_under_at_most_one_overlay() {
+    let mode = |app: &App| (app.pane, app.overlay);
+    let app = press(bad(), &[KeyCode::Char('d')]);
+    assert_eq!(mode(&app), (Pane::Detail, Overlay::None));
+    let app = press(app, &[KeyCode::Char('?')]);
+    assert_eq!(mode(&app), (Pane::Detail, Overlay::Help));
+    let app = press(app, &[KeyCode::Esc, KeyCode::Char('/')]);
+    assert_eq!(mode(&app), (Pane::Detail, Overlay::Filter));
+    // the filter takes '?' as text, so help cannot open over it
+    let keys = [KeyCode::Char('?'), KeyCode::Backspace, KeyCode::Enter];
+    let app = press(app, &keys);
+    assert_eq!(mode(&app), (Pane::Detail, Overlay::None));
+    // the Timeline replaces the detail; Esc goes back to the table
+    let app = press(app, &[KeyCode::Esc, KeyCode::Char('d'), KeyCode::Char('t')]);
+    assert_eq!(mode(&app), (Pane::Timeline, Overlay::None));
+    let app = press(app, &[KeyCode::Char('/'), KeyCode::Char('?')]);
+    assert_eq!(mode(&app), (Pane::Timeline, Overlay::Help));
+    let app = press(app, &[KeyCode::Esc, KeyCode::Esc]);
+    assert_eq!(mode(&app), (Pane::Table, Overlay::None));
+    // a tab switch resets both
+    let app = press(app, &[KeyCode::Char('d'), KeyCode::Char('?')]).switch(Tab::Threads);
+    assert_eq!(mode(&app), (Pane::Table, Overlay::None));
 }

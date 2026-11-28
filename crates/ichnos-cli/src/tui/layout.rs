@@ -15,7 +15,7 @@
 //! Where each part of the screen goes for a terminal size. Drawing and key
 //! handling both read it, so the page size matches what is on screen.
 
-use super::app::{App, Tab};
+use super::app::{App, Pane, Tab};
 use super::{tabs, trace_map};
 use ratatui::layout::{Constraint, Layout, Rect};
 use ratatui::widgets::Paragraph;
@@ -119,7 +119,7 @@ pub fn inversion_areas(body: Rect, app: &App) -> (Rect, Option<Rect>, Option<Rec
 /// The trace map on a terminal of `size`, when the Inversions table shows it.
 pub fn map(size: Rect, app: &App) -> Option<Rect> {
     let [_, body, _] = screen(size);
-    let table = app.tab == Tab::Inversions && !app.timeline && !too_small(size);
+    let table = app.tab == Tab::Inversions && app.pane != Pane::Timeline && !too_small(size);
     table.then(|| inversion_areas(body, app).1).flatten()
 }
 

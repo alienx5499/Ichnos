@@ -148,7 +148,7 @@ fn event_loop(terminal: &mut DefaultTerminal, trace: &Path, mut app: App) -> Res
     while !app.quit {
         let open = app
             .inversion()
-            .filter(|_| app.timeline)
+            .filter(|_| app.pane == app::Pane::Timeline)
             .map(|(i, _)| (i, app.zoom));
         if let Some(key) = open.filter(|k| !cache.contains_key(k)) {
             // the loading line shows while the read runs synchronously

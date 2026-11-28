@@ -14,7 +14,7 @@
 
 //! Terminal events as viewer state changes: keys, the wheel and clicks.
 
-use super::app::App;
+use super::app::{App, Pane};
 use super::{layout, trace_map};
 use ratatui::crossterm::event::{
     Event, KeyCode, KeyEventKind, KeyModifiers, MouseButton, MouseEvent, MouseEventKind,
@@ -44,7 +44,7 @@ pub fn apply(app: App, event: &Event, size: Rect) -> App {
 /// click on a tab title opens that tab, one on the trace map selects the
 /// inversion nearest to it.
 fn mouse(app: App, mouse: &MouseEvent, size: Rect) -> App {
-    let timeline = app.timeline;
+    let timeline = app.pane == Pane::Timeline;
     match mouse.kind {
         MouseEventKind::ScrollDown if timeline => app.key(KeyCode::Char('-')),
         MouseEventKind::ScrollUp if timeline => app.key(KeyCode::Char('+')),

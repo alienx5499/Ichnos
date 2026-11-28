@@ -15,7 +15,7 @@
 //! The `/` filter: which rows of the Inversions and Threads tabs it keeps,
 //! and its one-line input. `App::row` counts the kept rows.
 
-use super::app::{App, Tab};
+use super::app::{App, Overlay, Pane, Tab};
 use crate::units::hex;
 use ichnos_core::{Inversion, Summary, ThreadPrio};
 use ratatui::crossterm::event::KeyCode;
@@ -24,7 +24,7 @@ use std::collections::HashMap;
 impl App {
     /// Whether the current tab has the `/` filter.
     pub fn searchable(&self) -> bool {
-        matches!(self.tab, Tab::Inversions | Tab::Threads) && !self.timeline
+        matches!(self.tab, Tab::Inversions | Tab::Threads) && self.pane != Pane::Timeline
     }
 
     /// The summary index of each row the current tab shows, in order.
@@ -57,7 +57,7 @@ impl App {
 
     /// `, filter "tid 4": 3 of 16` after a tab title, or nothing.
     pub fn filter_note(&self, total: usize) -> String {
-        if self.filter.is_empty() && !self.typing {
+        if self.filter.is_empty() && self.overlay != Overlay::Filter {
             return String::new();
         }
         let shown = self.visible().len();
@@ -68,7 +68,7 @@ impl App {
     /// it, Esc clears it.
     pub(super) fn search_key(mut self, code: KeyCode) -> Self {
         match code {
-            KeyCode::Enter => self.typing = false,
+            KeyCode::Enter => self.overlay = Overlay::None,
             KeyCode::Esc => return self.cleared(),
             KeyCode::Backspace => {
                 self.filter.pop();
@@ -85,7 +85,7 @@ impl App {
         let row = self.visible().get(self.row).copied().unwrap_or(0);
         Self {
             filter: String::new(),
-            typing: false,
+            overlay: Overlay::None,
             row,
             ..self
         }

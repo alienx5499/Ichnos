@@ -15,7 +15,7 @@
 //! The Inversions tab: one row per inversion, the selected one in words below.
 
 use crate::report::{inversion_row, totals_title, INVERSIONS, INVERSION_HEADER};
-use crate::tui::app::App;
+use crate::tui::app::{App, Pane};
 use crate::tui::layout::inversion_areas;
 use crate::tui::view::grid;
 use crate::tui::{timeline, trace_map};
@@ -26,7 +26,7 @@ use ratatui::Frame;
 /// The selected inversion in words, when the detail pane is open.
 pub fn pane(app: &App) -> Option<Paragraph<'static>> {
     let s = &app.summary;
-    let (_, i) = app.inversion().filter(|_| app.detail)?;
+    let (_, i) = app.inversion().filter(|_| app.pane == Pane::Detail)?;
     Some(
         Paragraph::new(timeline::detail(i, &s.trace).join("\n"))
             .wrap(Wrap { trim: true })

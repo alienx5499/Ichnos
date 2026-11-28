@@ -50,6 +50,26 @@ impl Tab {
     }
 }
 
+/// What the body of the Inversions tab shows; other tabs show their table.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Pane {
+    Table,
+    /// The table with the selected inversion's detail below it.
+    Detail,
+    /// The selected inversion's timeline.
+    Timeline,
+}
+
+/// What takes the keys before the pane does, until it is closed.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Overlay {
+    None,
+    /// The `/` filter input; it takes the keys until Enter or Esc.
+    Filter,
+    /// The key help popup.
+    Help,
+}
+
 pub struct App {
     /// The trace path, shown in the header.
     pub title: String,
@@ -59,18 +79,12 @@ pub struct App {
     pub tab: Tab,
     /// Selected row of the current tab's table.
     pub row: usize,
-    /// Detail pane open (inversions tab only).
-    pub detail: bool,
-    /// Timeline of the selected inversion open (inversions tab only).
-    pub timeline: bool,
+    pub pane: Pane,
+    pub overlay: Overlay,
     /// Each step in halves the timeline window, each step out doubles it.
     pub zoom: i8,
     /// The `/` filter text; Inversions and Threads show the rows holding it.
     pub filter: String,
-    /// The filter input open; it takes the keys until Enter or Esc.
-    pub typing: bool,
-    /// Key help popup open; it takes the keys until closed.
-    pub help: bool,
     /// Table rows on screen, the step of PageUp and PageDown; the event
     /// loop sets it from the terminal size.
     pub page: usize,
@@ -88,12 +102,10 @@ impl App {
             gate,
             tab: Tab::Inversions,
             row: 0,
-            detail: false,
-            timeline: false,
+            pane: Pane::Table,
+            overlay: Overlay::None,
             zoom: 0,
             filter: String::new(),
-            typing: false,
-            help: false,
             page: 1,
             quit: false,
         }
@@ -145,43 +157,32 @@ impl App {
         Self {
             tab,
             row: 0,
-            detail: false,
-            timeline: false,
-            help: false,
+            pane: Pane::Table,
+            overlay: Overlay::None,
             filter: String::new(),
-            typing: false,
             ..self
         }
     }
 
     /// The state after one key press.
     pub fn key(self, code: KeyCode) -> Self {
-        if self.help {
-            return match code {
-                KeyCode::Char('?') | KeyCode::Esc => Self {
-                    help: false,
-                    ..self
-                },
-                KeyCode::Char('q') => Self { quit: true, ..self },
-                _ => self,
-            };
-        }
-        if self.typing {
-            return self.search_key(code);
+        match self.overlay {
+            Overlay::Help => return self.help_key(code),
+            Overlay::Filter => return self.search_key(code),
+            Overlay::None => {}
         }
         let next = |step: usize| Tab::ALL[(self.tab.index() + step) % Tab::ALL.len()];
         match code {
-            KeyCode::Char('?') => Self { help: true, ..self },
+            KeyCode::Char('?') => Self {
+                overlay: Overlay::Help,
+                ..self
+            },
             KeyCode::Char('/') if self.searchable() => Self {
-                typing: true,
+                overlay: Overlay::Filter,
                 ..self
             },
-            KeyCode::Esc if self.timeline => Self {
-                timeline: false,
-                ..self
-            },
-            KeyCode::Esc if self.detail => Self {
-                detail: false,
+            KeyCode::Esc if self.pane != Pane::Table => Self {
+                pane: Pane::Table,
                 ..self
             },
             KeyCode::Esc if !self.filter.is_empty() => self.cleared(),
@@ -202,24 +203,39 @@ impl App {
         }
     }
 
+    /// Keys while the help is open: only closing it or quitting.
+    fn help_key(self, code: KeyCode) -> Self {
+        match code {
+            KeyCode::Char('?') | KeyCode::Esc => Self {
+                overlay: Overlay::None,
+                ..self
+            },
+            KeyCode::Char('q') => Self { quit: true, ..self },
+            _ => self,
+        }
+    }
+
     /// The Timeline, detail and zoom keys, then the row keys.
     fn inversion_key(self, code: KeyCode) -> Self {
         let inversions = self.tab == Tab::Inversions && self.rows() > 0;
+        let timeline = self.pane == Pane::Timeline;
         match code {
             KeyCode::Enter | KeyCode::Char('t') if inversions => Self {
-                timeline: true,
-                detail: false,
+                pane: Pane::Timeline,
                 ..self
             },
-            KeyCode::Char('d') if inversions && !self.timeline => Self {
-                detail: !self.detail,
+            KeyCode::Char('d') if inversions && !timeline => Self {
+                pane: match self.pane {
+                    Pane::Detail => Pane::Table,
+                    _ => Pane::Detail,
+                },
                 ..self
             },
-            KeyCode::Char('+' | '=') if self.timeline => Self {
+            KeyCode::Char('+' | '=') if timeline => Self {
                 zoom: (self.zoom + 1).min(4),
                 ..self
             },
-            KeyCode::Char('-') if self.timeline => Self {
+            KeyCode::Char('-') if timeline => Self {
                 zoom: (self.zoom - 1).max(-3),
                 ..self
             },
