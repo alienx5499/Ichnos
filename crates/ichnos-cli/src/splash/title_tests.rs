@@ -15,7 +15,8 @@
 //! The title card's data and wipe.
 
 use super::*;
-use crate::tui::timeline::ORANGE;
+
+const ORANGE: Rgb = 0xe8662a;
 
 fn title() -> Title {
     Title::load().unwrap()
@@ -62,7 +63,7 @@ fn the_shadow_is_the_notch_orange_and_the_letters_steel() {
         .count();
     let steel = t
         .cells(u32::MAX)
-        .filter(|c| c.color == Some(Color::Rgb(0x4a, 0x65, 0x74)))
+        .filter(|c| c.color == Some(0x4a6574))
         .count();
     assert!(orange > 20 && steel > orange);
 }

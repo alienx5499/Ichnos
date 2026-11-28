@@ -14,10 +14,11 @@
 
 //! The logo drawn in at start and out at exit; any key or click skips it.
 
-use super::logo::{Cell, Logo, Splash, FRAME_MS, INTRO, SIDE, TEXT};
-use super::title::Title;
+use super::logo::{color, Logo, Scramble, Splash, FRAME_MS, INTRO, TEXT};
 use crate::doc::clean;
 use anyhow::Result;
+use ichnos_cli::splash::title::Title;
+use ichnos_cli::splash::{self as shared, compose, Cell};
 use ratatui::crossterm::event::{self, Event, KeyEventKind, MouseEventKind};
 use ratatui::crossterm::terminal;
 use ratatui::layout::Rect;
@@ -47,29 +48,16 @@ pub fn art(no_splash: bool) -> Option<Art> {
     pick(off, width, height)
 }
 
-/// The largest logo with the lettering under it, else the largest logo
-/// with the plain name.
+/// The shared pick, with a new paw fill for this run.
 fn pick(off: bool, width: u16, height: u16) -> Option<Art> {
     if off {
         return None;
     }
-    let title = Title::load().filter(|t| t.width + 2 * SIDE <= width);
-    let with_title = title
-        .as_ref()
-        .and_then(|t| Logo::fitting(width, height, below(Some(t))));
-    let (logo, title) = match with_title {
-        Some(logo) => (logo, title),
-        None => (Logo::fitting(width, height, TEXT)?, None),
-    };
+    let art = shared::pick(width, height)?;
     Some(Art {
-        logo: logo.scrambled(),
-        title,
+        logo: art.logo.scrambled(),
+        title: art.title,
     })
-}
-
-/// Rows under the logo: the lettering replaces the `ichnos` line.
-fn below(title: Option<&Title>) -> u16 {
-    title.map_or(TEXT, |t| TEXT - 1 + t.height)
 }
 
 /// A key press or a click.
@@ -129,20 +117,17 @@ fn frames(start: Instant) -> u32 {
 /// and a reading line when `waiting`.
 pub fn draw(frame: &mut Frame, splash: &Splash, title: Option<&Title>, name: &str, waiting: bool) {
     let area = frame.area();
-    let logo = splash.logo;
-    let centre = |width: u16| area.x + area.width.saturating_sub(width) / 2;
-    let top = area.y + area.height.saturating_sub(logo.height + below(title)) / 2;
-    paint(frame, (centre(logo.width), top), &splash.cells());
-    if !splash.titled() {
-        return;
+    let placed = compose(splash, title, area.width, area.height);
+    paint(frame, (area.x, area.y), &placed.cells);
+    if let Some(y) = placed.caption {
+        caption(
+            frame,
+            area.y.saturating_add(y),
+            name,
+            waiting,
+            title.is_none(),
+        );
     }
-    let mut y = top.saturating_add(logo.height + 1);
-    if let Some(t) = title {
-        let cells: Vec<Cell> = t.cells(splash.title_frame()).copied().collect();
-        paint(frame, (centre(t.width), y), &cells);
-        y = y.saturating_add(t.height);
-    }
-    caption(frame, y, name, waiting, title.is_none());
 }
 
 /// Sets `cells` offset by `origin`; cells off a shrunk screen are left out.
@@ -175,10 +160,16 @@ fn caption(frame: &mut Frame, y: u16, name: &str, waiting: bool, word: bool) {
 }
 
 fn style(cell: &Cell) -> Style {
-    let style = cell.color.map_or_else(Style::new, |c| Style::new().fg(c));
-    cell.bg.map_or(style, |c| style.bg(c))
+    let style = cell
+        .color
+        .map_or_else(Style::new, |c| Style::new().fg(color(c)));
+    cell.bg.map_or(style, |c| style.bg(color(c)))
 }
 
 #[cfg(test)]
 #[path = "splash_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "splash_shared_tests.rs"]
+mod shared_tests;

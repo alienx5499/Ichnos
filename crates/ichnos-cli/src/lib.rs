@@ -24,6 +24,7 @@ pub mod load;
 pub mod report;
 pub mod report_ipc;
 pub mod report_waits;
+pub mod splash;
 #[cfg(test)]
 mod test_summary;
 pub mod units;

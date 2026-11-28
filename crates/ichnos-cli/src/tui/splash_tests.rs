@@ -15,8 +15,8 @@
 //! Splash frames on a test backend.
 
 use super::*;
-use crate::tui::logo::{INTRO, OUTRO, TITLE_AT};
 use crate::tui::timeline::ORANGE;
+use ichnos_cli::splash::logo::{INTRO, OUTRO, TITLE_AT};
 use ratatui::backend::TestBackend;
 use ratatui::buffer::Buffer;
 use ratatui::crossterm::event::{
@@ -169,7 +169,7 @@ fn every_size_decodes_all_its_frames() {
         let logo = Logo::fitting(w, h, TEXT).unwrap();
         let last = Splash::intro(&logo, INTRO - 1).cells();
         assert!(last.iter().all(|c| c.x < logo.width && c.y < logo.height));
-        assert!(last.iter().any(|c| c.color == Some(ORANGE)));
+        assert!(last.iter().any(|c| c.color.map(color) == Some(ORANGE)));
     }
 }
 

@@ -26,7 +26,6 @@ mod search;
 mod splash;
 mod tabs;
 mod timeline;
-mod title;
 mod trace_map;
 mod view;
 

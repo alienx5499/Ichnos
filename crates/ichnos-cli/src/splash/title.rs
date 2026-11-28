@@ -13,16 +13,16 @@
 // limitations under the License.
 
 //! The `ichnos` lettering under the logo, wiping in left to right while
-//! the notch lights, without a terminal.
+//! the notch lights.
 //!
-//! `logo/title.txt` holds `width height`, the palette as hex, then the
-//! glyph rows, the foreground rows and the background rows, each colour row
-//! a palette index per cell or `.` for none.
+//! `title.txt` holds `width height`, the palette as hex, then the glyph
+//! rows, the foreground rows and the background rows, each colour row a
+//! palette index per cell or `.` for none.
 
-use super::logo::{hex, Cell, INTRO, TITLE_AT};
-use ratatui::style::Color;
+use super::logo::{INTRO, TITLE_AT};
+use super::{hex, Cell, Rgb};
 
-const DATA: &str = include_str!("logo/title.txt");
+const DATA: &str = include_str!("title.txt");
 
 /// Frames the wipe takes: from the notch lighting to the logo's last frame.
 pub const REVEAL: u32 = INTRO - TITLE_AT;
@@ -35,7 +35,7 @@ pub struct Title {
 }
 
 /// One colour row's entries; `None` where a cell has no colour.
-fn colours(row: &str, palette: &[Color]) -> Option<Vec<Option<Color>>> {
+fn colours(row: &str, palette: &[Rgb]) -> Option<Vec<Option<Rgb>>> {
     row.chars()
         .map(|c| match c {
             '.' => Some(None),
@@ -46,7 +46,7 @@ fn colours(row: &str, palette: &[Color]) -> Option<Vec<Option<Color>>> {
 
 impl Title {
     /// Decodes `data`; `None` when it is malformed.
-    fn decode(data: &str) -> Option<Self> {
+    pub fn decode(data: &str) -> Option<Self> {
         let mut lines = data.lines();
         let mut size = lines.next()?.split(' ').map(str::parse::<u16>);
         let (width, height) = (size.next()?.ok()?, size.next()?.ok()?);
