@@ -17,11 +17,10 @@
 //! slice on the thread's track, closed by the thread's next state event.
 
 use crate::describe::{marker_name, prio_suffix};
-use ichnos_core::{Marker, ThreadKey, Timeline};
-use ichnos_kev::{Event, EventKind, ThreadState, UserData};
+use ichnos_core::{Marker, Segment, SegmentTracker, ThreadKey};
+use ichnos_kev::{Event, EventKind, UserData};
 use serde::Serialize;
 use std::borrow::Cow;
-use std::collections::HashMap;
 
 #[path = "chrome_findings.rs"]
 pub mod findings;
@@ -61,20 +60,11 @@ pub enum Args {
     Sem(SemArgs),
 }
 
-/// A thread state that has begun and not yet ended.
-struct Open {
-    state: ThreadState,
-    start_ns: u64,
-    cpu: u8,
-    priority: Option<u32>,
-}
-
 #[derive(Default)]
 pub struct ChromeMapper {
     origin: Option<u64>,
     last_ns: u64,
-    timeline: Timeline,
-    open: HashMap<ThreadKey, Open>,
+    segments: SegmentTracker,
 }
 
 impl ChromeMapper {
@@ -87,26 +77,14 @@ impl ChromeMapper {
         let now = event.time.ns;
         self.origin.get_or_insert(now);
         self.last_ns = self.last_ns.max(now);
-        if let Some(t) = self.timeline.apply(event) {
-            if let Some(open) = self.open.remove(&t.key) {
-                out.push(self.slice(t.key, open, now));
-            }
-            if t.to != ThreadState::Dead {
-                let open = Open {
-                    state: t.to,
-                    start_ns: now,
-                    cpu: t.cpu,
-                    priority: t.priority,
-                };
-                self.open.insert(t.key, open);
-            }
-            return;
+        if let Some((key, seg)) = self.segments.push(event) {
+            out.push(self.slice(key, seg));
         }
         let EventKind::User(data) = &event.kind else {
             return;
         };
         // user events carry no thread id: they belong to the thread on their CPU
-        let writer = self.timeline.running_on(event.cpu);
+        let writer = self.segments.timeline().running_on(event.cpu);
         let (pid, tid, s) = writer.map_or((0, 0, "g"), |k| (k.pid, k.tid, "t"));
         let args = match data {
             UserData::Pair(d0, d1) => Args::Pair { d0: *d0, d1: *d1 },
@@ -127,18 +105,18 @@ impl ChromeMapper {
         });
     }
 
-    fn slice(&self, key: ThreadKey, open: Open, end_ns: u64) -> Record {
+    fn slice(&self, key: ThreadKey, seg: Segment) -> Record {
         Record {
-            name: Cow::Borrowed(open.state.name()),
+            name: Cow::Borrowed(seg.state.name()),
             ph: "X",
-            ts: self.us(open.start_ns),
-            dur: Some(crate::units::us(end_ns.saturating_sub(open.start_ns))),
+            ts: self.us(seg.start_ns),
+            dur: Some(crate::units::us(seg.end_ns.saturating_sub(seg.start_ns))),
             pid: key.pid,
             tid: key.tid,
             s: None,
             args: Args::State {
-                cpu: open.cpu,
-                priority: open.priority,
+                cpu: seg.cpu,
+                priority: seg.priority,
             },
         }
     }
@@ -147,13 +125,12 @@ impl ChromeMapper {
     /// findings' slices and the name metadata, one per process and thread.
     pub fn finish(mut self, findings: &Findings) -> Vec<Record> {
         let mut out = Vec::new();
-        let mut open: Vec<_> = self.open.drain().collect();
-        open.sort_by_key(|(key, _)| *key);
-        for (key, state) in open {
-            out.push(self.slice(key, state, self.last_ns));
+        for (key, seg) in self.segments.close_open(self.last_ns) {
+            out.push(self.slice(key, seg));
         }
         findings::push(findings, |ns| self.us(ns), &mut out);
-        let mut threads: Vec<_> = self.timeline.threads().collect();
+        let timeline = self.segments.timeline();
+        let mut threads: Vec<_> = timeline.threads().collect();
         threads.sort_by_key(|(key, _)| **key);
         for (key, info) in threads {
             let tid = key.tid;
@@ -164,7 +141,7 @@ impl ChromeMapper {
                 + &prio_suffix(info.priority);
             out.push(meta("thread_name", key.pid, tid, name));
         }
-        let mut processes: Vec<_> = self.timeline.process_names().collect();
+        let mut processes: Vec<_> = timeline.process_names().collect();
         processes.sort();
         for (pid, name) in processes {
             out.push(meta("process_name", pid, 0, name.to_owned()));

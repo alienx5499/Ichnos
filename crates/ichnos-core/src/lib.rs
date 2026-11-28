@@ -55,7 +55,7 @@ pub use gate::{
 };
 pub use inversion::{Boost, Inversion, ThreadPrio};
 pub use ipc::{IpcBoost, IpcInversion};
-pub use lanes::{Lane, LaneBuilder, Segment};
+pub use lanes::{Lane, LaneBuilder, Segment, SegmentTracker};
 pub use latency::{Marker, Stats};
 pub use metrics::{Baseline, BaselineError, Spread, Unit};
 pub use sem::SemStall;

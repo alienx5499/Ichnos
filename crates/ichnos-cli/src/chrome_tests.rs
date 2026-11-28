@@ -14,7 +14,7 @@
 
 use super::*;
 use ichnos_core::{Inversion, ThreadPrio};
-use ichnos_kev::{Class, ProcessEvent, Sched, ThreadEvent, Timestamp};
+use ichnos_kev::{Class, ProcessEvent, Sched, ThreadEvent, ThreadState, Timestamp};
 use serde_json::{json, Value};
 
 fn at(us: u64, cpu: u8, code: u16, kind: EventKind) -> Event {
@@ -224,3 +224,6 @@ fn hostile_names_stay_escaped_json() {
     let thread = back.iter().find(|r| r["name"] == "thread_name").unwrap();
     assert_eq!(thread["args"]["name"], format!("{hostile} (tid 2)"));
 }
+
+#[path = "chrome_lanes_tests.rs"]
+mod lanes;

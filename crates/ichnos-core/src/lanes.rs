@@ -12,12 +12,15 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-//! What a few threads did inside a time window, as state segments: the
-//! swimlanes of a timeline view. Only the tracked threads' latest state is
-//! kept before the window, so memory is the tracked threads plus segments.
+//! What threads did over time, as state segments. [`SegmentTracker`] is the
+//! one place that turns thread events into segments; the Perfetto export
+//! maps them to slices and [`LaneBuilder`] cuts the swimlanes of a timeline
+//! view from them. Only each thread's latest state is kept, so memory is the
+//! threads plus the segments a caller keeps.
 
-use crate::timeline::ThreadKey;
-use ichnos_kev::{Event, EventKind, ThreadState};
+use crate::fast_map::FastMap;
+use crate::timeline::{ThreadKey, Timeline};
+use ichnos_kev::{Event, ThreadState};
 
 /// A stretch of time one thread spent in one state at one priority, drawn in
 /// a swimlane. Not a run `Slice`, which is a cut of a run judged by a finder.
@@ -39,6 +42,54 @@ pub struct Lane {
     pub segments: Vec<Segment>,
 }
 
+/// Each thread's open state, closed by the thread's next state event.
+/// `Dead` opens nothing: it is a thread's last event, and the kernel logs
+/// nothing when the zombie is joined or freed, so the trace gives it no end.
+#[derive(Debug, Default)]
+pub struct SegmentTracker {
+    timeline: Timeline,
+    open: FastMap<ThreadKey, Segment>,
+}
+
+impl SegmentTracker {
+    /// Applies one event (in time order); returns the segment it closed.
+    /// Apply and outcome in one call: the segment is only known at this event.
+    pub fn push(&mut self, event: &Event) -> Option<(ThreadKey, Segment)> {
+        let t = self.timeline.apply(event)?;
+        let now = t.time_ns;
+        let closed = self.open.remove(&t.key).map(|seg| {
+            let seg = Segment { end_ns: now, ..seg };
+            (t.key, seg)
+        });
+        if t.to != ThreadState::Dead {
+            let seg = Segment {
+                start_ns: now,
+                end_ns: now,
+                state: t.to,
+                priority: t.priority,
+                cpu: t.cpu,
+            };
+            self.open.insert(t.key, seg);
+        }
+        closed
+    }
+
+    /// Ends every open state at `end_ns`, in thread order.
+    pub fn close_open(&mut self, end_ns: u64) -> Vec<(ThreadKey, Segment)> {
+        let mut open: Vec<_> = self.open.drain().collect();
+        open.sort_by_key(|(key, _)| *key);
+        for (_, seg) in &mut open {
+            seg.end_ns = end_ns;
+        }
+        open
+    }
+
+    /// Thread and process facts so far: names, priorities, who runs where.
+    pub fn timeline(&self) -> &Timeline {
+        &self.timeline
+    }
+}
+
 /// Builds lanes from events pushed in time order; [`LaneBuilder::push`]
 /// says when the window has passed so the caller can stop reading.
 #[derive(Debug)]
@@ -46,8 +97,7 @@ pub struct LaneBuilder {
     from_ns: u64,
     to_ns: u64,
     lanes: Vec<Lane>,
-    /// The open state of each lane, the segment it will become.
-    open: Vec<Option<Segment>>,
+    segments: SegmentTracker,
     /// The latest event time read, the first one past the window included:
     /// that event shows the open states lasted to the window end.
     last_ns: u64,
@@ -66,7 +116,7 @@ impl LaneBuilder {
                     segments: Vec::new(),
                 })
                 .collect(),
-            open: vec![None; keys.len()],
+            segments: SegmentTracker::default(),
             last_ns: 0,
         }
     }
@@ -75,37 +125,12 @@ impl LaneBuilder {
     /// window, which is then not applied. Apply and outcome in one call, on
     /// purpose: the reader stops at the window end without a second query.
     pub fn push(&mut self, event: &Event) -> bool {
-        let now = event.time.ns;
-        self.last_ns = now;
-        if now > self.to_ns {
+        self.last_ns = event.time.ns;
+        if self.last_ns > self.to_ns {
             return false;
         }
-        let EventKind::Thread(t) = &event.kind else {
-            return true;
-        };
-        let key = ThreadKey {
-            pid: t.pid,
-            tid: t.tid,
-        };
-        for i in 0..self.lanes.len() {
-            if self.lanes[i].key != key {
-                continue;
-            }
-            let before = self.open[i].take();
-            let priority = t
-                .sched
-                .map(|s| s.priority)
-                .or(before.and_then(|s| s.priority));
-            if let Some(seg) = before {
-                self.close(i, seg, now);
-            }
-            self.open[i] = Some(Segment {
-                start_ns: now,
-                end_ns: now,
-                state: t.state,
-                priority,
-                cpu: event.cpu,
-            });
+        if let Some((key, seg)) = self.segments.push(event) {
+            self.add(key, seg);
         }
         true
     }
@@ -114,36 +139,35 @@ impl LaneBuilder {
     /// event seen, whichever is first.
     pub fn finish(mut self) -> Vec<Lane> {
         let end = self.to_ns.min(self.last_ns);
-        for i in 0..self.lanes.len() {
-            if let Some(seg) = self.open[i].take() {
-                self.close(i, seg, end);
-            }
+        for (key, seg) in self.segments.close_open(end) {
+            self.add(key, seg);
         }
         self.lanes
     }
 
-    /// Ends `seg` at `end_ns`, clips it to the window and appends it,
-    /// merging with the previous segment when nothing changed.
-    fn close(&mut self, i: usize, seg: Segment, end_ns: u64) {
+    /// Clips `seg` to the window and appends it to `key`'s lanes, merging
+    /// with the previous segment when nothing changed: drawn, they look alike.
+    fn add(&mut self, key: ThreadKey, seg: Segment) {
         let start_ns = seg.start_ns.max(self.from_ns);
-        let end_ns = end_ns.min(self.to_ns);
+        let end_ns = seg.end_ns.min(self.to_ns);
         if end_ns <= start_ns {
             return;
         }
-        let segments = &mut self.lanes[i].segments;
-        match segments.last_mut() {
-            Some(last)
-                if last.end_ns == start_ns
-                    && (last.state, last.priority, last.cpu)
-                        == (seg.state, seg.priority, seg.cpu) =>
-            {
-                last.end_ns = end_ns;
+        for lane in self.lanes.iter_mut().filter(|l| l.key == key) {
+            match lane.segments.last_mut() {
+                Some(last)
+                    if last.end_ns == start_ns
+                        && (last.state, last.priority, last.cpu)
+                            == (seg.state, seg.priority, seg.cpu) =>
+                {
+                    last.end_ns = end_ns;
+                }
+                _ => lane.segments.push(Segment {
+                    start_ns,
+                    end_ns,
+                    ..seg
+                }),
             }
-            _ => segments.push(Segment {
-                start_ns,
-                end_ns,
-                ..seg
-            }),
         }
     }
 }

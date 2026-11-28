@@ -155,3 +155,14 @@ fn bad_capture_first_inversion_shows_the_three_threads() {
     assert!(ran * 10 >= span * 9, "medium ran {ran} of {span}");
     assert!(ran <= inv.medium_ns, "medium ran {ran} > {}", inv.medium_ns);
 }
+
+#[test]
+fn a_lane_ends_at_the_thread_dead_event() {
+    let events = vec![
+        thread(0, 0, PID, 2, Running, 10),
+        thread(40, 0, PID, 2, ThreadState::Dead, 10),
+        thread(90, 0, PID, 3, Running, 20),
+    ];
+    let got = lanes(events, 0, 100_000, &[key(2)]);
+    assert_eq!(got[0].segments, vec![seg(0, 40, Running, 10)]);
+}
