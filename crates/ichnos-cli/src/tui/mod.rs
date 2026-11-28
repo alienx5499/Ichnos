@@ -17,6 +17,7 @@
 mod app;
 mod help;
 mod input;
+mod lane_cache;
 mod layout;
 mod logo;
 mod scale;
@@ -36,7 +37,6 @@ use ratatui::crossterm::event::{self, DisableMouseCapture, EnableMouseCapture};
 use ratatui::crossterm::ExecutableCommand;
 use ratatui::layout::Rect;
 use ratatui::DefaultTerminal;
-use std::collections::HashMap;
 use std::io::IsTerminal;
 use std::path::Path;
 
@@ -143,19 +143,20 @@ fn read_lanes(trace: &Path, app: &App) -> Result<Vec<Lane>> {
 }
 
 fn event_loop(terminal: &mut DefaultTerminal, trace: &Path, mut app: App) -> Result<()> {
-    // lanes per (inversion, zoom), so stepping back is instant
-    let mut cache: HashMap<(usize, i8), Vec<Lane>> = HashMap::new();
+    let mut cache = lane_cache::LaneCache::default();
     while !app.quit {
         let open = app
             .inversion()
             .filter(|_| app.pane == app::Pane::Timeline)
             .map(|(i, _)| (i, app.zoom));
-        if let Some(key) = open.filter(|k| !cache.contains_key(k)) {
+        if open.is_some_and(|k| !cache.contains(k)) {
             // the loading line shows while the read runs synchronously
             terminal.draw(|frame| view::draw(frame, &app, None))?;
-            cache.insert(key, read_lanes(trace, &app)?);
         }
-        let lanes = open.and_then(|k| cache.get(&k)).map(Vec::as_slice);
+        let lanes = match open {
+            Some(key) => Some(cache.get_or_load(key, || read_lanes(trace, &app))?),
+            None => None,
+        };
         terminal.draw(|frame| view::draw(frame, &app, lanes))?;
         let event = event::read()?;
         let size = terminal.size()?;
