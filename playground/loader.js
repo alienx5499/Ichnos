@@ -6,18 +6,21 @@ import { splash_frame, splash_frame_ms } from "./pkg/ichnos_wasm.js";
 const DELAY = 300;
 const MIN_SHOWN = 600;
 const FADE = 150;
+// How long the finished logo stays up before the intro fades into the page.
+const INTRO_HOLD = 450;
+const INTRO_SEEN = "ichnos-intro-seen";
 // The terminal's medium and small logo with the lettering under it.
 const WIDE = [97, 35];
 const NARROW = [70, 28];
 
-function mount() {
+function mount(text = "Analysing trace…") {
   const overlay = document.createElement("div");
   overlay.className = "loader";
   overlay.setAttribute("role", "status");
   overlay.setAttribute("aria-live", "polite");
   const label = overlay.appendChild(document.createElement("span"));
   label.className = "visually-hidden";
-  label.textContent = "Analysing trace…";
+  label.textContent = text;
   const pre = overlay.appendChild(document.createElement("pre"));
   pre.setAttribute("aria-hidden", "true");
   document.body.appendChild(overlay);
@@ -46,8 +49,9 @@ function paint(pre, grid) {
 }
 
 // Plays the splash at the terminal's frame rate until it holds its last
-// frame; with reduced motion it draws only that last frame. Returns a stop.
-function animate(pre) {
+// frame; with reduced motion it draws only that last frame. Calls `onEnd` once
+// the last frame is drawn. Returns a stop.
+function animate(pre, onEnd = () => {}) {
   const [cols, rows] = innerWidth < 720 ? NARROW : WIDE;
   pre.style.setProperty("--cols", cols);
   pre.style.setProperty("--rows", rows);
@@ -71,6 +75,7 @@ function animate(pre) {
     if (json === "null") return;
     paint(pre, JSON.parse(json));
     if (json !== end) raf = requestAnimationFrame(tick);
+    else onEnd();
   };
   raf = requestAnimationFrame(tick);
   return () => cancelAnimationFrame(raf);
@@ -99,4 +104,28 @@ export function loader(ready, delay = DELAY) {
     const wait = Math.max(0, MIN_SHOWN - (performance.now() - shownAt));
     setTimeout(() => fadeOut(node, stop), wait);
   };
+}
+
+function seenIntro() {
+  try {
+    if (sessionStorage.getItem(INTRO_SEEN)) return true;
+    sessionStorage.setItem(INTRO_SEEN, "1");
+  } catch {
+    // storage blocked: show the intro, it just may show again
+  }
+  return false;
+}
+
+// Plays the splash once per browser session on the first visit, then fades
+// into the page. It cannot be skipped; with reduced motion it shows the
+// finished logo still, for the same hold.
+export function intro(ready) {
+  if (seenIntro()) return;
+  const overlay = mount("Loading ichnos…");
+  const pre = overlay.querySelector("pre");
+  let stop = () => {};
+  const leave = () => fadeOut(overlay, stop);
+  ready.then(() => {
+    stop = animate(pre, () => setTimeout(leave, INTRO_HOLD));
+  }, leave);
 }

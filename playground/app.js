@@ -2,7 +2,7 @@
 // renders the report blocks it returns. Trace text is only ever set as
 // textContent, never as markup.
 import init, { analyze } from "./pkg/ichnos_wasm.js";
-import { loader } from "./loader.js";
+import { intro, loader } from "./loader.js";
 
 const $ = (id) => document.getElementById(id);
 const ready = init();
@@ -125,6 +125,7 @@ $("samples").addEventListener("click", (e) => {
   const button = e.target.closest("button[data-file]");
   if (button) loadSample(button.dataset.file);
 });
+intro(ready);
 
 // ?loader=demo keeps the loader on screen, to look at it.
 if (new URLSearchParams(location.search).get("loader") === "demo") loader(ready, 0);
