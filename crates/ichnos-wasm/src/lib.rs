@@ -19,7 +19,7 @@
 
 use ichnos_cli::cards::{cards, Card};
 use ichnos_cli::doc::Block;
-use ichnos_cli::{gate, report};
+use ichnos_cli::{gate, report, splash};
 use ichnos_core::{inversion_checks, Analyzer, Config, Scope, Summary};
 use ichnos_kev::SortedReader;
 use serde::Serialize;
@@ -50,6 +50,22 @@ pub struct Analysis {
 pub fn analyze(name: &str, bytes: &[u8]) -> Result<String, JsError> {
     let analysis = analysis(name, bytes).map_err(|e| JsError::new(&e))?;
     serde_json::to_string(&analysis).map_err(|e| JsError::new(&e.to_string()))
+}
+
+/// The loader's frame `elapsed_ms` into the start splash on a `cols` x
+/// `rows` grid, the paw fill picked by `seed`, as JSON rows of coloured
+/// runs; `null` when the grid is too small for the smallest logo.
+#[wasm_bindgen]
+pub fn splash_frame(elapsed_ms: f64, cols: u16, rows: u16, seed: u32) -> String {
+    // the cast saturates: negative or NaN is 0
+    let grid = splash::frame(elapsed_ms as u64, cols, rows, u64::from(seed));
+    serde_json::to_string(&grid).unwrap_or_else(|_| "null".into())
+}
+
+/// How long each splash frame shows, as in the terminal.
+#[wasm_bindgen]
+pub fn splash_frame_ms() -> u32 {
+    splash::logo::FRAME_MS as u32
 }
 
 /// The report on `bytes`. A trace without the run-start marker is analysed

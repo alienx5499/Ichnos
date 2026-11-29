@@ -2,6 +2,7 @@
 // renders the report blocks it returns. Trace text is only ever set as
 // textContent, never as markup.
 import init, { analyze } from "./pkg/ichnos_wasm.js";
+import { loader } from "./loader.js";
 
 const $ = (id) => document.getElementById(id);
 const ready = init();
@@ -68,6 +69,7 @@ async function load(name, bytesPromise) {
   const status = $("status");
   status.className = "status";
   status.textContent = `Analysing ${name}...`;
+  const done = loader(ready);
   try {
     const [bytes] = await Promise.all([bytesPromise, ready]);
     show(name, analyze(name, new Uint8Array(bytes)));
@@ -76,6 +78,8 @@ async function load(name, bytesPromise) {
     $("result").hidden = true;
     status.className = "status error";
     status.textContent = `Could not analyse ${name}: ${err.message || err}`;
+  } finally {
+    done();
   }
 }
 
@@ -121,3 +125,6 @@ $("samples").addEventListener("click", (e) => {
   const button = e.target.closest("button[data-file]");
   if (button) loadSample(button.dataset.file);
 });
+
+// ?loader=demo keeps the loader on screen, to look at it.
+if (new URLSearchParams(location.search).get("loader") === "demo") loader(ready, 0);

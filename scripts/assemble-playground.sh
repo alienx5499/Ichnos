@@ -10,7 +10,7 @@ dist="playground/dist"
 rm -rf "$dist"
 mkdir -p "$dist/samples"
 cp -R playground/pkg "$dist/pkg"
-cp playground/index.html playground/404.html playground/app.js playground/style.css playground/logo.webp "$dist/"
+cp playground/index.html playground/404.html playground/app.js playground/loader.js playground/style.css playground/logo.webp "$dist/"
 [ -f playground/not-found.webp ] && cp playground/not-found.webp "$dist/"
 cp -R codelab/site "$dist/codelab"
 for name in inversion-bad inversion-fixed inversion-sem inversion-ipc-bad inversion-ipc-fixed; do

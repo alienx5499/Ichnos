@@ -33,6 +33,38 @@ export function analyze(name, bytes) {
         wasm.__wbindgen_free(deferred4_0, deferred4_1, 1);
     }
 }
+
+/**
+ * The loader's frame `elapsed_ms` into the start splash on a `cols` x
+ * `rows` grid, the paw fill picked by `seed`, as JSON rows of coloured
+ * runs; `null` when the grid is too small for the smallest logo.
+ * @param {number} elapsed_ms
+ * @param {number} cols
+ * @param {number} rows
+ * @param {number} seed
+ * @returns {string}
+ */
+export function splash_frame(elapsed_ms, cols, rows, seed) {
+    let deferred1_0;
+    let deferred1_1;
+    try {
+        const ret = wasm.splash_frame(elapsed_ms, cols, rows, seed);
+        deferred1_0 = ret[0];
+        deferred1_1 = ret[1];
+        return getStringFromWasm0(ret[0], ret[1]);
+    } finally {
+        wasm.__wbindgen_free(deferred1_0, deferred1_1, 1);
+    }
+}
+
+/**
+ * How long each splash frame shows, as in the terminal.
+ * @returns {number}
+ */
+export function splash_frame_ms() {
+    const ret = wasm.splash_frame_ms();
+    return ret >>> 0;
+}
 function __wbg_get_imports() {
     const import0 = {
         __proto__: null,

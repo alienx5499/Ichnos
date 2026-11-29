@@ -134,3 +134,16 @@ fn a_trace_without_the_run_marker_covers_all_processes() {
     let json = |s: &Summary| serde_json::to_string(s).unwrap();
     assert_eq!(json(&page.summary), json(&all));
 }
+
+#[test]
+fn the_loader_frame_shows_the_shared_splash_glyphs() {
+    let shared = splash::frame(400, 97, 35, 9).unwrap();
+    let page: serde_json::Value = serde_json::from_str(&splash_frame(400.0, 97, 35, 9)).unwrap();
+    let row = |spans: &serde_json::Value| -> String {
+        let spans = spans.as_array().unwrap().iter();
+        spans.map(|s| s["text"].as_str().unwrap()).collect()
+    };
+    let rows: Vec<String> = page["lines"].as_array().unwrap().iter().map(row).collect();
+    assert_eq!(rows, shared.text());
+    assert_eq!(splash_frame(0.0, 40, 10, 9), "null");
+}

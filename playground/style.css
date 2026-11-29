@@ -196,3 +196,9 @@ footer { margin-top: auto; padding-top: 32px; padding-bottom: 20px; color: var(-
 /* The art fills whatever height is left, so the page fits the window without scrolling. */
 .notfound-art img { display: block; width: 100%; height: 100%; object-fit: cover; object-position: 25% 82%; border-radius: 8px; }
 @media (max-width: 520px) { .notfound { padding-top: 32px; } .notfound-text h1 { font-size: 1.7rem; } }
+
+/* The loader: the terminal's start splash over the page while a slow trace loads. */
+.loader { position: fixed; inset: 0; z-index: 10; display: grid; place-items: center; background: var(--ink); transition: opacity 0.15s; }
+.loader.out { opacity: 0; }
+.loader pre { margin: 0; color: var(--text); font-family: var(--mono); line-height: 1.2; font-size: min(13px, calc(94vw / (var(--cols, 97) * 0.6)), calc(90vh / (var(--rows, 35) * 1.2))); }
+.visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
