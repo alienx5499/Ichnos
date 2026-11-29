@@ -8,37 +8,39 @@ permissions:
   contents: read
 
 jobs:
-  pass:
-    name: Gate passes on the fixed fixture
+  gate:
+    name: Gate passes on the fixed fixture and fails on the bad ones
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           persist-credentials: false
-      - run: cargo run --locked -q -p ichnos-cli -- baseline fixtures/inversion-fixed.kev -o baseline.json
+      # Same toolchain inputs as action.yml, so its setup step changes nothing.
+      - uses: actions-rust-lang/setup-rust-toolchain@166cdcfd11aee3cb47222f9ddb555ce30ddb9659 # v1.17.0
+        with:
+          toolchain: stable
+          cache: false
+          rustflags: ""
+      # Built into the action's target dir with its profile, so its `cargo install` reuses this build.
+      - run: |
+          cargo build --release --locked -p ichnos-cli --target-dir "$RUNNER_TEMP/ichnos-target"
+          "$RUNNER_TEMP/ichnos-target/release/ichnos" baseline fixtures/inversion-fixed.kev -o baseline.json
+      # The JUnit artifact name is per job, so only the failing call below uploads one.
       - uses: ./
         with:
           traces: fixtures/inversion-fixed.kev
           baseline: baseline.json
-
-  fail:
-    name: Gate fails on the bad fixture
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-        with:
-          persist-credentials: false
-      - run: cargo run --locked -q -p ichnos-cli -- baseline fixtures/inversion-fixed.kev -o baseline.json
+          junit: ""
       - id: gate
         uses: ./
         continue-on-error: true
         with:
           traces: fixtures/inversion-bad*.kev
           baseline: baseline.json
-      - name: Expect the gate to fail with exit code 1
+      - name: Expect the gate to fail with exit code 1 and write the JUnit report
         env:
           OUTCOME: ${{ steps.gate.outcome }}
           EXIT_CODE: ${{ steps.gate.outputs.exit-code }}
         run: |
           echo "outcome=$OUTCOME exit-code=$EXIT_CODE"
-          [ "$OUTCOME" = failure ] && [ "$EXIT_CODE" = 1 ]
+          [ "$OUTCOME" = failure ] && [ "$EXIT_CODE" = 1 ] && [ -s ichnos-gate.xml ]
