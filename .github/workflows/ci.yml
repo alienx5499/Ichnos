@@ -59,6 +59,7 @@ jobs:
         with:
           path: target/tools
           key: wasm-bindgen-${{ runner.os }}-${{ hashFiles('Cargo.lock') }}
+      - run: node --test playground/protocol.test.js
       - run: cp -R playground/pkg "$RUNNER_TEMP/committed-pkg"
       - run: scripts/build-playground.sh
       - run: git diff --exit-code playground/pkg/ichnos_wasm.js

@@ -1,11 +1,14 @@
 // Loads a trace, hands its bytes to the analysis compiled to WebAssembly and
 // renders the report blocks it returns. Trace text is only ever set as
 // textContent, never as markup.
-import init, { analyze } from "./pkg/ichnos_wasm.js";
+import init from "./pkg/ichnos_wasm.js";
 import { intro, loader } from "./loader.js";
+import { client } from "./protocol.js";
 
 const $ = (id) => document.getElementById(id);
+// The page's own wasm instance only draws the loader's splash frames.
 const ready = init();
+const analyse = client(new Worker(new URL("./worker.js", import.meta.url), { type: "module" }));
 
 function el(tag, text, className) {
   const node = document.createElement(tag);
@@ -71,8 +74,9 @@ async function load(name, bytesPromise) {
   status.textContent = `Analysing ${name}...`;
   const done = loader(ready);
   try {
-    const [bytes] = await Promise.all([bytesPromise, ready]);
-    show(name, analyze(name, new Uint8Array(bytes)));
+    const json = await analyse(name, bytesPromise);
+    if (json === null) return; // a newer load owns the page now
+    show(name, json);
     status.textContent = `Analysed ${name} in your browser.`;
   } catch (err) {
     $("result").hidden = true;
