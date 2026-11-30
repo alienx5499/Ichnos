@@ -86,6 +86,7 @@ write_snippets() {
         for tag in $(tags); do
             # Wide mode (-w) keeps event arguments such as thread priorities. -n 0
             # lifts the buffer cap and -s 8 outlasts the run, so the end marker is in.
+            # The committed bad, fixed and sem fixtures predate -n 0 (tracelogger -w -s 6).
             echo "tracelogger -w -n 0 -s 8 -f /tmp/$tag.kev &"
             echo "sleep 1"
             echo "/data/ichnos-demo $(demo_args "$tag")"

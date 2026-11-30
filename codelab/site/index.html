@@ -58,7 +58,7 @@
 </ul>
 <h2 is-upgraded>What you&#39;ll need</h2>
 <ul>
-<li>A stable Rust toolchain and a clone of the ichnos repository. Steps 5 to 9 use the four trace files committed in <code>fixtures/</code>, so you can do them without any QNX installation.</li>
+<li>A stable Rust toolchain and a clone of the ichnos repository. Steps 5 to 9 use the five demo traces committed in <code>fixtures/</code>, so you can do them without any QNX installation.</li>
 <li>For steps 2 to 4 only: QNX SDP 8.0, Docker, and <code>qemu-system-aarch64</code> on your host. A free non-commercial licence is available from myQNX, and QNX&#39;s codelab <a href="https://qnx.github.io/codelabs/get-non-commercial-qnx-license/" target="_blank">How to get a Free Non-commercial QNX License</a> walks you through it.</li>
 </ul>
 <aside class="special"><p>If you only want to see the analysis, skip to step 5. The committed fixtures are real captures from the setup in steps 2 to 4.</p>
@@ -262,7 +262,7 @@ echo ===ICHNOS-KEV-END-bad===
     | sed &#39;1d;$d&#39; | base64 --decode &gt;inversion-bad.kev
 </code></pre>
 <h2 is-upgraded>Or let the script do steps 3 and 4</h2>
-<p><code>qnx/capture/capture.sh</code> does all of this in one go: it builds the workload in the container, writes <code>data_files.custom</code> and a <code>post_start.custom</code> snippet that runs both modes under <code>tracelogger -w -s 6</code> at boot, builds the image, boots QEMU, decodes both traces into <code>fixtures/</code>, and checks each one with the host <code>traceprinter</code>.</p>
+<p><code>qnx/capture/capture.sh</code> does all of this in one go: it builds the workload in the container, writes <code>data_files.custom</code> and a <code>post_start.custom</code> snippet that runs all five demo modes under <code>tracelogger -w -n 0 -s 8</code> at boot, builds the image, boots QEMU, decodes the traces into <code>fixtures/</code>, and checks each one with the host <code>traceprinter</code>. <code>-n 0</code> lifts the buffer cap and 8 s outlasts the run, so the run-end marker is always in the trace. The committed bad, fixed and semaphore fixtures come from an earlier version of the script that used <code>tracelogger -w -s 6</code>, the command shown above; the header of each <code>fixtures/*.traceprinter.txt</code> shows which one recorded it.</p>
 <pre><code language="language-sh" class="language-sh">qnx/capture/capture.sh
 </code></pre>
 <p>With <code>--runs 20</code> it records 20 runs of each mode in one boot into <code>qnx/capture/out/</code> and prints the spread of the summary numbers, without touching the fixtures.</p>

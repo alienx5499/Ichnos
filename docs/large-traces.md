@@ -84,3 +84,43 @@ The fixture runs finish below the 0.01 s resolution of `/usr/bin/time`, so I giv
 The file grew about 2800 times and peak RSS grew from about 4.9 MB to 10.6 MB for `report` and `gate`. That growth is not the event stream: ichnos keeps one record per inversion found, and this file has 45584 of them. `inversions` sits higher, at 21.7 MB, because it formats every output line before printing. So memory grows with the number of findings, not with the number of events read. I did not measure a big trace with few findings.
 
 Throughput was steady at 8.6-8.7 million events per second (299-302 MB/s) across all six big runs. ichnos runs on a single thread, so the other cores sat idle.
+
+## Before and after the speed work
+
+Four commits made the analysis about twice as fast on these traces without changing any output:
+
+1. `perf(core): judge semaphore waits per process instead of per ready thread`
+2. `perf(core): look up an ipc wait's server once per cut`
+3. `perf(core): check ipc boosts only for the threads an event touches`
+4. `perf(core): hash trace thread keys with a cheap hasher`
+
+They touch only `sem.rs`, `ipc.rs`, `ipc_link.rs`, `timeline.rs`, `fast_map.rs` and `lib.rs` in `crates/ichnos-core`. I measured two builds that differed only in those files: "before" is the parent of the first commit and "after" is the fourth.
+
+To rebuild both:
+
+```sh
+first=$(git log -1 --format=%h --grep='judge semaphore waits per process')
+last=$(git log -1 --format=%h --grep='hash trace thread keys')
+git worktree add ../ichnos-before "$first~1"
+git worktree add ../ichnos-after "$last"
+(cd ../ichnos-before && cargo build --release -p ichnos-cli)
+(cd ../ichnos-after && cargo build --release -p ichnos-cli)
+cargo build --release -p kev-synth
+./target/release/kev-synth fixtures/inversion-bad.kev 128M big/s-128m.kev
+./target/release/kev-synth fixtures/inversion-bad.kev 512M big/s-512m.kev
+./target/release/kev-synth fixtures/inversion-bad.kev 2G big/synth-2g.kev
+```
+
+Each trace was timed with `/usr/bin/time -l ../ichnos-<build>/target/release/ichnos report <trace>`: one warm-up run, then 5 runs per build with before and after alternated. The table gives the fastest and slowest of the 5. Same machine as above.
+
+| Trace | Events | Before | After | Speedup | Peak RSS (both) |
+|---|---|---|---|---|---|
+| 128 MiB | 3.87 M | 0.95 to 0.97 s | 0.45 to 0.46 s | 2.1x | 5.4 MB |
+| 512 MiB | 15.4 M | 3.82 to 3.94 s | 1.81 to 1.98 s | 2.1x | 6.1 MB |
+| 2 GiB | 61.6 M | 14.99 to 15.56 s | 7.10 to 7.19 s | 2.1x | 10.6 MB |
+
+The ranges do not overlap at any size. This 5-run range for `report` on the 2 GiB trace, 7.10 to 7.19 s, is the figure the README quotes. The 2-run table in [Results](#results) was a separate session after the same commits and falls inside it.
+
+Output check: both builds ran `report --all`, `report`, `report --all --format json` and `inversions` on every `.kev` file in `fixtures/` and on the 128 MiB trace, and every output was byte-identical.
+
+I also tried a stress case with about 3,400 threads, made with a change to `kev-synth` that I did not commit. Its numbers are not here, because nobody can rebuild that trace from this repository.

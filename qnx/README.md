@@ -45,7 +45,7 @@ qnx/capture/capture.sh
 The script:
 
 1. Builds `workload/build/ichnos-demo` with `q++ -Vgcc_ntoaarch64le` inside the container.
-2. Builds a QEMU aarch64le image with `mkqnximage` in `capture/vm/`, which git ignores. The image copies the binary to `/data`. At boot it waits 10 s, then runs `tracelogger -w -n 0 -s 8` around `ichnos-demo --mode bad`, again around `--mode fixed`, `--lock sem`, `--lock ipc --mode bad` and `--lock ipc --mode fixed`, and prints each `.kev` file as base64 between markers. `-n 0` lifts tracelogger's buffer cap and 8 s outlasts the run, so the run-end marker is always in the trace.
+2. Builds a QEMU aarch64le image with `mkqnximage` in `capture/vm/`, which git ignores. The image copies the binary to `/data`. At boot it waits 10 s, then runs `tracelogger -w -n 0 -s 8` around `ichnos-demo --mode bad`, again around `--mode fixed`, `--lock sem`, `--lock ipc --mode bad` and `--lock ipc --mode fixed`, and prints each `.kev` file as base64 between markers. `-n 0` lifts tracelogger's buffer cap and 8 s outlasts the run, so the run-end marker is always in the trace. The committed bad, fixed and semaphore fixtures were recorded before `-n 0` was added, with `tracelogger -w -s 6`; each `fixtures/*.traceprinter.txt` header shows the exact command.
 3. Boots the image on the host with `qemu-system-aarch64 -machine virt-8.2 -cpu cortex-a710 -smp 2 -m 1G` (I used QEMU 11.1.3) and waits up to `BOOT_TIMEOUT` seconds (default 600).
 4. Decodes `fixtures/inversion-{bad,fixed,sem,ipc-bad,ipc-fixed}.kev`, then checks each one with the SDP host `traceprinter`. The check passes only if the trace parses and contains this program's start and end markers.
 

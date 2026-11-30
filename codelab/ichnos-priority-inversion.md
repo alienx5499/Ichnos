@@ -38,7 +38,7 @@ Three threads share one CPU. A low-priority thread takes a mutex. A high-priorit
 
 ### What you'll need
 
-* A stable Rust toolchain and a clone of the ichnos repository. Steps 5 to 9 use the four trace files committed in `fixtures/`, so you can do them without any QNX installation.
+* A stable Rust toolchain and a clone of the ichnos repository. Steps 5 to 9 use the five demo traces committed in `fixtures/`, so you can do them without any QNX installation.
 * For steps 2 to 4 only: QNX SDP 8.0, Docker, and `qemu-system-aarch64` on your host. A free non-commercial licence is available from myQNX, and QNX's codelab [How to get a Free Non-commercial QNX License](https://qnx.github.io/codelabs/get-non-commercial-qnx-license/) walks you through it.
 
 > aside positive
@@ -290,7 +290,7 @@ tr -d '\r' <console.log \
 
 ### Or let the script do steps 3 and 4
 
-`qnx/capture/capture.sh` does all of this in one go: it builds the workload in the container, writes `data_files.custom` and a `post_start.custom` snippet that runs both modes under `tracelogger -w -s 6` at boot, builds the image, boots QEMU, decodes both traces into `fixtures/`, and checks each one with the host `traceprinter`.
+`qnx/capture/capture.sh` does all of this in one go: it builds the workload in the container, writes `data_files.custom` and a `post_start.custom` snippet that runs all five demo modes under `tracelogger -w -n 0 -s 8` at boot, builds the image, boots QEMU, decodes the traces into `fixtures/`, and checks each one with the host `traceprinter`. `-n 0` lifts the buffer cap and 8 s outlasts the run, so the run-end marker is always in the trace. The committed bad, fixed and semaphore fixtures come from an earlier version of the script that used `tracelogger -w -s 6`, the command shown above; the header of each `fixtures/*.traceprinter.txt` shows which one recorded it.
 
 ```sh
 qnx/capture/capture.sh
