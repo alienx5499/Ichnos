@@ -93,7 +93,7 @@ cargo install ichnos-cli --no-default-features
 
 ```sh
 git clone https://github.com/alienx5499/Ichnos
-cd ichnos
+cd Ichnos
 cargo install --locked --path crates/ichnos-cli
 ```
 
