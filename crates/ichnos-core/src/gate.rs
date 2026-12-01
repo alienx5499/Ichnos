@@ -220,18 +220,33 @@ fn worst<T: Clone>(runs: &[&[T]], duration_ns: fn(&T) -> u64) -> (usize, Option<
     (runs_with, worst.cloned())
 }
 
+/// Builds a gate check from per-run findings, failing if any run has one.
+fn finding_check<T: Clone>(
+    name: &'static str,
+    runs: &[&[T]],
+    duration_ns: fn(&T) -> u64,
+    detail: impl FnOnce(usize, usize, Option<T>) -> Detail,
+) -> Check {
+    let (runs_with, worst) = worst(runs, duration_ns);
+    Check {
+        name,
+        status: fail_if(worst.is_some()),
+        detail: detail(runs.len(), runs_with, worst),
+    }
+}
+
 /// `runs` holds each run's inversions.
 fn no_inversions(runs: &[&[Inversion]]) -> Check {
-    let (runs_with, worst) = worst(runs, |i| i.duration_ns);
-    Check {
-        name: NO_INVERSIONS,
-        status: fail_if(worst.is_some()),
-        detail: Detail::Inversions {
-            runs: runs.len(),
+    finding_check(
+        NO_INVERSIONS,
+        runs,
+        |i| i.duration_ns,
+        |runs, runs_with, worst| Detail::Inversions {
+            runs,
             runs_with,
             worst,
         },
-    }
+    )
 }
 
 /// A mutex wait ichnos could not judge may hide an inversion, so
@@ -252,31 +267,31 @@ fn waits_resolved(unresolved: &[u64]) -> Check {
 /// `runs` holds each run's semaphore stalls. A semaphore has no owner, so
 /// inheritance cannot fix these; the usual fix is a mutex.
 fn no_sem_stalls(runs: &[&[SemStall]]) -> Check {
-    let (runs_with, worst) = worst(runs, |s| s.duration_ns);
-    Check {
-        name: NO_SEM_STALLS,
-        status: fail_if(worst.is_some()),
-        detail: Detail::SemStalls {
-            runs: runs.len(),
+    finding_check(
+        NO_SEM_STALLS,
+        runs,
+        |s| s.duration_ns,
+        |runs, runs_with, worst| Detail::SemStalls {
+            runs,
             runs_with,
             worst,
         },
-    }
+    )
 }
 
 /// `runs` holds each run's message-passing inversions; the usual fix is a
 /// channel without `_NTO_CHF_FIXED_PRIORITY`, so the server inherits.
 fn no_ipc_inversions(runs: &[&[IpcInversion]]) -> Check {
-    let (runs_with, worst) = worst(runs, |i| i.duration_ns);
-    Check {
-        name: NO_IPC_INVERSIONS,
-        status: fail_if(worst.is_some()),
-        detail: Detail::IpcInversions {
-            runs: runs.len(),
+    finding_check(
+        NO_IPC_INVERSIONS,
+        runs,
+        |i| i.duration_ns,
+        |runs, runs_with, worst| Detail::IpcInversions {
+            runs,
             runs_with,
             worst,
         },
-    }
+    )
 }
 
 #[cfg(test)]
