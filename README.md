@@ -405,6 +405,17 @@ Then open http://localhost:8080. Any static file server works; the page needs no
 
 </details>
 
+### Run with Docker
+
+If you have Docker and no Rust toolchain, build the image once and mount a folder of traces at `/work`:
+
+```sh
+docker build -t ichnos .
+docker run --rm -v "$PWD/fixtures:/work" ichnos report inversion-bad.kev
+```
+
+The image runs ichnos as a non-root user, and any other subcommand such as `inversions` or `gate` works in place of `report`.
+
 ## Build and run on QNX
 
 The host tool needs no QNX. This section is for building the demo program for QNX 8.0, booting it in QEMU and recording new traces. The [codelab](https://tryichnos.vercel.app/codelab/) walks through the same steps with screenshots and a troubleshooting table.
@@ -495,6 +506,7 @@ CI runs on every push:
 - C++ format and lint for the QNX demo, with `clang-format` and `clang-tidy`.
 - Playground: the 8 node tests, and a check that the committed WebAssembly reports exactly what the source reports on every fixture.
 - Action self-test (the `action-selftest` job in [`ci.yml`](.github/workflows/ci.yml)): the gate passes on the fixed fixture and fails on the bad ones.
+- Docker: `docker build .` builds the image from the [`Dockerfile`](Dockerfile).
 
 ## Deploy
 

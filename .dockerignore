@@ -1,0 +1,8 @@
+# Allowlist: only what cargo needs to build the workspace.
+*
+!Cargo.toml
+!Cargo.lock
+!crates/
+!tools/
+**/target
+**/node_modules
