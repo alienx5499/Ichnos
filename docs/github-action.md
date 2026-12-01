@@ -52,6 +52,6 @@ The action runs on Linux and macOS runners and needs no QNX installation. Failed
 | 1 | A metric regressed past `max-regress`, or a priority inversion was found with `fail-on-inversion: true`. |
 | 2 | Usage error: no trace matched, a bad input value, or an unreadable or corrupt trace or baseline. |
 
-A non-zero code fails the step. To keep the job going and act on the result, give the step an `id` and `continue-on-error: true`, then read `steps.<id>.outputs.exit-code`; `.github/workflows/action-selftest.yml` does this.
+A non-zero code fails the step. To keep the job going and act on the result, give the step an `id` and `continue-on-error: true`, then read `steps.<id>.outputs.exit-code`; the `action-selftest` job in `.github/workflows/ci.yml` does this.
 
 The build is cached with `actions/cache`, keyed on the runner OS, the action's `Cargo.lock` and `ref`, so later runs skip most of the compile.
