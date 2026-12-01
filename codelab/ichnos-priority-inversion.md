@@ -125,15 +125,17 @@ It writes `output/ifs.bin` and `output/disk-qemu.vmdk`. You will rebuild it in s
 
 ### Boot it
 
-From the same directory, on the host, boot the image with QEMU. This is the command `qnx/capture/capture.sh` uses: an aarch64 `virt` machine with two Cortex-A710 cores and 1 GB of RAM.
+From the same directory, on the host, boot the image with QEMU. This is the command `qnx/capture/capture.sh` uses, with the disk format spelled out: an aarch64 `virt` machine with two Cortex-A710 cores and 1 GB of RAM.
 
 ```sh
 qemu-system-aarch64 -machine virt-8.2 -cpu cortex-a710 -smp 2 -m 1G \
-    -drive file=output/disk-qemu.vmdk,if=none,id=drv0 -device virtio-blk-device,drive=drv0 \
+    -drive file=output/disk-qemu.vmdk,format=vmdk,if=none,id=drv0 -device virtio-blk-device,drive=drv0 \
     -netdev user,id=net0 -device virtio-net-device,netdev=net0 \
     -object rng-random,filename=/dev/urandom,id=rng0 -device virtio-rng-device,rng=rng0 \
     -kernel output/ifs.bin -nographic
 ```
+
+`format=vmdk` stops QEMU from guessing the disk format and opening it as raw. Keep the disk device before the network device, and keep the rng device: other QNX users on Apple Silicon report that the image finds no disk when the order is swapped, and that `sshd` does not start without a random source.
 
 The QNX console appears in your terminal. Quit QEMU with `Ctrl+A`, then `X`.
 
@@ -221,7 +223,7 @@ Inside the container, from the repository root:
 make -C qnx/workload
 ```
 
-The Makefile calls `q++ -Vgcc_ntoaarch64le -std=c++20 -D_QNX_SOURCE -O2 -Wall -Wextra -Werror` and writes `qnx/workload/build/ichnos-demo`.
+The Makefile calls `q++ -Vgcc_ntoaarch64le -std=c++20 -D_QNX_SOURCE -D_FORTIFY_SOURCE=2 -O2 -Wall -Wextra -Wshadow -Werror` and writes `qnx/workload/build/ichnos-demo`.
 
 ### Put it on the target
 
@@ -874,6 +876,8 @@ Duration: 2:00
 | `capture: timed out after 600s (see .../console.log)` | The run did not finish within `BOOT_TIMEOUT` seconds | Read `qnx/capture/vm/console.log`, or raise `BOOT_TIMEOUT` |
 | A garbled `.kev` file when you decode a trace by hand | The QEMU console log has carriage returns in it | Strip them with `tr -d '\r'` first, as in step 4 |
 | `capture: inversion-bad.kev failed verification` | The trace is too short, or is missing the run start or run end marker | Record with `-n 0` and an `-s` longer than the run (the script uses `-n 0 -s 8`) |
+| Mounts fail with `Invalid argument` when you boot by hand | QEMU opened `disk-qemu.vmdk` as raw | Pass `format=vmdk` in the `-drive` option, as in step 2 |
+| `make` or `q++` hangs with no output | `~/.qnx/license` is read-only inside the container | Run `chmod -R u+w ~/.qnx` in the container |
 | `traceprinter` is not found at the target shell | It is not in the default target image | Copy the trace off the target and run the SDP host `traceprinter` in the container |
 | The container runs an old copy of a script you just edited | Docker Desktop can serve a stale copy of an edited file in the shared home folder | Save the script under a new file name, or pipe it to `bash -s` over stdin as `capture.sh` does |
 | `ichnos: error: nope.kev: cannot read: I/O error: No such file or directory (os error 2)`, exit code 2 | A usage error, or a missing, unreadable or corrupt trace | Check the path and the arguments |

@@ -17,7 +17,7 @@
 
 Built for the QNX Global Hackathon 2026.
 
-![QNX SDP](https://img.shields.io/badge/QNX_SDP-8.0.0-1e2a33?style=flat-square) ![Rust](https://img.shields.io/badge/Rust-1.75%2B-1e2a33?style=flat-square&logo=rust&logoColor=white) ![C++](https://img.shields.io/badge/C%2B%2B-20-1e2a33?style=flat-square) ![WebAssembly](https://img.shields.io/badge/WebAssembly-playground-1e2a33?style=flat-square&logo=webassembly&logoColor=white)
+![QNX SDP](https://img.shields.io/badge/QNX_SDP-8.0.0-1e2a33?style=flat-square) ![Rust](https://img.shields.io/badge/Rust-1.88%2B-1e2a33?style=flat-square&logo=rust&logoColor=white) ![C++](https://img.shields.io/badge/C%2B%2B-20-1e2a33?style=flat-square) ![WebAssembly](https://img.shields.io/badge/WebAssembly-playground-1e2a33?style=flat-square&logo=webassembly&logoColor=white)
 
 <p align="center"><img src="docs/images/built-with.png" alt="Built with QNX, Rust, WebAssembly, Perfetto and GitHub Actions" width="860"></p>
 
@@ -77,8 +77,8 @@ The gate prints `gate: FAIL, 9 of 10 checks failed` and exits 1 (full output in 
 ## Prize categories
 
 - **Developer Tooling & Host Tools:** ichnos is a host tool for macOS, Linux and Windows that reads traces recorded on QNX 8.0 and gates QNX software in CI. It ships as a CLI ([install](docs/install.md)), a terminal viewer ([docs/tui.md](docs/tui.md)), a browser playground, a [GitHub Action](docs/github-action.md) and an [MCP server](docs/mcp.md).
-- **Best Codelab / Tutorial:** [Find a priority inversion on QNX with tracelogger and ichnos](https://tryichnos.vercel.app/codelab/) takes a reader from SDP setup and a QEMU image through `tracelogger`, `traceprinter`, the fix and the CI gate. It is intermediate level, 12 timed steps, about 87 minutes, and steps 5 to 9 need no QNX install (source in [`codelab/ichnos-priority-inversion.md`](codelab/ichnos-priority-inversion.md)). None of the 18 codelabs in [qnx/codelabs](https://github.com/qnx/codelabs) covers tracing yet (checked 19 Nov 2026).
-- **Best use of QNX-specific Technologies:** the rules name native message passing and real-time services among QNX-specific technologies, and the organisers' 16 Nov update also lists boot customization. The demo uses all three on purpose (pulses, channels, runmask, mutex protocols, fixed-priority channels, and an image that starts `tracelogger` at boot), and the host tool decodes the QNX kernel's own trace events. The table below gives the file for each.
+- **Best Codelab / Tutorial:** [Find a priority inversion on QNX with tracelogger and ichnos](https://tryichnos.vercel.app/codelab/) takes a reader from SDP setup and a QEMU image through `tracelogger`, `traceprinter`, the fix and the CI gate. It is intermediate level, 12 timed steps, about 87 minutes, and steps 5 to 9 need no QNX install (source in [`codelab/ichnos-priority-inversion.md`](codelab/ichnos-priority-inversion.md)). None of the 20 codelabs in [qnx/codelabs](https://github.com/qnx/codelabs) covers tracing yet (checked 1 Dec 2026).
+- **Best use of QNX-specific Technologies:** the rules name native message passing, startup and boot customization, and real-time services among QNX-specific technologies. The demo uses all three on purpose (pulses, channels, runmask, mutex protocols, fixed-priority channels, and an image that starts `tracelogger` at boot), and the host tool decodes the QNX kernel's own trace events. The table below gives the file for each.
 
 ## QNX technologies and where they are used
 
@@ -102,7 +102,7 @@ The low and medium demo threads busy-wait on purpose (`spin_for_us` in `qnx.hpp`
 
 ### What I used
 
-QNX SDP 8.0.0 (the traces report `TRACE_SYS_RELEASE 8.0.0`), a QEMU aarch64le `virt` target and the `q++ -Vgcc_ntoaarch64le` toolchain (GCC 12.2.0). The versions and every build step are in [Build and run on QNX](#build-and-run-on-qnx). The host tool needs stable Rust 1.75 or newer (I last built and tested it with 1.100.0) on macOS, Linux or Windows.
+QNX SDP 8.0.0 (the traces report `TRACE_SYS_RELEASE 8.0.0`), a QEMU aarch64le `virt` target and the `q++ -Vgcc_ntoaarch64le` toolchain (GCC 12.2.0). The versions and every build step are in [Build and run on QNX](#build-and-run-on-qnx). The host tool needs stable Rust 1.88 or newer (I last built and tested it with 1.100.0) on macOS, Linux or Windows.
 
 ### What is tested and what is not
 
@@ -135,11 +135,13 @@ I built ichnos for automotive software, where QNX is a common choice: BlackBerry
 QNX already records everything needed to explain them. Turning that trace into an answer is still left to you:
 
 - QNX's guide to detecting priority inversion in System Profiler walks you through the timeline, search and event log, and says "you must find which higher-priority threads were prevented from running" ([QNX docs](https://qnx.com/developers/docs/8.0/com.qnx.doc.ide.userguide/topic/detecting_priority_inversion.html)).
-- QNX's known issues for the VS Code toolkit say that opening `.kev` files of 1.4 GB or more may crash VS Code (Ref# 3001424, [QNX docs](https://qnx.com/developers/docs/8.0/com.qnx.doc.qnxtoolkit.user_guide/topic/qnxtoolkit_known_issues.html)).
+- Until November 2026, QNX's known issues for the VS Code toolkit said that opening `.kev` files of 1.4 GB or more may crash VS Code (Ref# 3001424, [archived page](http://web.archive.org/web/20260511051825/https://www.qnx.com/developers/docs/8.0/com.qnx.doc.qnxtoolkit.user_guide/topic/qnxtoolkit_known_issues.html)). The live page, updated 16 November 2026, no longer lists it.
 - The trace probe in the QNX port of Perfetto ignores priority inheritance events ([qnx-ports/perfetto](https://github.com/qnx-ports/perfetto/blob/qnx-main/docs/data-sources/qnx-probe/qnx-probe-KIL.md)), and Eclipse Trace Compass cannot read `.kev`; a QNX developer asked for a KEV to CTF converter on its mailing list in 2022 ([tracecompass-dev](https://www.eclipse.org/lists/tracecompass-dev/msg01702.html)).
 - Linux has `rtla timerlat`, which stops when latency crosses a threshold and prints the blocking thread ([kernel docs](https://docs.kernel.org/tools/rtla/rtla-timerlat-top.html)).
 
 ichnos brings that stop-and-name step to QNX `.kev` traces: it names the waiter, the holder and the thread that ran for every inversion, and adds a CI gate that fails the build when one appears.
+
+Another hackathon tool, [qnx-blueprint](https://github.com/DmitriyTopka/qnx-blueprint), also reads `.kev` files. It checks a trace against a message-passing design you write in YAML (who may send to whom, reply budgets, isolation) and turns that design into a QNX security policy; its priority inversion check is experimental and covers message passing. ichnos needs no written design: it looks for inversions on mutexes, semaphores and message passing, with the owner chain and any priority-inheritance boosts, measures control-loop latency and deadline misses, and gates a new trace against a baseline.
 
 ## What it does
 
@@ -376,7 +378,7 @@ test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out
 
 ## Run locally
 
-You need a stable Rust toolchain (1.75 or newer; I last built and tested it with 1.100.0) on macOS, Linux or Windows, and no QNX installation. The fixtures are QEMU captures of the same program with a mutex that has no priority inheritance (`inversion-bad.kev`), one that has it (`inversion-fixed.kev`), a binary semaphore in its place (`inversion-sem.kev`), and native message passing on a fixed-priority or a default channel (`inversion-ipc-bad.kev`, `inversion-ipc-fixed.kev`). See [qnx/README.md](qnx/README.md).
+You need a stable Rust toolchain (1.88 or newer; I last built and tested it with 1.100.0) on macOS, Linux or Windows, and no QNX installation. The fixtures are QEMU captures of the same program with a mutex that has no priority inheritance (`inversion-bad.kev`), one that has it (`inversion-fixed.kev`), a binary semaphore in its place (`inversion-sem.kev`), and native message passing on a fixed-priority or a default channel (`inversion-ipc-bad.kev`, `inversion-ipc-fixed.kev`). See [qnx/README.md](qnx/README.md).
 
 ```sh
 cargo install --locked --path crates/ichnos-cli
@@ -436,7 +438,14 @@ The host tool needs no QNX. This section is for building the demo program for QN
    make -C qnx/workload
    ```
 
-   This writes `qnx/workload/build/ichnos-demo` for aarch64le. `make -C qnx/workload lint` needs no SDP and runs the same warnings and `clang-tidy` checks as CI.
+   This writes `qnx/workload/build/ichnos-demo` for aarch64le. `make -C qnx/workload lint` needs no SDP and runs the same warnings and `clang-tidy` checks as CI. It needs Linux with `clang` and `clang-tidy`, as in CI. On macOS the SDK marks `sem_init` deprecated, so the build stops with `-Werror`; run it in a Linux container instead:
+
+   ```sh
+   docker run --rm -v "$PWD":/src -w /src ubuntu:24.04 sh -c \
+     'apt-get update && apt-get install -y clang clang-tidy make && make -C qnx/workload lint'
+   ```
+
+   If `make` or `q++` hangs with no output inside the SDP container, `~/.qnx/license` is read-only there. Run `chmod -R u+w ~/.qnx` in the container and try again.
 
 5. Build the image, boot it and record the traces, on the host:
 
@@ -446,6 +455,8 @@ The host tool needs no QNX. This section is for building the demo program for QN
    ```
 
    The script builds the demo in the container, builds a QEMU image with `mkqnximage` whose boot script runs `tracelogger -w -n 0 -s 8` around each demo mode, boots it, pulls each `.kev` off the serial console as base64 and checks it with the SDP host `traceprinter`. `CAPTURE_TAGS=sem qnx/capture/capture.sh` records only the semaphore trace.
+
+   To boot the image by hand on Apple Silicon, start from the command in the script's `boot_and_wait`, and pass the disk as `-drive file=output/disk-qemu.vmdk,format=vmdk,if=none,id=drv0` so QEMU does not open it as raw. Keep the disk device before the network device, and keep the `virtio-rng-device` line. The [codelab](https://tryichnos.vercel.app/codelab/) step 2 has the full command.
 
 6. Analyse a new trace on any host: `ichnos report fixtures/inversion-bad.kev`, or any `.kev` you recorded with `tracelogger -w`.
 
@@ -483,7 +494,7 @@ CI runs on every push:
 - Rust on Ubuntu and macOS: `cargo fmt --check`, `cargo clippy -D warnings` and `cargo test`.
 - C++ format and lint for the QNX demo, with `clang-format` and `clang-tidy`.
 - Playground: the 8 node tests, and a check that the committed WebAssembly reports exactly what the source reports on every fixture.
-- Action self-test: the gate passes on the fixed fixture and fails on the bad ones.
+- Action self-test (the `action-selftest` job in [`ci.yml`](.github/workflows/ci.yml)): the gate passes on the fixed fixture and fails on the bad ones.
 
 ## Deploy
 
