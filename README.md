@@ -349,6 +349,25 @@ The four tools and their input schemas are defined in [`crates/ichnos-cli/src/mc
 
 Ask "Does `fixtures/inversion-bad.kev` have priority inversions?" and the assistant calls `list_inversions` and answers with the count (16) and the sentences ichnos wrote. Ask which line of code held the mutex, and the right answer is that the trace does not say. Arguments, scopes and an example conversation: [docs/mcp.md](docs/mcp.md).
 
+### A real session
+
+On 1 December 2026 I gave Claude Code (`claude -p`) this prompt with only the ichnos server registered:
+
+> Find the priority inversions in fixtures/inversion-bad.kev, explain the worst one, and tell me whether the fixed build in fixtures/inversion-fixed.kev removes it. Quote only numbers the ichnos tools return.
+
+It made four tool calls, in this order:
+
+1. `list_inversions` on `fixtures/inversion-bad.kev`
+2. `list_inversions` on `fixtures/inversion-fixed.kev`
+3. `explain_inversion` on `fixtures/inversion-bad.kev`, index 14
+4. `summarize_trace` on `fixtures/inversion-fixed.kev`
+
+Its conclusion: "So the fixed build removes the inversion: the lock holder is raised to the waiter's priority, and the longest wait goes from 25.01 ms to about 1.84 ms."
+
+The tool results show what happened. The bad trace has 16 inversions, all tid 4 (prio 30) waiting on a mutex held by tid 2 (prio 10) while tid 3 (prio 20) ran, with waits from 11.43 ms to 25.01 ms. The worst is index 14 at 25.01 ms (25,014,000 ns), with 0 priority inheritance boosts in the whole trace. The fixed trace has 0 inversions, 40 boosts of tid 2 from prio 10 to prio 30, a worst mutex wait of 1,840,992 ns and 0 deadline misses in 300 loops. I replayed the four calls against the release binary and got the same results.
+
+The run used `claude-opus-5-5` and took 6 turns, 17.9 s and 118,455 tokens. The full cleaned session is in [docs/mcp-session.md](docs/mcp-session.md).
+
 ## How it works
 
 <img width="3119" height="1951" alt="ichnos-cli depends on ichnos-core, which depends on ichnos-kev; the trace comes from tracelogger on a QNX 8.0 target in QEMU" src="docs/images/architecture.png" />
