@@ -1,7 +1,7 @@
 <p align="center">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="https://github.com/user-attachments/assets/54f4a906-dfdf-4b93-bdd1-89e04fd9492d">
-    <img src="https://github.com/user-attachments/assets/b36d8406-d4e0-4afa-8b59-15509d033928" alt="ichnos logo: a three-toed footprint pressed across three timeline lines, with an orange notch on the middle line" width="300">
+    <source media="(prefers-color-scheme: dark)" srcset="docs/images/logo-dark.png">
+    <img src="docs/images/logo-light.png" alt="ichnos logo: a three-toed footprint pressed across three timeline lines, with an orange notch on the middle line" width="300">
   </picture>
 </p>
 
@@ -11,16 +11,18 @@
 
 <p align="center"><a href="https://github.com/alienx5499/Ichnos/actions/workflows/ci.yml"><img src="https://github.com/alienx5499/Ichnos/actions/workflows/ci.yml/badge.svg" alt="CI"></a> <a href="LICENSE"><img src="https://img.shields.io/badge/license-Apache--2.0-1e2a33?style=flat-square" alt="Apache 2.0 license"></a></p>
 
-<img width="3465" height="1950" alt="ichnos: a tracker reads footprints in the snow while a messenger waits at a one-lane bridge" src="https://github.com/user-attachments/assets/82c6e985-fb5e-40bf-86d8-25b351911481" />
+<img width="3465" height="1950" alt="ichnos: a tracker reads footprints in the snow while a messenger waits at a one-lane bridge" src="docs/images/hero.png" />
 
 **ichnos reads a QNX 8.0 `tracelogger` capture on the host, names every priority inversion in it (mutex, semaphore and message passing) with the threads involved, reports control-loop latency, and fails the CI build when either gets worse.**
 
 Built for the QNX Global Hackathon 2026.
 
-<p align="center"><img src="https://github.com/user-attachments/assets/695f80c2-0642-47a1-8e6e-b6b0d668dc3f" alt="Built with QNX, Rust, WebAssembly, Perfetto and GitHub Actions" width="860"></p>
+![QNX SDP](https://img.shields.io/badge/QNX_SDP-8.0.0-1e2a33?style=flat-square) ![Rust](https://img.shields.io/badge/Rust-1.75%2B-1e2a33?style=flat-square&logo=rust&logoColor=white) ![C++](https://img.shields.io/badge/C%2B%2B-20-1e2a33?style=flat-square) ![WebAssembly](https://img.shields.io/badge/WebAssembly-playground-1e2a33?style=flat-square&logo=webassembly&logoColor=white)
+
+<p align="center"><img src="docs/images/built-with.png" alt="Built with QNX, Rust, WebAssembly, Perfetto and GitHub Actions" width="860"></p>
 
 - **Live playground:** https://tryichnos.vercel.app
-- **Codelab:** https://tryichnos.vercel.app/codelab/ (intermediate, 12 steps, about 87 min; steps 5 to 9 need no QNX install). None of the 18 codelabs in [qnx/codelabs](https://github.com/qnx/codelabs) covers tracing yet.
+- **Codelab:** https://tryichnos.vercel.app/codelab/ (intermediate, 12 steps, about 87 min; steps 5 to 9 need no QNX install)
 - **Video:** VIDEO_URL
 - **Blog:** BLOG_URL
 
@@ -30,13 +32,14 @@ The playground runs in your browser; nothing is uploaded. The `ichnos` command r
 
 | At a glance   |                                                                                                                                                      |
 | ------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Finds         | Mutex priority inversions, semaphore stalls and message-passing inversions, each with the waiter, the owner and the medium thread that ran           |
+| Built for     | QNX SDP 8.0.0 on a QEMU aarch64le `virt` target; the demo is built with `q++ -Vgcc_ntoaarch64le` (GCC 12.2.0) ([build and run on QNX](#build-and-run-on-qnx)) |
+| Finds         | Mutex priority inversions, semaphore stalls and message-passing inversions, each with the waiter, the owner and the medium thread that ran ([what it does](#what-it-does)) |
 | Proof         | 5 real QNX 8.0.0 captures in `fixtures/`; every number in [Measured](#measured-on-real-captures) is printed by `ichnos report` on them               |
-| Bad vs fixed  | 16 inversions and 16 of 300 deadline misses without priority inheritance; 0 and 0 with it                                                            |
-| Decoder check | Golden tests compare the decoder event by event with QNX's own `traceprinter`                                                                        |
+| Bad vs fixed  | 16 inversions and 16 of 300 deadline misses without priority inheritance; 0 and 0 with it ([measured](#measured-on-real-captures))                 |
+| Decoder check | Golden tests compare the decoder event by event with QNX's own `traceprinter` ([check it yourself](#check-the-decoder-yourself))                     |
 | Scale         | A 2 GiB, 61.6 million event trace in about 7.1 s (7.10 to 7.19 s over 5 runs) with 10.6 MB peak memory for `report` ([measured](#measured-speed)) |
-| Gate          | `ichnos gate` exits 1 on a regression or inversion and writes JUnit; the repository is also a [GitHub Action](docs/github-action.md)                 |
-| Tests         | 291 Rust tests and 8 playground tests, all passing; two fuzz targets for the reader                                                                  |
+| Gate          | `ichnos gate` exits 1 on a regression or inversion and writes JUnit; the repository is also a [GitHub Action](docs/github-action.md) ([the CI gate](#the-ci-gate)) |
+| Tests         | 293 Rust tests and 8 playground tests, all passing; two fuzz targets for the reader and the analysis ([tests](#tests))                              |
 
 ## For judges: 5-minute path
 
@@ -46,6 +49,10 @@ The playground needs nothing installed. It runs the same reader and analysis as 
 
 1. Open https://tryichnos.vercel.app.
 2. Under "Or try a real QNX capture", click `inversion-bad.kev` (mutex, no inheritance). The verdict says the gate fails, the cards show 16 priority inversions and 16 of 300 deadline misses, and the table lists every inversion with its mutex, owner, waiter, medium thread, start and duration.
+
+   <p align="center"><img width="720" alt="The ichnos playground on inversion-bad.kev: the inversion gate fails, 16 priority inversions, 16 of 300 deadline misses, and the table of every inversion with mutex, owner, waiter, medium, start and duration" src="docs/images/playground.png" /></p>
+
+   The playground on `inversion-bad.kev` (screenshot taken 18 Nov 2026).
 3. Click `inversion-fixed.kev` (mutex, `PTHREAD_PRIO_INHERIT`). The same program now shows 0 inversions and 40 priority inheritance boosts, and the gate passes.
 4. Click `inversion-sem.kev` (binary semaphore). It shows 13 semaphore stalls: a semaphore has no owner, so inheritance cannot help.
 5. Click `inversion-ipc-bad.kev` (fixed-priority channel), then `inversion-ipc-fixed.kev` (default channel): 74 message-passing inversions, then none.
@@ -65,7 +72,7 @@ ichnos baseline fixtures/inversion-fixed.kev -o baseline.json
 ichnos gate fixtures/inversion-bad.kev --baseline baseline.json --fail-on-inversion
 ```
 
-The gate prints `gate: FAIL, 9 of 10 checks failed` and exits 1 (full output in [The CI gate](#the-ci-gate)).
+The gate prints `gate: FAIL, 9 of 10 checks failed` and exits 1 (full output in [The CI gate](#the-ci-gate)). To build the demo for QNX 8.0 and record your own traces in QEMU, see [Build and run on QNX](#build-and-run-on-qnx).
 
 ## Prize categories
 
@@ -95,10 +102,7 @@ The low and medium demo threads busy-wait on purpose (`spin_for_us` in `qnx.hpp`
 
 ### What I used
 
-- QNX SDP 8.0.0 (the traces report `TRACE_SYS_RELEASE 8.0.0`), with a free non-commercial licence.
-- Target: QEMU aarch64le `virt` board (`qemu-system-aarch64 -machine virt-8.2 -cpu cortex-a710 -smp 2 -m 1G`, QEMU 11.1.3 on the host), image built with `mkqnximage --type=qemu --arch=aarch64le`.
-- Target toolchain: `q++ -Vgcc_ntoaarch64le -std=c++20` (the SDP's qcc driver, GCC 12.2.0), run inside the QNX docker-mac container ([gitlab.com/qnx/projects/docker-mac](https://gitlab.com/qnx/projects/docker-mac), Ubuntu 22.04 base) on a Mac. A Linux host with the SDP installed works the same way.
-- Host tool: stable Rust 1.75 or newer (I build with 1.98.0), on macOS, Linux or Windows.
+QNX SDP 8.0.0 (the traces report `TRACE_SYS_RELEASE 8.0.0`), a QEMU aarch64le `virt` target and the `q++ -Vgcc_ntoaarch64le` toolchain (GCC 12.2.0). The versions and every build step are in [Build and run on QNX](#build-and-run-on-qnx). The host tool needs stable Rust 1.75 or newer (I last built and tested it with 1.100.0) on macOS, Linux or Windows.
 
 ### What is tested and what is not
 
@@ -114,24 +118,13 @@ The low and medium demo threads busy-wait on purpose (`spin_for_us` in `qnx.hpp`
 
 When the trace is not enough, ichnos says so instead of guessing:
 
-- **Normal-mode trace.** Mutex waits carry no owner or priority, so ichnos cannot rule an inversion out. `ichnos gate` fails `waits_resolved` and says what to do. On the stock normal-mode capture, `ichnos gate fixtures/boot.kev --all` reports `29 mutex wait(s) ichnos could not judge for inversion; record with tracelogger -w`.
+- **Normal-mode trace.** Mutex waits carry no owner or priority, so ichnos cannot rule an inversion out. With `--fail-on-inversion`, `ichnos gate` fails `waits_resolved` and says what to do. On the stock normal-mode capture, `ichnos gate fixtures/boot.kev --all --baseline baseline.json --fail-on-inversion` reports `29 mutex wait(s) ichnos could not judge for inversion; record with tracelogger -w so waits carry the mutex, owner and priorities`.
 - **Kernel-internal mutex waits** (`MUON_MUTEX`, entered inside calls such as `MsgReceive`). No capture mode records their address or owner, so ichnos counts them as mutex waits and leaves them out of the verdict instead of failing every trace that has one.
 - **Semaphores.** A semaphore has no owner, so ichnos reports a stall and the likely holder, not a proven one.
 
-### Build the demo and record new traces
-
-With the `qnx-build` container running (SDP at `~/qnx800`, host `$HOME` mounted at `/home/$USER`) and `qemu-system-aarch64` on the host:
-
-```sh
-qnx/capture/capture.sh             # build, boot QEMU, record all five fixtures
-qnx/capture/capture.sh --runs 20   # 20 bad and 20 fixed runs, prints the spread
-```
-
-To build only the workload, inside the container: `. ~/qnx800/qnxsdp-env.sh && make -C qnx/workload`. [qnx/README.md](qnx/README.md) describes the threads, markers and capture steps.
-
 ## The problem
 
-<img width="3465" height="1950" alt="A messenger with an orange flag waits at one end of a one-lane stone bridge while an ox cart stands at the far end, its driver bent over a lantern, under a sundial cut into the cliff" src="https://github.com/user-attachments/assets/42d439d8-abd9-43ce-9459-07044d709992" />
+<img width="3465" height="1950" alt="A messenger with an orange flag waits at one end of a one-lane stone bridge while an ox cart stands at the far end, its driver bent over a lantern, under a sundial cut into the cliff" src="docs/images/problem.png" />
 
 Priority inversion happens when a high-priority thread waits for a resource held by a low-priority thread, and a medium-priority thread that needs nothing from either keeps the low one off the CPU. The high thread ends up waiting on the medium one, and no single line of code looks wrong.
 
@@ -150,7 +143,7 @@ ichnos brings that stop-and-name step to QNX `.kev` traces: it names the waiter,
 
 ## What it does
 
-<img width="4769" height="1590" alt="Record with tracelogger, carry the .kev to the host, ichnos reads it, names the inversion, and the gate fails the build" src="https://github.com/user-attachments/assets/de2d9f33-a870-4965-8b50-676230fee13f" />
+<img width="4769" height="1590" alt="Record with tracelogger, carry the .kev to the host, ichnos reads it, names the inversion, and the gate fails the build" src="docs/images/how-it-works.png" />
 
 1. You record your program on a QNX 8.0 target with `tracelogger -w`.
 2. You carry the `.kev` file to any host and run `ichnos report` on it. ichnos rebuilds every thread's state over time and names each priority inversion through a mutex, a semaphore or QNX message passing, with the waiter, the holder, the medium thread that ran, and the duration. It also lists priority inheritance boosts and the control-loop latency from markers the program writes into the same trace.
@@ -159,7 +152,7 @@ ichnos brings that stop-and-name step to QNX `.kev` traces: it names the waiter,
 
 ### One control loop, one sentence
 
-<img width="3024" height="1898" alt="ichnos tui on inversion-bad.kev: the high thread (tid 4, priority 30) waits 20.42 ms on a mutex held by the low thread (tid 2, priority 10) while the medium thread (tid 3, priority 20) runs" src="https://github.com/user-attachments/assets/0b562c52-3ed4-495b-89f3-44731c2f50a5" />
+<img width="3024" height="1898" alt="ichnos tui on inversion-bad.kev: the high thread (tid 4, priority 30) waits 20.42 ms on a mutex held by the low thread (tid 2, priority 10) while the medium thread (tid 3, priority 20) runs" src="docs/images/tui-bad.png" />
 
 This is `ichnos tui fixtures/inversion-bad.kev`, one lane per thread around the first of 16 inversions. The high-priority thread (tid 4, priority 30) runs a 10 ms control loop with a 5 ms deadline. Here it waits 20.42 ms on a mutex held by tid 2 (priority 10). It waits that long because of tid 3 (priority 20), which needs nothing from either thread and keeps the owner off the CPU.
 
@@ -258,15 +251,13 @@ Throughput was steady at 8.6 to 8.7 million events per second (299 to 302 MB/s) 
 
 ### The playground
 
-<img width="2880" height="1800" alt="The ichnos playground on inversion-bad.kev: the inversion gate fails, 16 priority inversions, 16 of 300 deadline misses, and the table of every inversion with mutex, owner, waiter, medium, start and duration" src="https://github.com/user-attachments/assets/be0aae13-8b80-4f0f-95c3-b387bf70cdae" />
-
-https://tryichnos.vercel.app runs the same reader and analysis as `ichnos report`, compiled to WebAssembly, in a Web Worker. Drop a `.kev` file on the page or click one of the five fixtures. It shows the summary, the inversion, semaphore and message-passing tables, latency, and the inversion checks of `ichnos gate --fail-on-inversion`. It runs entirely in your browser, and the trace is never uploaded. A trace without the demo's run-start marker is analysed across all processes, as `--all` would.
+https://tryichnos.vercel.app (screenshot in the [judges' path](#for-judges-5-minute-path)) runs the same reader and analysis as `ichnos report`, compiled to WebAssembly, in a Web Worker. Drop a `.kev` file on the page or click one of the five fixtures. It shows the summary, the inversion, semaphore and message-passing tables, latency, and the inversion checks of `ichnos gate --fail-on-inversion`. It runs entirely in your browser, and the trace is never uploaded. A trace without the demo's run-start marker is analysed across all processes, as `--all` would.
 
 ### The Perfetto export
 
 `ichnos export <trace> --format chrome -o trace.json` writes every thread state, marker and inversion as Chrome trace JSON for [ui.perfetto.dev](https://ui.perfetto.dev). Each kind of finding gets its own track. See [docs/perfetto.md](docs/perfetto.md).
 
-<img width="2880" height="1102" alt="inversion-bad.kev exported by ichnos and opened in ui.perfetto.dev: a 20.42 ms priority inversion slice above tid 4 stuck in MUTEX while tid 3 keeps RUNNING and tid 2 sits READY" src="https://github.com/user-attachments/assets/edcd59ba-80cd-4873-b420-a7800a0766ea" />
+<img width="2880" height="1102" alt="inversion-bad.kev exported by ichnos and opened in ui.perfetto.dev: a 20.42 ms priority inversion slice above tid 4 stuck in MUTEX while tid 3 keeps RUNNING and tid 2 sits READY" src="docs/images/perfetto-bad.png" />
 
 ## The CI gate
 
@@ -352,11 +343,13 @@ It works with any MCP client that starts a stdio server: command `ichnos`, args 
 | `explain_inversion` | The facts for one inversion, whether a priority inheritance boost of the holder was recorded during it, the standard remedies with the trace's own numbers filled in, and what a trace cannot tell. |
 | `gate`              | Pass, fail or skip per check, with the same messages as `ichnos gate`, and the overall result.                                                                     |
 
+The four tools and their input schemas are defined in [`crates/ichnos-cli/src/mcp/schema.rs`](crates/ichnos-cli/src/mcp/schema.rs). The server speaks JSON-RPC 2.0 over stdio and accepts protocol versions 2025-06-18, 2025-03-26 and 2024-11-05. Its `initialize` reply tells the client: "Every number about a trace comes from these tools. Quote them; do not estimate or invent timings, threads or priorities."
+
 Ask "Does `fixtures/inversion-bad.kev` have priority inversions?" and the assistant calls `list_inversions` and answers with the count (16) and the sentences ichnos wrote. Ask which line of code held the mutex, and the right answer is that the trace does not say. Arguments, scopes and an example conversation: [docs/mcp.md](docs/mcp.md).
 
 ## How it works
 
-<img width="3119" height="1951" alt="ichnos-cli depends on ichnos-core, which depends on ichnos-kev; the trace comes from tracelogger on a QNX 8.0 target in QEMU" src="https://github.com/user-attachments/assets/10f84206-d02f-4a15-b8bc-3480cd86b642" />
+<img width="3119" height="1951" alt="ichnos-cli depends on ichnos-core, which depends on ichnos-kev; the trace comes from tracelogger on a QNX 8.0 target in QEMU" src="docs/images/architecture.png" />
 
 `ichnos-kev` reads the `.kev` file as a stream. `ichnos-core` turns events into inversions, boosts and latency statistics without any I/O. `ichnos-cli` handles files, output formats and exit codes. `ichnos-wasm` compiles the same reader and analysis, with the CLI's report and gate text, to WebAssembly for the playground, so the browser prints what the terminal prints.
 
@@ -370,9 +363,20 @@ The decoder is checked against `traceprinter`, the trace printer that ships with
 cargo test -p ichnos-kev --test golden --test golden_wide --test golden_ipc
 ```
 
+It runs 15 tests in three files, and each file should end with a line like these:
+
+```text
+     Running tests/golden.rs
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out
+     Running tests/golden_ipc.rs
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out
+     Running tests/golden_wide.rs
+test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out
+```
+
 ## Run locally
 
-You need a stable Rust toolchain (1.75 or newer; I build with 1.98.0) on macOS, Linux or Windows, and no QNX installation. The fixtures are QEMU captures of the same program with a mutex that has no priority inheritance (`inversion-bad.kev`), one that has it (`inversion-fixed.kev`), a binary semaphore in its place (`inversion-sem.kev`), and native message passing on a fixed-priority or a default channel (`inversion-ipc-bad.kev`, `inversion-ipc-fixed.kev`). See [qnx/README.md](qnx/README.md).
+You need a stable Rust toolchain (1.75 or newer; I last built and tested it with 1.100.0) on macOS, Linux or Windows, and no QNX installation. The fixtures are QEMU captures of the same program with a mutex that has no priority inheritance (`inversion-bad.kev`), one that has it (`inversion-fixed.kev`), a binary semaphore in its place (`inversion-sem.kev`), and native message passing on a fixed-priority or a default channel (`inversion-ipc-bad.kev`, `inversion-ipc-fixed.kev`). See [qnx/README.md](qnx/README.md).
 
 ```sh
 cargo install --locked --path crates/ichnos-cli
@@ -399,6 +403,54 @@ Then open http://localhost:8080. Any static file server works; the page needs no
 
 </details>
 
+## Build and run on QNX
+
+The host tool needs no QNX. This section is for building the demo program for QNX 8.0, booting it in QEMU and recording new traces. The [codelab](https://tryichnos.vercel.app/codelab/) walks through the same steps with screenshots and a troubleshooting table.
+
+| | What I used |
+| --- | --- |
+| QNX version | QNX SDP 8.0.0 with a free non-commercial licence from myQNX |
+| Target | QEMU aarch64le `virt` board, 2 CPUs, 1 GB (`qemu-system-aarch64 -machine virt-8.2 -cpu cortex-a710 -smp 2 -m 1G`, QEMU 11.1.3), image built with `mkqnximage --type=qemu --arch=aarch64le` |
+| Toolchain | `q++ -Vgcc_ntoaarch64le -std=c++20` (the SDP's qcc driver, GCC 12.2.0) |
+| Host | A Mac running the SDP inside QNX's [docker-mac](https://gitlab.com/qnx/projects/docker-mac) container (Ubuntu 22.04 base). The SDP host tools support Linux and Windows, not macOS |
+
+1. Install QNX SDP 8.0 with the QNX Software Center using your myQNX licence. On a Mac, build and create QNX's docker-mac container (I changed its base image to Ubuntu 22.04, because the 20.04 base failed to build for me):
+
+   ```sh
+   git clone https://gitlab.com/qnx/projects/docker-mac.git
+   cd docker-mac/docker-mac
+   ./docker-build-qnx-image.sh
+   ./docker-create-container.sh
+   ```
+
+   The capture script expects a running container named `qnx-build` (set `QNX_CONTAINER` for another name), your host `$HOME` mounted at `/home/$USER` inside it, and the SDP at `~/qnx800` inside it.
+
+2. Inside the container, add the QEMU target packages with the Software Center: `com.qnx.qnx800.target.qemuvirt`, `com.qnx.qnx800.target.driver.virtio.startup` and `com.qnx.qnx800.quickstart.qemu`. Step 2 of the codelab has the exact `qnxsoftwarecenter_clt` command, which keeps your password out of the shell history.
+
+3. Install QEMU on the host (not in the container) and check it with `qemu-system-aarch64 --version`.
+
+4. Build the demo by hand (optional; the capture script also builds it), inside the container:
+
+   ```sh
+   . ~/qnx800/qnxsdp-env.sh
+   make -C qnx/workload
+   ```
+
+   This writes `qnx/workload/build/ichnos-demo` for aarch64le. `make -C qnx/workload lint` needs no SDP and runs the same warnings and `clang-tidy` checks as CI.
+
+5. Build the image, boot it and record the traces, on the host:
+
+   ```sh
+   qnx/capture/capture.sh             # build, boot QEMU, record all five fixtures
+   qnx/capture/capture.sh --runs 20   # 20 bad and 20 fixed runs, prints the spread
+   ```
+
+   The script builds the demo in the container, builds a QEMU image with `mkqnximage` whose boot script runs `tracelogger -w -n 0 -s 8` around each demo mode, boots it, pulls each `.kev` off the serial console as base64 and checks it with the SDP host `traceprinter`. `CAPTURE_TAGS=sem qnx/capture/capture.sh` records only the semaphore trace.
+
+6. Analyse a new trace on any host: `ichnos report fixtures/inversion-bad.kev`, or any `.kev` you recorded with `tracelogger -w`.
+
+[qnx/README.md](qnx/README.md) describes the threads, the trace markers, each capture step and what the committed fixtures show.
+
 ## Project layout
 
 ```text
@@ -424,7 +476,7 @@ action.yml        the GitHub Action
 cargo test
 ```
 
-`cargo test --workspace` runs 291 Rust tests, and the latest run passed all 291. They include the golden tests against `traceprinter`, tests on malformed and randomly corrupted traces, and a harness that feeds a few thousand pseudo-random and mutated inputs to the reader and analysis on every run. `node --test playground/protocol.test.js` runs the 8 playground tests. Two libFuzzer targets, `kev_reader` and `analyze`, live in [`fuzz/`](fuzz/README.md) and need a nightly toolchain.
+`cargo test --workspace` runs 293 Rust tests, and my latest run (1 Dec 2026) passed all 293. They include the golden tests against `traceprinter`, tests on malformed and randomly corrupted traces, and a harness that feeds a few thousand pseudo-random and mutated inputs to the reader and analysis on every run. `node --test playground/protocol.test.js` runs the 8 playground tests. Two libFuzzer targets, `kev_reader` and `analyze`, live in [`fuzz/`](fuzz/README.md) and need a nightly toolchain.
 
 CI runs on every push:
 
@@ -433,7 +485,10 @@ CI runs on every push:
 - Playground: the 8 node tests, and a check that the committed WebAssembly reports exactly what the source reports on every fixture.
 - Action self-test: the gate passes on the fixed fixture and fails on the bad ones.
 
-A tag builds release archives for Linux, macOS and Windows.
+## Deploy
+
+- Playground: the repository deploys to Vercel as a static site as it is. [`vercel.json`](vercel.json) runs [`scripts/assemble-playground.sh`](scripts/assemble-playground.sh), which copies the page, the committed WebAssembly in `playground/pkg` and the sample traces into `playground/dist`. Nothing runs on a server.
+- Releases: pushing a `v*` tag runs [`release.yml`](.github/workflows/release.yml), which builds archives for Linux (x86_64 and aarch64), macOS (x86_64 and Apple silicon) and Windows (x86_64). [docs/install.md](docs/install.md) covers installing them.
 
 ## Limits
 
@@ -450,6 +505,14 @@ A tag builds release archives for Linux, macOS and Windows.
 - Report message-passing priority changes in stock traces (`procnto` and driver servers).
 - Judge inversions through condition variables and longer chains under real load.
 - Publish the crates on crates.io, so `cargo install ichnos-cli` works without a clone.
+- Record the fixtures on real hardware, such as a Raspberry Pi 5, so the timings are no longer QEMU timings.
+
+## Data and attribution
+
+- The five `inversion-*.kev` fixtures are my own captures of the demo in `qnx/workload/` on QNX 8.0.0 in QEMU. Each `fixtures/*.traceprinter.txt` header shows the exact `tracelogger` command, and the file body is the output of the SDP host `traceprinter`.
+- `fixtures/boot.kev` is my normal-mode capture (`tracelogger -s 2`) of stock QNX 8.0.0 in QEMU with no demo running ([docs/real-traces.md](docs/real-traces.md)).
+- The Mars Pathfinder account is Glenn Reeves's, linked in [The problem](#the-problem).
+- QNX is a trademark of BlackBerry Limited. Rust, WebAssembly, Perfetto and GitHub Actions logos in the built-with strip belong to their owners and are used only to name the tools ichnos works with.
 
 ## AI tools used
 
