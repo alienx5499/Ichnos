@@ -106,21 +106,29 @@ export function loader(ready, delay = DELAY) {
   };
 }
 
-function seenIntro() {
+function hasSeenIntro() {
   try {
-    if (sessionStorage.getItem(INTRO_SEEN)) return true;
-    sessionStorage.setItem(INTRO_SEEN, "1");
+    return Boolean(sessionStorage.getItem(INTRO_SEEN));
   } catch {
     // storage blocked: show the intro, it just may show again
+    return false;
   }
-  return false;
+}
+
+function markIntroSeen() {
+  try {
+    sessionStorage.setItem(INTRO_SEEN, "1");
+  } catch {
+    // storage blocked: ignore
+  }
 }
 
 // Plays the splash once per browser session on the first visit, then fades
 // into the page. It cannot be skipped; with reduced motion it shows the
 // finished logo still, for the same hold.
 export function intro(ready) {
-  if (seenIntro()) return;
+  if (hasSeenIntro()) return;
+  markIntroSeen();
   const overlay = mount("Loading ichnos…");
   const pre = overlay.querySelector("pre");
   let stop = () => {};
