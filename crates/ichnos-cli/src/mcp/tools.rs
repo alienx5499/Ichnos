@@ -120,31 +120,24 @@ pub fn call(name: &str, args: Value) -> Result<Value, RpcError> {
 
 type Ran = Result<(String, Value)>;
 
+fn cap<T>(items: &mut Vec<T>, key: &str, only_if_nonempty: bool, omitted: &mut Value) {
+    if !only_if_nonempty || !items.is_empty() {
+        omitted[key] = json!(items.len().saturating_sub(DEFAULT_LIMIT));
+    }
+    items.truncate(DEFAULT_LIMIT);
+}
+
 fn summarize(path: &Path, config: &Config) -> Ran {
     let mut s = read(path, config)?;
     let text = doc::text(&report::report(path, &s));
-    let over = |len: usize| json!(len.saturating_sub(DEFAULT_LIMIT));
-    let mut omitted = json!({
-        "inversions": over(s.inversions.len()),
-        "boosts": over(s.boosts.len()),
-        "threads": over(s.threads.len()),
-    });
+    let mut omitted = json!({});
+    cap(&mut s.inversions, "inversions", false, &mut omitted);
+    cap(&mut s.boosts, "boosts", false, &mut omitted);
+    cap(&mut s.threads, "threads", false, &mut omitted);
     // the other kinds are counted only when the trace has some, as the summary lists them
-    for (key, len) in [
-        ("sem_stalls", s.sem_stalls.len()),
-        ("ipc_inversions", s.ipc_inversions.len()),
-        ("ipc_boosts", s.ipc_boosts.len()),
-    ] {
-        if len > 0 {
-            omitted[key] = over(len);
-        }
-    }
-    s.inversions.truncate(DEFAULT_LIMIT);
-    s.boosts.truncate(DEFAULT_LIMIT);
-    s.threads.truncate(DEFAULT_LIMIT);
-    s.sem_stalls.truncate(DEFAULT_LIMIT);
-    s.ipc_inversions.truncate(DEFAULT_LIMIT);
-    s.ipc_boosts.truncate(DEFAULT_LIMIT);
+    cap(&mut s.sem_stalls, "sem_stalls", true, &mut omitted);
+    cap(&mut s.ipc_inversions, "ipc_inversions", true, &mut omitted);
+    cap(&mut s.ipc_boosts, "ipc_boosts", true, &mut omitted);
     Ok((text, json!({"summary": s, "omitted": omitted})))
 }
 
