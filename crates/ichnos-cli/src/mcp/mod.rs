@@ -77,7 +77,7 @@ pub fn handle(line: &[u8]) -> Option<Value> {
         }
     };
     let id = msg.get("id").cloned();
-    let valid_id = id.as_ref().map_or(true, |i| i.is_string() || i.is_number());
+    let valid_id = id.as_ref().is_none_or(|i| i.is_string() || i.is_number());
     let method = msg.get("method").and_then(Value::as_str);
     let (Some(method), true, true) = (method, msg["jsonrpc"] == "2.0", valid_id) else {
         let id = id.filter(|_| valid_id).unwrap_or(Value::Null);

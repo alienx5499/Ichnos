@@ -50,7 +50,7 @@ fn wait_row(s: &Summary, kind: &str, stat: &WaitStat) -> Vec<String> {
             }),
             ns(s.trace.since_start(w.start_ns)),
         ]),
-        None => row.extend(std::iter::repeat("-".to_string()).take(5)),
+        None => row.extend(std::iter::repeat_n("-".to_string(), 5)),
     }
     row
 }

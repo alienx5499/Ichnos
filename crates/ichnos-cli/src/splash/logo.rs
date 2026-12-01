@@ -112,7 +112,7 @@ impl Logo {
                 0 => None,
                 k => Some(*palette.get(usize::from(k) - 1)?),
             };
-            all.extend(std::iter::repeat((ch, colour)).take(usize::from(count)));
+            all.extend(std::iter::repeat_n((ch, colour), usize::from(count)));
         }
         if cells == 0 || all.len() != cells * (INTRO + OUTRO) as usize {
             return None;

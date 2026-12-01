@@ -185,7 +185,7 @@ impl WaitStat {
         let longer = |w: &WaitRecord| {
             self.worst
                 .as_ref()
-                .map_or(true, |m| w.duration_ns > m.duration_ns)
+                .is_none_or(|m| w.duration_ns > m.duration_ns)
         };
         if let Some(worst) = other.worst.filter(longer) {
             self.worst = Some(worst);

@@ -73,10 +73,7 @@ impl Source {
         if body.is_empty() || body.len() % SLOT_LEN != 0 {
             return Err(bad("event region is empty or not whole 16-byte slots"));
         }
-        let slots: Vec<[u8; SLOT_LEN]> = body
-            .chunks_exact(SLOT_LEN)
-            .map(|c| c.try_into().expect("chunks_exact yields 16 bytes"))
-            .collect();
+        let slots: Vec<[u8; SLOT_LEN]> = body.as_chunks::<SLOT_LEN>().0.to_vec();
         let (times, seq_step) = widen(&slots);
         let (first, last) = (times.iter().min(), times.iter().max());
         let shift = last.zip(first).map_or(1, |(l, f)| l - f + 1);

@@ -65,7 +65,7 @@ impl Scale {
                     }
                     let overlap = seg.end_ns.min(t1) - seg.start_ns.max(t0);
                     // >= keeps the last segment on a tie, matching Iterator::max_by_key
-                    if best.map_or(true, |(b, _)| overlap >= b) {
+                    if best.is_none_or(|(b, _)| overlap >= b) {
                         best = Some((overlap, seg.state));
                     }
                 }

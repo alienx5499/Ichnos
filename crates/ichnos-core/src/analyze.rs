@@ -191,7 +191,7 @@ impl Analyzer {
             Scope::All => None,
             Scope::RunMarkerOrAll => self.run_pid,
         };
-        let in_scope = |p: u32| pid.map_or(true, |want| want == p);
+        let in_scope = |p: u32| pid.is_none_or(|want| want == p);
         let (threads, processes) = self.threads_and_processes(pid, in_scope);
         let process = pid.map(|p| self.process_facts(p));
         let (inversions, boosts, sem_stalls, ipc) =

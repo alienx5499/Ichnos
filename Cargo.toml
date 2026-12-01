@@ -6,7 +6,7 @@ exclude = ["fuzz"]
 [workspace.package]
 edition = "2021"
 license = "Apache-2.0"
-rust-version = "1.75"
+rust-version = "1.88"
 repository = "https://github.com/alienx5499/Ichnos"
 homepage = "https://github.com/alienx5499/Ichnos"
 readme = "README.md"

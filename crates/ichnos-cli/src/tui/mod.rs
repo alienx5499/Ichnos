@@ -58,10 +58,7 @@ pub fn run(
     let art = splash::art(no_splash);
     // try_init also installs a panic hook that restores the terminal; a
     // failure half way (raw mode on, no alternate screen) is undone here.
-    let mut terminal = ratatui::try_init().map_err(|err| {
-        ratatui::restore();
-        err
-    })?;
+    let mut terminal = ratatui::try_init().inspect_err(|_| ratatui::restore())?;
     let mouse = capture_mouse();
     let name = trace.file_name().map_or_else(
         || trace.display().to_string(),

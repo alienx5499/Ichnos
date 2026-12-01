@@ -38,7 +38,7 @@ pub(super) fn bucket(spans: &[(u64, u64)], scale: Scale) -> Vec<Option<usize>> {
     let mut columns: Vec<Option<usize>> = vec![None; scale.width];
     for (k, &(start, duration)) in spans.iter().enumerate() {
         let column = &mut columns[scale.col(start)];
-        if column.map_or(true, |j| spans[j].1 < duration) {
+        if column.is_none_or(|j| spans[j].1 < duration) {
             *column = Some(k);
         }
     }

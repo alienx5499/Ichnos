@@ -22,7 +22,7 @@ anyhow = "1"
 clap = { version = "4", features = ["derive"] }
 ichnos-core = { path = "../ichnos-core", version = "0.1.0" }
 ichnos-kev = { path = "../ichnos-kev", version = "0.1.0" }
-# 0.29 keeps the workspace's rust-version; 0.30 needs Rust 1.88.
+# 0.30 changes the widget and backend APIs; upgrade it on its own.
 # line_count sizes the wrapped detail panes.
 ratatui = { version = "0.29", optional = true, features = ["unstable-rendered-line-info"] }
 serde = { version = "1", features = ["derive"] }

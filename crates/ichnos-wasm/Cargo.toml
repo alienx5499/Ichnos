@@ -5,7 +5,7 @@ description = "The ichnos report on a QNX trace, compiled for the browser playgr
 edition.workspace = true
 license.workspace = true
 # wasm-bindgen needs 1.81; the other crates keep the workspace minimum.
-rust-version = "1.81"
+rust-version.workspace = true
 repository.workspace = true
 homepage.workspace = true
 readme.workspace = true
