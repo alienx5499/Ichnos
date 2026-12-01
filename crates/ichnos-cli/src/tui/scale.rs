@@ -45,18 +45,31 @@ impl Scale {
     }
 
     /// Each column's state: the one that covers most of its time.
+    /// `segments` are sorted in time order without overlap, so a monotonic
+    /// cursor sweeps across them in O(log S + W + S_window).
     pub fn states(self, segments: &[Segment]) -> Vec<Option<ThreadState>> {
         let at = |x: usize| {
             self.from + (u128::from(self.span()) * x as u128 / self.width as u128) as u64
         };
+        let mut head = segments.partition_point(|s| s.end_ns <= at(0));
         (0..self.width)
             .map(|x| {
                 let (t0, t1) = (at(x), at(x + 1).max(at(x) + 1));
-                segments
-                    .iter()
-                    .filter(|s| s.start_ns < t1 && s.end_ns > t0)
-                    .max_by_key(|s| s.end_ns.min(t1) - s.start_ns.max(t0))
-                    .map(|s| s.state)
+                while head < segments.len() && segments[head].end_ns <= t0 {
+                    head += 1;
+                }
+                let mut best: Option<(u64, ThreadState)> = None;
+                for seg in &segments[head..] {
+                    if seg.start_ns >= t1 {
+                        break;
+                    }
+                    let overlap = seg.end_ns.min(t1) - seg.start_ns.max(t0);
+                    // >= keeps the last segment on a tie, matching Iterator::max_by_key
+                    if best.map_or(true, |(b, _)| overlap >= b) {
+                        best = Some((overlap, seg.state));
+                    }
+                }
+                best.map(|(_, state)| state)
             })
             .collect()
     }
@@ -216,5 +229,33 @@ mod tests {
             .collect();
         assert_eq!(lens, [2, 1, 3]);
         assert!(runs(&[0u8; 0], |a, b| a == b).is_empty());
+    }
+
+    #[test]
+    fn states_sweep_matches_linear_overlap_on_ties_and_gaps() {
+        let scale = Scale {
+            from: 100,
+            to: 500,
+            width: 40,
+        };
+        let lane = [
+            seg(0, 100, Ready, 10),
+            seg(100, 105, Ready, 10),
+            seg(105, 110, Running, 10),
+            seg(150, 350, ThreadState::Mutex, 20),
+            seg(490, 600, Running, 10),
+        ];
+        let at = |x: usize| 100 + (400 * x as u64) / 40;
+        let expected: Vec<Option<ThreadState>> = (0..scale.width)
+            .map(|x| {
+                let (t0, t1) = (at(x), at(x + 1).max(at(x) + 1));
+                lane.iter()
+                    .filter(|s| s.start_ns < t1 && s.end_ns > t0)
+                    .max_by_key(|s| s.end_ns.min(t1) - s.start_ns.max(t0))
+                    .map(|s| s.state)
+            })
+            .collect();
+        assert_eq!(scale.states(&lane), expected);
+        assert_eq!(scale.states(&[]), vec![None; 40]);
     }
 }
