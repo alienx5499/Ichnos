@@ -33,7 +33,7 @@ use crate::sync::{Change, SyncKind, Wait};
 use crate::timeline::{ThreadKey, ThreadPrio, Transition};
 use ichnos_kev::ThreadState;
 use serde::{Deserialize, Serialize};
-use std::collections::BTreeMap;
+use std::collections::BTreeSet;
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SemStall {
@@ -64,6 +64,80 @@ struct Open {
     mediums: FastMap<ThreadKey, Run>,
 }
 
+/// Ready threads of one process, indexed by both thread and priority so
+/// checking for any lower Ready thread is O(1) and iterating below a priority
+/// stops at the threshold.
+#[derive(Debug, Default)]
+struct ReadySet {
+    by_thread: FastMap<ThreadKey, u32>,
+    by_prio: BTreeSet<(u32, ThreadKey)>,
+}
+
+impl ReadySet {
+    fn insert(&mut self, key: ThreadKey, priority: u32) {
+        if let Some(old) = self.by_thread.insert(key, priority) {
+            if old != priority {
+                self.by_prio.remove(&(old, key));
+                self.by_prio.insert((priority, key));
+            }
+        } else {
+            self.by_prio.insert((priority, key));
+        }
+    }
+
+    fn remove(&mut self, key: ThreadKey) {
+        if let Some(old) = self.by_thread.remove(&key) {
+            self.by_prio.remove(&(old, key));
+        }
+    }
+
+    fn min_priority(&self) -> Option<u32> {
+        self.by_prio.first().map(|&(p, _)| p)
+    }
+
+    fn below(&self, priority: u32) -> impl Iterator<Item = (ThreadKey, u32)> + '_ {
+        self.by_prio
+            .range(..(priority, ThreadKey { pid: 0, tid: 0 }))
+            .map(|&(p, k)| (k, p))
+    }
+}
+
+/// Ready lower threads observed while a medium ran: only a single unique
+/// candidate names a `likely_holder`.
+#[derive(Debug, Clone, Copy, Default)]
+enum Holders {
+    #[default]
+    Empty,
+    One(ThreadKey, u32),
+    Multiple,
+}
+
+impl Holders {
+    fn observe_below(&mut self, iter: impl Iterator<Item = (ThreadKey, u32)>) {
+        if matches!(self, Self::Multiple) {
+            return;
+        }
+        for (key, priority) in iter {
+            match *self {
+                Self::Empty => *self = Self::One(key, priority),
+                Self::One(prev, _) if prev == key => *self = Self::One(key, priority),
+                Self::One(_, _) => {
+                    *self = Self::Multiple;
+                    return;
+                }
+                Self::Multiple => return,
+            }
+        }
+    }
+
+    fn likely(self) -> Option<ThreadPrio> {
+        match self {
+            Self::One(k, p) => Some(k.at(p)),
+            Self::Empty | Self::Multiple => None,
+        }
+    }
+}
+
 /// A lower thread's stalling run time within one wait.
 #[derive(Debug)]
 struct Run {
@@ -71,7 +145,7 @@ struct Run {
     cpu: u8,
     ns: u64,
     /// The Ready lower threads of the waiter's process while it ran.
-    holders: BTreeMap<ThreadKey, u32>,
+    holders: Holders,
 }
 
 #[derive(Debug, Default)]
@@ -79,7 +153,7 @@ pub struct SemStallFinder {
     min_duration_ns: u64,
     runs: OpenRuns,
     /// The Ready threads and their priorities, by pid.
-    ready: FastMap<u32, BTreeMap<ThreadKey, u32>>,
+    ready: FastMap<u32, ReadySet>,
     /// The CPUs each process has run on so far.
     cpus: FastMap<u32, CpuSet>,
     /// The open semaphore waits, by the waiter's pid, then waiter.
@@ -105,8 +179,8 @@ impl SemStallFinder {
         let ready = self.ready.entry(t.key.pid).or_default();
         match t.priority.filter(|_| t.to == ThreadState::Ready) {
             Some(priority) => ready.insert(t.key, priority),
-            None => ready.remove(&t.key),
-        };
+            None => ready.remove(t.key),
+        }
         if let Some((wait, _)) = change.ended {
             self.close(wait.waiter);
         }
@@ -154,16 +228,11 @@ impl SemStallFinder {
         let Some((key, run)) = open.mediums.iter().max_by_key(|(key, r)| (r.ns, **key)) else {
             return;
         };
-        let mut holders = run.holders.iter();
-        let likely_holder = match (holders.next(), holders.next()) {
-            (Some((k, &p)), None) => Some(k.at(p)),
-            _ => None,
-        };
         self.found.push(SemStall {
             sync_p: open.wait.sync_p,
             waiter: waiter.at(open.waiter_priority),
             medium: key.at(run.priority),
-            likely_holder,
+            likely_holder: run.holders.likely(),
             start_ns: first_ns,
             duration_ns: last_ns - first_ns,
             cpu: run.cpu,
@@ -182,11 +251,13 @@ impl SemStallFinder {
             let (Some(&cpus), Some(ready)) = (self.cpus.get(pid), self.ready.get(pid)) else {
                 continue;
             };
-            let lower = |priority: u32| ready.iter().filter(move |(_, &p)| p < priority);
+            let Some(min_ready) = ready.min_priority() else {
+                continue;
+            };
             // the slices on this process's CPUs with a lower Ready thread of it
             let mut stalling = slices
                 .iter()
-                .filter(|s| cpus & cpu_bit(s.cpu) != 0 && lower(s.priority).next().is_some())
+                .filter(|s| cpus & cpu_bit(s.cpu) != 0 && s.priority > min_ready)
                 .peekable();
             if stalling.peek().is_none() {
                 continue;
@@ -202,10 +273,10 @@ impl SemStallFinder {
                         priority: s.priority,
                         cpu: s.cpu,
                         ns: 0,
-                        holders: BTreeMap::new(),
+                        holders: Holders::Empty,
                     });
                     run.ns += now_ns - s.start_ns;
-                    run.holders.extend(lower(s.priority).map(|(k, &p)| (*k, p)));
+                    run.holders.observe_below(ready.below(s.priority));
                 }
             }
         }

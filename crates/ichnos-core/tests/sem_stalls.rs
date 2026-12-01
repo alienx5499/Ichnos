@@ -168,3 +168,18 @@ fn every_waiter_of_the_process_is_stalled_by_the_same_run() {
     // tid 7 itself ran below tid 4 on CPU 1 from 100 us, so tid 4's stall starts there
     assert_eq!(spans, [(100_000, 5_020_000), (120_000, 5_000_000)]);
 }
+
+#[test]
+fn single_holder_priority_update_keeps_holder_and_higher_ready_threads_are_ignored() {
+    let mut ev = waiting_high();
+    // tid 2's priority changes from 10 to 12 while still Ready, and tid 8 sits Ready above medium
+    ev.push(thread(115, 1, PID, 8, Ready, 25));
+    ev.push(thread(120, 0, PID, 3, Running, 20));
+    ev.push(thread(200, 1, PID, 2, Ready, 12));
+    ev.push(thread(5120, 0, PID, 3, NanoSleep, 20));
+    ev.push(thread(5120, 0, PID, 2, Running, 12));
+    ev.push(thread(5300, 0, PID, 4, Ready, 30));
+    let found = stalls(ev, 0);
+    assert_eq!(found.len(), 1, "{found:?}");
+    assert_eq!(found[0].likely_holder, Some(prio(2, 12)));
+}
