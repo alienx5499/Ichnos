@@ -14,6 +14,7 @@
 
 //! `kev-synth <source.kev> <size> <out.kev>`: writes a synthetic trace of at
 //! least `size` bytes, then reads it back to check it.
+#![forbid(unsafe_code)]
 
 use ichnos_kev::SortedReader;
 use kev_synth::{count, parse_size, Source};
