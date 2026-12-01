@@ -32,38 +32,68 @@ pub enum Block {
 
 /// Control characters (CR, LF, ESC, ...) as `\u{..}` escapes.
 pub fn clean(s: &str) -> String {
-    s.chars()
-        .map(|c| {
-            if c.is_control() {
-                c.escape_unicode().to_string()
-            } else {
-                c.to_string()
-            }
-        })
-        .collect()
+    if !s.chars().any(char::is_control) {
+        return s.to_owned();
+    }
+    use std::fmt::Write;
+    let mut out = String::with_capacity(s.len());
+    for c in s.chars() {
+        if c.is_control() {
+            let _ = write!(out, "{}", c.escape_unicode());
+        } else {
+            out.push(c);
+        }
+    }
+    out
 }
 
 /// `clean`, then a backslash before every character Markdown treats as syntax.
 fn md(s: &str) -> String {
-    clean(s)
-        .chars()
-        .flat_map(|c| {
-            let syntax = "\\`*_[]<>#|~!&".contains(c);
-            syntax.then_some('\\').into_iter().chain([c])
-        })
-        .collect()
+    let cleaned = clean(s);
+    if !cleaned.chars().any(|c| "\\`*_[]<>#|~!&".contains(c)) {
+        return cleaned;
+    }
+    let mut out = String::with_capacity(cleaned.len());
+    for c in cleaned.chars() {
+        if "\\`*_[]<>#|~!&".contains(c) {
+            out.push('\\');
+        }
+        out.push(c);
+    }
+    out
 }
 
 /// JSON for a terminal: serde_json escapes only C0 controls, so DEL and the
 /// C1 range (U+009B is a CSI escape) are escaped here. They occur only inside
 /// strings, so the JSON stays valid and decodes to the same text.
 pub fn json(s: &str) -> String {
-    s.chars()
-        .map(|c| match c {
-            '\u{7f}'..='\u{9f}' => format!("\\u{:04x}", u32::from(c)),
-            _ => c.to_string(),
-        })
-        .collect()
+    if !s.chars().any(|c| matches!(c, '\u{7f}'..='\u{9f}')) {
+        return s.to_owned();
+    }
+    use std::fmt::Write;
+    let mut out = String::with_capacity(s.len());
+    for c in s.chars() {
+        match c {
+            '\u{7f}'..='\u{9f}' => {
+                let _ = write!(out, "\\u{:04x}", u32::from(c));
+            }
+            _ => out.push(c),
+        }
+    }
+    out
+}
+
+/// Widest cell character count per column across `rows`, at least `min_widths`.
+pub fn column_widths(cols: usize, rows: &[Vec<String>], min_widths: &[usize]) -> Vec<usize> {
+    let mut widths: Vec<usize> = (0..cols)
+        .map(|c| min_widths.get(c).copied().unwrap_or(0))
+        .collect();
+    for row in rows {
+        for (w, cell) in widths.iter_mut().zip(row) {
+            *w = (*w).max(cell.chars().count());
+        }
+    }
+    widths
 }
 
 pub fn text(blocks: &[Block]) -> String {
@@ -79,9 +109,7 @@ pub fn text(blocks: &[Block]) -> String {
                     .chain(rows)
                     .map(|r| r.iter().map(|c| clean(c)).collect())
                     .collect();
-                let widths: Vec<usize> = (0..head.len())
-                    .map(|c| all.iter().map(|r| r[c].chars().count()).max().unwrap_or(0))
-                    .collect();
+                let widths = column_widths(head.len(), &all, &[]);
                 for row in all {
                     let cells: Vec<String> = row
                         .iter()
