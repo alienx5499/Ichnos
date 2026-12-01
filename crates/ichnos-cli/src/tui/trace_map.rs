@@ -59,10 +59,9 @@ pub(super) fn nearest(columns: &[Option<usize>], x: usize) -> Option<usize> {
 /// the trace mapped onto `width` columns.
 fn spans(app: &App, width: u16) -> (Vec<(u64, u64)>, Scale) {
     let s = &app.summary;
-    let spans = app
-        .visible()
-        .iter()
-        .map(|&k| (s.inversions[k].start_ns, s.inversions[k].duration_ns))
+    let spans = (0..app.rows())
+        .filter_map(|r| app.visible_at(r))
+        .map(|k| (s.inversions[k].start_ns, s.inversions[k].duration_ns))
         .collect();
     let scale = Scale {
         from: s.trace.start_ns,

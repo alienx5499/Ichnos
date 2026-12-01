@@ -85,6 +85,8 @@ pub struct App {
     pub zoom: i8,
     /// The `/` filter text; Inversions and Threads show the rows holding it.
     pub filter: String,
+    /// Cached summary indices matching `filter` when `filter` is non-empty.
+    pub(super) filtered: Vec<usize>,
     /// Table rows on screen, the step of PageUp and PageDown; the event
     /// loop sets it from the terminal size.
     pub page: usize,
@@ -106,6 +108,7 @@ impl App {
             overlay: Overlay::None,
             zoom: 0,
             filter: String::new(),
+            filtered: Vec::new(),
             page: 1,
             quit: false,
         }
@@ -149,7 +152,11 @@ impl App {
     }
 
     pub fn rows(&self) -> usize {
-        self.visible().len()
+        if self.is_filtered() {
+            self.filtered.len()
+        } else {
+            self.raw_rows()
+        }
     }
 
     /// Opens `tab` at its first row, as a click on its title does.
@@ -160,6 +167,7 @@ impl App {
             pane: Pane::Table,
             overlay: Overlay::None,
             filter: String::new(),
+            filtered: Vec::new(),
             ..self
         }
     }

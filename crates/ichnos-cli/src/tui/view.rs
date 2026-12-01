@@ -17,7 +17,7 @@
 
 use super::app::{App, Overlay, Pane, Tab};
 use super::{help, layout, tabs, timeline};
-use crate::doc::clean;
+use crate::doc::{clean, column_widths};
 use ichnos_core::Lane;
 use ratatui::layout::{Constraint, Margin, Rect};
 use ratatui::style::{Color, Modifier, Style};
@@ -90,17 +90,42 @@ pub(super) fn grid(
     rows: Vec<Vec<String>>,
     row: usize,
 ) {
-    let rows: Vec<Vec<String>> = rows
-        .iter()
-        .map(|r| r.iter().map(|c| clean(c)).collect())
-        .collect();
-    let widths: Vec<Constraint> = (0..header.len())
-        .map(|c| {
-            let widest = rows.iter().map(|r| r[c].chars().count()).max().unwrap_or(0);
-            Constraint::Length(widest.max(header[c].len()) as u16)
-        })
-        .collect();
     let total = rows.len();
+    let mut rows = rows;
+    grid_window(frame, area, title, header, total, row, |range| {
+        rows.drain(range).collect()
+    });
+}
+
+/// Like [`grid`], but requests only the visible viewport slice `start..end`
+/// so large tables avoid formatting and sanitizing off-screen rows.
+pub(super) fn grid_window(
+    frame: &mut Frame,
+    area: Rect,
+    title: &str,
+    header: &[&str],
+    total: usize,
+    row: usize,
+    build_rows: impl FnOnce(std::ops::Range<usize>) -> Vec<Vec<String>>,
+) {
+    let visible = layout::visible_rows(area);
+    let start = if visible == 0 || total == 0 {
+        0
+    } else {
+        row.min(total - 1)
+            .saturating_sub(visible - 1)
+            .min(total.saturating_sub(visible))
+    };
+    let end = (start + visible).min(total);
+    let rows: Vec<Vec<String>> = build_rows(start..end)
+        .into_iter()
+        .map(|r| r.into_iter().map(|c| clean(&c)).collect())
+        .collect();
+    let header_widths: Vec<usize> = header.iter().map(|h| h.chars().count()).collect();
+    let widths: Vec<Constraint> = column_widths(header.len(), &rows, &header_widths)
+        .into_iter()
+        .map(|w| Constraint::Length(w as u16))
+        .collect();
     let body = rows.into_iter().map(|r| {
         let style = match r.first().map(String::as_str) {
             Some("FAIL") => Style::new().fg(Color::Red),
@@ -112,9 +137,10 @@ pub(super) fn grid(
         .header(Row::new(header.to_vec()).style(Style::new().add_modifier(Modifier::BOLD)))
         .block(Block::bordered().title(format!(" {} ", clean(title))))
         .row_highlight_style(Style::new().add_modifier(Modifier::REVERSED));
-    let mut state = TableState::default().with_selected(Some(row));
+    let selected = (start < end && row >= start && row < end).then_some(row - start);
+    let mut state = TableState::default().with_selected(selected);
     frame.render_stateful_widget(table, area, &mut state);
-    if total > layout::visible_rows(area) {
+    if total > visible {
         let mut bar = ScrollbarState::new(total).position(row);
         frame.render_stateful_widget(
             Scrollbar::new(ScrollbarOrientation::VerticalRight),

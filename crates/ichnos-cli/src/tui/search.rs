@@ -17,9 +17,10 @@
 
 use super::app::{App, Overlay, Pane, Tab};
 use crate::units::hex;
-use ichnos_core::{Inversion, Summary, ThreadPrio};
+use ichnos_core::{Inversion, Summary};
 use ratatui::crossterm::event::KeyCode;
 use std::collections::HashMap;
+use std::fmt::Write as _;
 
 impl App {
     /// Whether the current tab has the `/` filter.
@@ -27,22 +28,61 @@ impl App {
         matches!(self.tab, Tab::Inversions | Tab::Threads) && self.pane != Pane::Timeline
     }
 
+    /// Whether a non-empty filter is active on a searchable tab.
+    pub(super) fn is_filtered(&self) -> bool {
+        !self.filter.is_empty() && matches!(self.tab, Tab::Inversions | Tab::Threads)
+    }
+
+    /// Unfiltered row count of the current tab.
+    pub(super) fn raw_rows(&self) -> usize {
+        match self.tab {
+            Tab::Inversions => self.summary.inversions.len(),
+            Tab::Threads => self.summary.threads.len(),
+            Tab::Latency => self.latency().len(),
+            Tab::Gate => self.gate.as_ref().map_or(0, Vec::len),
+        }
+    }
+
+    /// The summary index of the visible row at `pos`, in O(1).
+    pub(super) fn visible_at(&self, pos: usize) -> Option<usize> {
+        if self.is_filtered() {
+            self.filtered.get(pos).copied()
+        } else {
+            (pos < self.raw_rows()).then_some(pos)
+        }
+    }
+
     /// The summary index of each row the current tab shows, in order.
+    #[cfg(test)]
     pub fn visible(&self) -> Vec<usize> {
+        if self.is_filtered() {
+            self.filtered.clone()
+        } else {
+            (0..self.raw_rows()).collect()
+        }
+    }
+
+    /// Recomputes `filtered` from `filter` when `filter` changes.
+    fn compute_filtered(&self) -> Vec<usize> {
         let s = &self.summary;
         let needle = self.filter.to_lowercase();
+        let mut scratch = String::with_capacity(128);
         match self.tab {
             Tab::Inversions => {
                 let names = names(s);
-                let keep = |i: &Inversion| matches(&inversion_fields(i, &names), &needle);
-                keep_where(&s.inversions, keep)
+                keep_where(&s.inversions, |i| {
+                    scratch.clear();
+                    write_inversion_fields(i, &names, &mut scratch);
+                    contains_ci(&scratch, &needle)
+                })
             }
             Tab::Threads => keep_where(&s.threads, |t| {
-                let name = t.name.clone().unwrap_or_default();
-                matches(&[name, t.tid.to_string(), t.pid.to_string()], &needle)
+                scratch.clear();
+                let name = t.name.as_deref().unwrap_or_default();
+                let _ = write!(scratch, "{name}\0{}\0{}", t.tid, t.pid);
+                contains_ci(&scratch, &needle)
             }),
-            Tab::Latency => (0..self.latency().len()).collect(),
-            Tab::Gate => (0..self.gate.as_ref().map_or(0, Vec::len)).collect(),
+            Tab::Latency | Tab::Gate => Vec::new(),
         }
     }
 
@@ -51,7 +91,7 @@ impl App {
         if self.tab != Tab::Inversions {
             return None;
         }
-        let index = *self.visible().get(self.row)?;
+        let index = self.visible_at(self.row)?;
         Some((index, &self.summary.inversions[index]))
     }
 
@@ -60,7 +100,7 @@ impl App {
         if self.filter.is_empty() && self.overlay != Overlay::Filter {
             return String::new();
         }
-        let shown = self.visible().len();
+        let shown = self.rows();
         format!(", filter \"{}\": {shown} of {total}", self.filter)
     }
 
@@ -72,8 +112,16 @@ impl App {
             KeyCode::Esc => return self.cleared(),
             KeyCode::Backspace => {
                 self.filter.pop();
+                self.filtered = if self.filter.is_empty() {
+                    Vec::new()
+                } else {
+                    self.compute_filtered()
+                };
             }
-            KeyCode::Char(c) => self.filter.push(c),
+            KeyCode::Char(c) => {
+                self.filter.push(c);
+                self.filtered = self.compute_filtered();
+            }
             _ => return self,
         }
         Self { row: 0, ..self }
@@ -82,9 +130,10 @@ impl App {
     /// No filter, the input closed and the same row still selected: with
     /// every row shown, its summary index is its row.
     pub(super) fn cleared(self) -> Self {
-        let row = self.visible().get(self.row).copied().unwrap_or(0);
+        let row = self.visible_at(self.row).unwrap_or(0);
         Self {
             filter: String::new(),
+            filtered: Vec::new(),
             overlay: Overlay::None,
             row,
             ..self
@@ -92,7 +141,7 @@ impl App {
     }
 }
 
-fn keep_where<T>(items: &[T], keep: impl Fn(&T) -> bool) -> Vec<usize> {
+fn keep_where<T>(items: &[T], mut keep: impl FnMut(&T) -> bool) -> Vec<usize> {
     (0..items.len()).filter(|&k| keep(&items[k])).collect()
 }
 
@@ -104,22 +153,31 @@ fn names(s: &Summary) -> HashMap<(u32, u32), &str> {
         .collect()
 }
 
-/// What the filter looks in: the mutex as the table shows it, and each
-/// thread's tid, pid and name.
-fn inversion_fields(i: &Inversion, names: &HashMap<(u32, u32), &str>) -> Vec<String> {
+/// Writes an inversion's searchable fields (mutex hex, and each thread's tid,
+/// pid, and name) into `out`, NUL-separated so matches do not cross fields.
+fn write_inversion_fields(i: &Inversion, names: &HashMap<(u32, u32), &str>, out: &mut String) {
+    let _ = write!(out, "{}", hex(i.sync_p));
     let threads = [Some(i.waiter), Some(i.owner), i.chain_end, Some(i.medium)];
-    let thread = |t: ThreadPrio| {
+    for t in threads.into_iter().flatten() {
         let name = names.get(&(t.pid, t.tid)).copied().unwrap_or_default();
-        [t.tid.to_string(), t.pid.to_string(), name.to_string()]
-    };
-    let mut fields = vec![hex(i.sync_p)];
-    fields.extend(threads.into_iter().flatten().flat_map(thread));
-    fields
+        let _ = write!(out, "\0{}\0{}\0{name}", t.tid, t.pid);
+    }
 }
 
-/// Whether any field holds `needle` (already lower case), ignoring case.
-fn matches(fields: &[String], needle: &str) -> bool {
-    needle.is_empty() || fields.iter().any(|f| f.to_lowercase().contains(needle))
+/// Whether `haystack` holds `needle` (already lower case), ignoring case.
+/// Uses zero-allocation byte matching when both sides are ASCII.
+fn contains_ci(haystack: &str, needle: &str) -> bool {
+    if needle.is_empty() {
+        return true;
+    }
+    if haystack.is_ascii() && needle.is_ascii() {
+        let n = needle.as_bytes();
+        return haystack
+            .as_bytes()
+            .windows(n.len())
+            .any(|w| w.eq_ignore_ascii_case(n));
+    }
+    haystack.to_lowercase().contains(needle)
 }
 
 #[cfg(test)]

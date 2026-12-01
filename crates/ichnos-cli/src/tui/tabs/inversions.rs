@@ -17,7 +17,7 @@
 use crate::report::{inversion_row, totals_title, INVERSIONS, INVERSION_HEADER};
 use crate::tui::app::{App, Pane};
 use crate::tui::layout::inversion_areas;
-use crate::tui::view::grid;
+use crate::tui::view::grid_window;
 use crate::tui::{timeline, trace_map};
 use ratatui::layout::Rect;
 use ratatui::widgets::{Block, Paragraph, Wrap};
@@ -38,18 +38,20 @@ pub fn draw(frame: &mut Frame, area: Rect, app: &App) {
     let s = &app.summary;
     let title =
         totals_title(INVERSIONS, &s.inversion_totals) + &app.filter_note(s.inversions.len());
-    let rows = app
-        .visible()
-        .into_iter()
-        .map(|k| inversion_row(s, &s.inversions[k]));
     let (table_area, map_area, detail_area) = inversion_areas(area, app);
-    grid(
+    grid_window(
         frame,
         table_area,
         &title,
         &INVERSION_HEADER,
-        rows.collect(),
+        app.rows(),
         app.row,
+        |range| {
+            range
+                .filter_map(|pos| app.visible_at(pos))
+                .map(|k| inversion_row(s, &s.inversions[k]))
+                .collect()
+        },
     );
     if let Some(map_area) = map_area {
         trace_map::draw(frame, map_area, app);

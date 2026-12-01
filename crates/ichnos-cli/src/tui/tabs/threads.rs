@@ -15,7 +15,7 @@
 //! The Threads tab: every thread in scope with its wakeup latency.
 
 use crate::tui::app::App;
-use crate::tui::view::grid;
+use crate::tui::view::grid_window;
 use crate::units::ns;
 use ratatui::layout::Rect;
 use ratatui::Frame;
@@ -23,18 +23,7 @@ use ratatui::Frame;
 pub fn draw(frame: &mut Frame, area: Rect, app: &App) {
     let opt = |v: Option<u32>| v.map_or("-".into(), |v| v.to_string());
     let threads = &app.summary.threads;
-    let rows = app.visible().into_iter().map(|k| {
-        let t = &threads[k];
-        vec![
-            t.pid.to_string(),
-            t.tid.to_string(),
-            t.name.clone().unwrap_or_default(),
-            opt(t.priority),
-            opt(t.policy),
-            t.wakeup.as_ref().map_or("-".into(), |w| ns(w.p50_ns)),
-            t.wakeup.as_ref().map_or("-".into(), |w| ns(w.max_ns)),
-        ]
-    });
+    let total = app.rows();
     let title = format!("Threads: {}", threads.len()) + &app.filter_note(threads.len());
     let header = [
         "pid",
@@ -45,5 +34,21 @@ pub fn draw(frame: &mut Frame, area: Rect, app: &App) {
         "wakeup p50",
         "wakeup max",
     ];
-    grid(frame, area, &title, &header, rows.collect(), app.row);
+    grid_window(frame, area, &title, &header, total, app.row, |range| {
+        range
+            .filter_map(|pos| app.visible_at(pos))
+            .map(|k| {
+                let t = &threads[k];
+                vec![
+                    t.pid.to_string(),
+                    t.tid.to_string(),
+                    t.name.clone().unwrap_or_default(),
+                    opt(t.priority),
+                    opt(t.policy),
+                    t.wakeup.as_ref().map_or("-".into(), |w| ns(w.p50_ns)),
+                    t.wakeup.as_ref().map_or("-".into(), |w| ns(w.max_ns)),
+                ]
+            })
+            .collect()
+    });
 }
