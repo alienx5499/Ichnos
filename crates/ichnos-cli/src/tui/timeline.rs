@@ -16,7 +16,7 @@
 //! states drawn across the window, over a time axis marking the inversion.
 
 use super::app::App;
-use super::scale::{runs, Cell, Scale};
+use super::scale::{Cell, Scale};
 use crate::describe::{chain_suffix, thread};
 use crate::doc::clean;
 use crate::units::ns;
@@ -210,7 +210,7 @@ fn lane_rows(
 fn row(label: Span<'static>, cells: Vec<Cell>) -> Line<'static> {
     let mut spans = vec![label];
     // one span per run of equal style keeps the buffer writes few
-    for chunk in runs(&cells, |a, b| a.1 == b.1) {
+    for chunk in cells.chunk_by(|a, b| a.1 == b.1) {
         spans.push(Span::styled(
             chunk.iter().map(|c| c.0).collect::<String>(),
             chunk[0].1,

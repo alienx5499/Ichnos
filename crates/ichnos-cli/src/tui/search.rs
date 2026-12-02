@@ -64,26 +64,15 @@ impl App {
 
     /// Recomputes `filtered` from `filter` when `filter` changes.
     fn compute_filtered(&self) -> Vec<usize> {
-        let s = &self.summary;
         let needle = self.filter.to_lowercase();
-        let mut scratch = String::with_capacity(128);
-        match self.tab {
-            Tab::Inversions => {
-                let names = names(s);
-                keep_where(&s.inversions, |i| {
-                    scratch.clear();
-                    write_inversion_fields(i, &names, &mut scratch);
-                    contains_ci(&scratch, &needle)
-                })
-            }
-            Tab::Threads => keep_where(&s.threads, |t| {
-                scratch.clear();
-                let name = t.name.as_deref().unwrap_or_default();
-                let _ = write!(scratch, "{name}\0{}\0{}", t.tid, t.pid);
-                contains_ci(&scratch, &needle)
-            }),
-            Tab::Latency | Tab::Gate => Vec::new(),
-        }
+        let rows = match self.tab {
+            Tab::Inversions => &self.search.inversions,
+            Tab::Threads => &self.search.threads,
+            Tab::Latency | Tab::Gate => return Vec::new(),
+        };
+        (0..rows.len())
+            .filter(|&k| contains_ci(&rows[k], &needle))
+            .collect()
     }
 
     /// The selected inversion with its summary index.
@@ -141,8 +130,31 @@ impl App {
     }
 }
 
-fn keep_where<T>(items: &[T], mut keep: impl FnMut(&T) -> bool) -> Vec<usize> {
-    (0..items.len()).filter(|&k| keep(&items[k])).collect()
+/// Each row's searchable fields, NUL-separated so matches do not cross
+/// fields. Built once: the summary does not change while the viewer runs.
+#[derive(Debug, Default)]
+pub(super) struct SearchText {
+    inversions: Vec<String>,
+    threads: Vec<String>,
+}
+
+impl SearchText {
+    pub(super) fn new(s: &Summary) -> Self {
+        let names = names(s);
+        let inversions = s.inversions.iter().map(|i| {
+            let mut out = String::with_capacity(128);
+            write_inversion_fields(i, &names, &mut out);
+            out
+        });
+        let threads = s.threads.iter().map(|t| {
+            let name = t.name.as_deref().unwrap_or_default();
+            format!("{name}\0{}\0{}", t.tid, t.pid)
+        });
+        Self {
+            inversions: inversions.collect(),
+            threads: threads.collect(),
+        }
+    }
 }
 
 /// Thread names by pid and tid; inversions carry only the ids.
@@ -154,7 +166,7 @@ fn names(s: &Summary) -> HashMap<(u32, u32), &str> {
 }
 
 /// Writes an inversion's searchable fields (mutex hex, and each thread's tid,
-/// pid, and name) into `out`, NUL-separated so matches do not cross fields.
+/// pid, and name) into `out`.
 fn write_inversion_fields(i: &Inversion, names: &HashMap<(u32, u32), &str>, out: &mut String) {
     let _ = write!(out, "{}", hex(i.sync_p));
     let threads = [Some(i.waiter), Some(i.owner), i.chain_end, Some(i.medium)];

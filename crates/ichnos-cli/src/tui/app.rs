@@ -14,7 +14,9 @@
 
 //! Viewer state and key handling, without a terminal.
 
+use super::search::SearchText;
 use super::timeline::Role;
+use super::trace_map::MapCache;
 use crate::describe::marker_stats;
 use crate::gate::Line;
 use ichnos_core::{Stats, Summary, ThreadPrio};
@@ -73,6 +75,7 @@ pub enum Overlay {
 pub struct App {
     /// The trace path, shown in the header.
     pub title: String,
+    /// Set once by `new`, which builds the search text from it.
     pub summary: Summary,
     /// Gate checks when a baseline or a second trace was given.
     pub gate: Option<Vec<Line>>,
@@ -87,6 +90,8 @@ pub struct App {
     pub filter: String,
     /// Cached summary indices matching `filter` when `filter` is non-empty.
     pub(super) filtered: Vec<usize>,
+    pub(super) search: SearchText,
+    pub(super) map: MapCache,
     /// Table rows on screen, the step of PageUp and PageDown; the event
     /// loop sets it from the terminal size.
     pub page: usize,
@@ -100,6 +105,8 @@ impl App {
     pub fn new(title: String, summary: Summary, gate: Option<Vec<Line>>) -> Self {
         Self {
             title,
+            search: SearchText::new(&summary),
+            map: MapCache::default(),
             summary,
             gate,
             tab: Tab::Inversions,

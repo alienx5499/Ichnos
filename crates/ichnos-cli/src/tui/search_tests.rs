@@ -22,13 +22,18 @@ use ichnos_core::ThreadSummary;
 /// Inversions 2, 5 and 9 are on mutex 0xabc123; 9's medium is tid 77,
 /// a thread named `Logger`.
 pub fn mixed() -> App {
-    let mut app = bad();
+    let App {
+        title,
+        mut summary,
+        gate,
+        ..
+    } = bad();
     for k in [2, 5, 9] {
-        app.summary.inversions[k].sync_p = 0xabc123;
+        summary.inversions[k].sync_p = 0xabc123;
     }
-    app.summary.inversions[9].medium.tid = 77;
-    let pid = app.summary.inversions[9].medium.pid;
-    app.summary.threads.push(ThreadSummary {
+    summary.inversions[9].medium.tid = 77;
+    let pid = summary.inversions[9].medium.pid;
+    summary.threads.push(ThreadSummary {
         pid,
         tid: 77,
         name: Some("Logger".into()),
@@ -36,7 +41,8 @@ pub fn mixed() -> App {
         policy: None,
         wakeup: None,
     });
-    app
+    // `new` builds the search text from the summary
+    App::new(title, summary, gate)
 }
 
 pub fn typed(app: App, text: &str) -> App {

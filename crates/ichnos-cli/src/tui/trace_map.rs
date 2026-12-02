@@ -16,8 +16,8 @@
 //! the whole trace, placed where an inversion started and as tall as its
 //! duration against the worst one. The selected inversion is orange.
 
-use super::app::App;
-use super::scale::{runs, Cell, Scale};
+use super::app::{App, Tab};
+use super::scale::{Cell, Scale};
 use super::timeline::ORANGE;
 use crate::units::ns;
 use ratatui::layout::Rect;
@@ -25,6 +25,7 @@ use ratatui::style::{Color, Style};
 use ratatui::text::{Line, Span};
 use ratatui::widgets::{Block, Paragraph};
 use ratatui::Frame;
+use std::cell::RefCell;
 
 /// The map's rows: borders, the bars and the time labels.
 pub(super) const HEIGHT: u16 = BARS + 3;
@@ -56,19 +57,60 @@ pub(super) fn nearest(columns: &[Option<usize>], x: usize) -> Option<usize> {
 }
 
 /// The shown inversions as `(start_ns, duration_ns)`, in row order, and
-/// the trace mapped onto `width` columns.
-fn spans(app: &App, width: u16) -> (Vec<(u64, u64)>, Scale) {
-    let s = &app.summary;
-    let spans = (0..app.rows())
-        .filter_map(|r| app.visible_at(r))
-        .map(|k| (s.inversions[k].start_ns, s.inversions[k].duration_ns))
-        .collect();
-    let scale = Scale {
-        from: s.trace.start_ns,
-        to: s.trace.end_ns,
+/// the longest per column, for one tab, filter and width.
+#[derive(Debug)]
+struct Columns {
+    tab: Tab,
+    filter: String,
+    width: u16,
+    spans: Vec<(u64, u64)>,
+    columns: Vec<Option<usize>>,
+}
+
+/// The last [`Columns`], kept between draws: the map redraws on every key
+/// and click, and only a filter, tab or width change moves its bars.
+#[derive(Debug, Default)]
+pub(super) struct MapCache(RefCell<Option<Columns>>);
+
+/// The trace mapped onto `width` columns.
+fn scale(app: &App, width: u16) -> Scale {
+    Scale {
+        from: app.summary.trace.start_ns,
+        to: app.summary.trace.end_ns,
         width: usize::from(width).max(1),
+    }
+}
+
+/// Runs `f` on the shown spans and their columns at `width`, built only
+/// when the cached ones were for another tab, filter or width.
+fn with_columns<R>(
+    app: &App,
+    width: u16,
+    f: impl FnOnce(&[(u64, u64)], &[Option<usize>], Scale) -> R,
+) -> R {
+    let scale = scale(app, width);
+    let mut cache = app.map.0.borrow_mut();
+    let fresh = |c: &Columns| c.tab == app.tab && c.width == width && c.filter == app.filter;
+    let cached = match cache.take() {
+        Some(c) if fresh(&c) => c,
+        _ => {
+            let s = &app.summary;
+            let spans: Vec<(u64, u64)> = (0..app.rows())
+                .filter_map(|r| app.visible_at(r))
+                .map(|k| (s.inversions[k].start_ns, s.inversions[k].duration_ns))
+                .collect();
+            Columns {
+                tab: app.tab,
+                filter: app.filter.clone(),
+                width,
+                columns: bucket(&spans, scale),
+                spans,
+            }
+        }
     };
-    (spans, scale)
+    let out = f(&cached.spans, &cached.columns, scale);
+    *cache = Some(cached);
+    out
 }
 
 /// The row to select for a click at column `x` on the map drawn in `area`.
@@ -77,26 +119,41 @@ pub(super) fn click(app: &App, area: Rect, x: u16) -> Option<usize> {
     if !(inner.left()..inner.right()).contains(&x) {
         return None;
     }
-    let (spans, scale) = spans(app, inner.width);
-    nearest(&bucket(&spans, scale), usize::from(x - inner.x))
+    with_columns(app, inner.width, |_, columns, _| {
+        nearest(columns, usize::from(x - inner.x))
+    })
 }
 
 pub(super) fn draw(frame: &mut Frame, area: Rect, app: &App) {
     let block = Block::bordered().title(" Trace map: start and duration (click selects) ");
     let inner = block.inner(area);
     frame.render_widget(block, area);
-    let (spans, scale) = spans(app, inner.width);
-    let mut columns = bucket(&spans, scale);
-    // the selected one shows even when a longer one starts in its column
+    let mut lines = with_columns(app, inner.width, |spans, columns, scale| {
+        bar_rows(app, spans, columns, scale)
+    });
+    lines.push(labels(app, inner.width));
+    frame.render_widget(Paragraph::new(lines), inner);
+}
+
+/// The bar rows, the selected inversion orange in its column even when a
+/// longer one starts there.
+fn bar_rows(
+    app: &App,
+    spans: &[(u64, u64)],
+    columns: &[Option<usize>],
+    scale: Scale,
+) -> Vec<Line<'static>> {
     let selected = spans.get(app.row).map(|&(start, _)| scale.col(start));
-    if let Some(c) = selected {
-        columns[c] = Some(app.row);
-    }
     let worst = app.summary.inversions.iter().map(|i| i.duration_ns).max();
     let eighths = |k: usize| level(spans[k].1, worst.unwrap_or(1));
-    let mut lines: Vec<Line> = (0..BARS)
+    (0..BARS)
         .map(|y| {
-            let cells = columns.iter().enumerate().map(|(c, k)| {
+            let cells = columns.iter().enumerate().map(|(c, &k)| {
+                let k = if Some(c) == selected {
+                    Some(app.row)
+                } else {
+                    k
+                };
                 let fill = k.map_or(0, |k| eighths(k).saturating_sub((BARS - 1 - y) * 8));
                 let color = if Some(c) == selected {
                     ORANGE
@@ -107,9 +164,7 @@ pub(super) fn draw(frame: &mut Frame, area: Rect, app: &App) {
             });
             line(&cells.collect::<Vec<Cell>>())
         })
-        .collect();
-    lines.push(labels(app, inner.width));
-    frame.render_widget(Paragraph::new(lines), inner);
+        .collect()
 }
 
 /// Eighths of the bar rows `duration` fills, at least one.
@@ -120,8 +175,8 @@ fn level(duration: u64, worst: u64) -> u16 {
 }
 
 fn line(cells: &[Cell]) -> Line<'static> {
-    let spans = runs(cells, |a, b| a.1 == b.1)
-        .into_iter()
+    let spans = cells
+        .chunk_by(|a, b| a.1 == b.1)
         .map(|run| Span::styled(run.iter().map(|c| c.0).collect::<String>(), run[0].1));
     Line::from(spans.collect::<Vec<_>>())
 }

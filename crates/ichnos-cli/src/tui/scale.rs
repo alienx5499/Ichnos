@@ -93,7 +93,7 @@ impl Scale {
         }
         let dim = Style::new().fg(Color::DarkGray);
         let mut x = 0;
-        for run in runs(states, |a, b| a == b) {
+        for run in states.chunk_by(|a, b| a == b) {
             if let Some(state) = run[0] {
                 let name = state.name().to_lowercase();
                 if run.len() > name.len() {
@@ -142,20 +142,6 @@ impl Scale {
         }
         (line, labels)
     }
-}
-
-/// `items` cut into runs of neighbours that `same` holds for; slice
-/// `chunk_by` needs Rust 1.77, above this crate's minimum.
-pub(super) fn runs<T>(items: &[T], same: impl Fn(&T, &T) -> bool) -> Vec<&[T]> {
-    let mut out = Vec::new();
-    let mut start = 0;
-    for i in 1..=items.len() {
-        if i == items.len() || !same(&items[i - 1], &items[i]) {
-            out.push(&items[start..i]);
-            start = i;
-        }
-    }
-    out
 }
 
 /// Writes `text` from column `x` when it fits and the cells are blank or
@@ -219,16 +205,10 @@ mod tests {
     }
 
     #[test]
-    fn ticks_and_runs() {
+    fn ticks() {
         assert_eq!(tick_step(1), 1_000);
         assert_eq!(tick_step(3_000_000), 5_000_000);
         assert_eq!(tick_step(5_000_001), 10_000_000);
-        let lens: Vec<usize> = runs(&[1, 1, 2, 3, 3, 3], |a, b| a == b)
-            .iter()
-            .map(|r| r.len())
-            .collect();
-        assert_eq!(lens, [2, 1, 3]);
-        assert!(runs(&[0u8; 0], |a, b| a == b).is_empty());
     }
 
     #[test]

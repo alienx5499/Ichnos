@@ -101,7 +101,7 @@ fn map_draws_every_inversion_and_highlights_the_selected_one() {
     let (filled, orange) = bars(&buffer, map);
     // 16 inversions; a few start in the same column at this width
     assert!((12..=16).contains(&filled.len()), "{filled:?}\n{out}");
-    let (spans, scale) = spans(&app, map.width - 2);
+    let (spans, scale) = with_columns(&app, map.width - 2, |s, _, scale| (s.to_vec(), scale));
     let x = map.x + 1 + scale.col(spans[2].0) as u16;
     assert_eq!(orange, [x], "{out}");
     // the worst inversions reach the top row
@@ -126,7 +126,7 @@ fn click_at(app: App, x: u16, y: u16) -> App {
 fn click_selects_the_nearest_inversion() {
     let app = bad();
     let map = map_of(&app, 120, 32);
-    let (spans, scale) = spans(&app, map.width - 2);
+    let (spans, scale) = with_columns(&app, map.width - 2, |s, _, scale| (s.to_vec(), scale));
     let x = |k: usize| map.x + 1 + scale.col(spans[k].0) as u16;
     // on the last inversion's bar, and just right of it in empty columns
     assert_eq!(click_at(bad(), x(15), map.y + 2).row, 15);
@@ -167,7 +167,7 @@ fn filter_leaves_only_matching_inversions_on_the_map() {
     let (filled, orange) = bars(&buffer, map);
     assert_eq!(filled.len(), 3, "{out}");
     // the second match is inversion 5
-    let (_, scale) = spans(&app, map.width - 2);
+    let scale = scale(&app, map.width - 2);
     let start = app.summary.inversions[5].start_ns;
     assert_eq!(orange, [map.x + 1 + scale.col(start) as u16], "{out}");
     // a click on the map selects among the matches
@@ -213,4 +213,16 @@ fn frames_at_two_sizes() {
     }
     let filtered = typed(mixed(), "abc").key(KeyCode::Enter);
     eprintln!("{}", text(&render(&filtered, None, 100, 30)));
+}
+
+#[test]
+fn cached_columns_follow_the_filter_and_the_width() {
+    let app = mixed();
+    let all = with_columns(&app, 80, |spans, _, _| spans.len());
+    assert_eq!(all, 16);
+    let app = typed(app, "abc");
+    assert_eq!(with_columns(&app, 80, |spans, _, _| spans.len()), 3);
+    assert_eq!(with_columns(&app, 40, |_, columns, _| columns.len()), 40);
+    let app = app.key(KeyCode::Esc);
+    assert_eq!(with_columns(&app, 40, |spans, _, _| spans.len()), all);
 }
