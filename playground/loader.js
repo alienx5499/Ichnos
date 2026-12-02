@@ -128,12 +128,13 @@ function markIntroSeen() {
 // finished logo still, for the same hold.
 export function intro(ready) {
   if (hasSeenIntro()) return;
-  markIntroSeen();
   const overlay = mount("Loading ichnos…");
   const pre = overlay.querySelector("pre");
   let stop = () => {};
   const leave = () => fadeOut(overlay, stop);
+  // marked only once it can play, so a failed load shows it again on reload
   ready.then(() => {
+    markIntroSeen();
     stop = animate(pre, () => setTimeout(leave, INTRO_HOLD));
   }, leave);
 }
