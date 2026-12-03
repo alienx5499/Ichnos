@@ -254,7 +254,6 @@ impl IpcFinder {
         if slices.is_empty() {
             return;
         }
-        // each wait sees the slices in CPU order, as before; waits are independent
         for (client, j) in &mut self.judged {
             let Some(server) = self.links.link(*client).and_then(|l| l.server) else {
                 continue;
@@ -265,20 +264,23 @@ impl IpcFinder {
             let Some(&server_cpu) = self.last_cpu.get(&server) else {
                 continue;
             };
-            for p in slices {
-                if p.key == *client
-                    || p.key == server
-                    || p.cpu != server_cpu
-                    || !is_medium(server_now, p.priority, j.client_now)
-                {
-                    continue;
-                }
-                j.server_first.get_or_insert(server_now);
-                let span = j.span.get_or_insert((p.start_ns, p.end_ns));
-                *span = (span.0.min(p.start_ns), span.1.max(p.end_ns));
-                let m = j.mediums.entry(p.key).or_insert((0, p.priority, p.cpu));
-                m.0 += p.end_ns - p.start_ns;
+            // only a run on the server's CPU can keep it off; there is at
+            // most one per CPU and the slices come by CPU
+            let Ok(at) = slices.binary_search_by_key(&server_cpu, |p| p.cpu) else {
+                continue;
+            };
+            let p = &slices[at];
+            if p.key == *client
+                || p.key == server
+                || !is_medium(server_now, p.priority, j.client_now)
+            {
+                continue;
             }
+            j.server_first.get_or_insert(server_now);
+            let span = j.span.get_or_insert((p.start_ns, p.end_ns));
+            *span = (span.0.min(p.start_ns), span.1.max(p.end_ns));
+            let m = j.mediums.entry(p.key).or_insert((0, p.priority, p.cpu));
+            m.0 += p.end_ns - p.start_ns;
         }
     }
 }
