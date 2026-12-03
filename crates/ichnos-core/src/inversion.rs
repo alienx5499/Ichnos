@@ -36,13 +36,13 @@
 //! start to the last's end.
 
 use crate::episode::{Episode, OwnerNow};
+use crate::fast_map::FastMap;
 use crate::runs::{cpu_bit, CpuSet, OpenRuns};
 use crate::sync::Change;
 pub use crate::timeline::ThreadPrio;
 use crate::timeline::{ThreadKey, Timeline, Transition};
 use ichnos_kev::ThreadState;
 use serde::{Deserialize, Serialize};
-use std::collections::HashMap;
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Inversion {
@@ -92,13 +92,13 @@ pub struct Boost {
 pub struct InversionFinder {
     min_duration_ns: u64,
     runs: OpenRuns,
-    episodes: HashMap<ThreadKey, Episode>,
+    episodes: FastMap<ThreadKey, Episode>,
     /// The CPUs each thread has run on so far.
-    cpus: HashMap<ThreadKey, CpuSet>,
+    cpus: FastMap<ThreadKey, CpuSet>,
     /// Reused per event: the priority running on each CPU, and what each
-    /// open wait depends on.
+    /// open wait depends on, in `episodes` order.
     running: Vec<Option<u32>>,
-    owners: Vec<(ThreadKey, OwnerNow)>,
+    owners: Vec<OwnerNow>,
     found: Vec<Inversion>,
     boosts: Vec<Boost>,
 }
@@ -178,17 +178,16 @@ impl InversionFinder {
             self.running.clear();
             self.running.extend(self.runs.priorities());
             let (episodes, cpus, running) = (&self.episodes, &self.cpus, &self.running);
-            self.owners.extend(episodes.iter().map(|(waiter, e)| {
+            self.owners.extend(episodes.values().map(|e| {
                 let end = chain_end(episodes, e);
                 let owner_cpus = cpus.get(&end.owner).copied().unwrap_or(0);
-                (*waiter, end.current_owner(owner_cpus, running))
+                end.current_owner(owner_cpus, running)
             }));
         }
         for p in self.runs.cut(now_ns) {
-            for (waiter, owner) in &self.owners {
-                let Some(e) = self.episodes.get_mut(waiter) else {
-                    continue;
-                };
+            // `episodes` is unchanged since `owners` was built, so its
+            // iteration order still pairs each episode with its owner
+            for (e, owner) in self.episodes.values_mut().zip(&self.owners) {
                 if e.inverted_by(p.key, p.priority, owner) {
                     e.credit(p.key, p.priority, p.cpu, (p.start_ns, p.end_ns), owner);
                 }
@@ -222,7 +221,7 @@ const MAX_CHAIN: usize = 8;
 
 /// The episode whose owner `e`'s wait depends on: `e` itself, or, while its
 /// owner is blocked on another mutex, the last episode of that chain.
-fn chain_end<'a>(episodes: &'a HashMap<ThreadKey, Episode>, mut e: &'a Episode) -> &'a Episode {
+fn chain_end<'a>(episodes: &'a FastMap<ThreadKey, Episode>, mut e: &'a Episode) -> &'a Episode {
     // an owner with an open episode is blocked; the cap also ends a cycle
     // (a deadlock), on a blocked owner, so it is never an inversion
     for _ in 0..MAX_CHAIN {
