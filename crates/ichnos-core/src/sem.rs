@@ -28,12 +28,15 @@
 //! likely holder only when it was the only one seen while that thread ran.
 
 use crate::fast_map::FastMap;
-use crate::runs::{cpu_bit, CpuSet, OpenRuns};
+use crate::runs::{cpu_bit, CpuSet, OpenRuns, Slice};
 use crate::sync::{Change, SyncKind, Wait};
 use crate::timeline::{ThreadKey, ThreadPrio, Transition};
 use ichnos_kev::ThreadState;
+use ready::{Holders, ReadySet};
 use serde::{Deserialize, Serialize};
-use std::collections::BTreeSet;
+
+#[path = "sem_ready.rs"]
+mod ready;
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SemStall {
@@ -62,80 +65,6 @@ struct Open {
     waiter_priority: u32,
     span: Option<(u64, u64)>,
     mediums: FastMap<ThreadKey, Run>,
-}
-
-/// Ready threads of one process, indexed by both thread and priority so
-/// checking for any lower Ready thread is O(1) and iterating below a priority
-/// stops at the threshold.
-#[derive(Debug, Default)]
-struct ReadySet {
-    by_thread: FastMap<ThreadKey, u32>,
-    by_prio: BTreeSet<(u32, ThreadKey)>,
-}
-
-impl ReadySet {
-    fn insert(&mut self, key: ThreadKey, priority: u32) {
-        if let Some(old) = self.by_thread.insert(key, priority) {
-            if old != priority {
-                self.by_prio.remove(&(old, key));
-                self.by_prio.insert((priority, key));
-            }
-        } else {
-            self.by_prio.insert((priority, key));
-        }
-    }
-
-    fn remove(&mut self, key: ThreadKey) {
-        if let Some(old) = self.by_thread.remove(&key) {
-            self.by_prio.remove(&(old, key));
-        }
-    }
-
-    fn min_priority(&self) -> Option<u32> {
-        self.by_prio.first().map(|&(p, _)| p)
-    }
-
-    fn below(&self, priority: u32) -> impl Iterator<Item = (ThreadKey, u32)> + '_ {
-        self.by_prio
-            .range(..(priority, ThreadKey { pid: 0, tid: 0 }))
-            .map(|&(p, k)| (k, p))
-    }
-}
-
-/// Ready lower threads observed while a medium ran: only a single unique
-/// candidate names a `likely_holder`.
-#[derive(Debug, Clone, Copy, Default)]
-enum Holders {
-    #[default]
-    Empty,
-    One(ThreadKey, u32),
-    Multiple,
-}
-
-impl Holders {
-    fn observe_below(&mut self, iter: impl Iterator<Item = (ThreadKey, u32)>) {
-        if matches!(self, Self::Multiple) {
-            return;
-        }
-        for (key, priority) in iter {
-            match *self {
-                Self::Empty => *self = Self::One(key, priority),
-                Self::One(prev, _) if prev == key => *self = Self::One(key, priority),
-                Self::One(_, _) => {
-                    *self = Self::Multiple;
-                    return;
-                }
-                Self::Multiple => return,
-            }
-        }
-    }
-
-    fn likely(self) -> Option<ThreadPrio> {
-        match self {
-            Self::One(k, p) => Some(k.at(p)),
-            Self::Empty | Self::Multiple => None,
-        }
-    }
 }
 
 /// A lower thread's stalling run time within one wait.
@@ -246,7 +175,6 @@ impl SemStallFinder {
         if slices.is_empty() {
             return;
         }
-        // each wait sees the slices in CPU order, as before; waits are independent
         for (pid, waits) in &mut self.open {
             let (Some(&cpus), Some(ready)) = (self.cpus.get(pid), self.ready.get(pid)) else {
                 continue;
@@ -255,30 +183,37 @@ impl SemStallFinder {
                 continue;
             };
             // the slices on this process's CPUs with a lower Ready thread of it
-            let mut stalling = slices
+            let stalling = slices
                 .iter()
-                .filter(|s| cpus & cpu_bit(s.cpu) != 0 && s.priority > min_ready)
-                .peekable();
-            if stalling.peek().is_none() {
-                continue;
-            }
-            for open in waits.values_mut() {
-                for s in stalling
-                    .clone()
-                    .filter(|s| s.priority < open.waiter_priority)
-                {
-                    let span = open.span.get_or_insert((s.start_ns, now_ns));
-                    span.1 = now_ns;
-                    let run = open.mediums.entry(s.key).or_insert_with(|| Run {
-                        priority: s.priority,
-                        cpu: s.cpu,
-                        ns: 0,
-                        holders: Holders::Empty,
-                    });
-                    run.ns += now_ns - s.start_ns;
-                    run.holders.observe_below(ready.below(s.priority));
+                .filter(|s| cpus & cpu_bit(s.cpu) != 0 && s.priority > min_ready);
+            // each wait sees the slices in CPU order; waits are independent
+            for s in stalling {
+                // who is Ready below `s` is the same for every wait it stalls
+                let mut holders = None;
+                for open in waits.values_mut() {
+                    if s.priority < open.waiter_priority {
+                        let seen =
+                            *holders.get_or_insert_with(|| Holders::below(ready, s.priority));
+                        open.stall(s, seen, now_ns);
+                    }
                 }
             }
         }
+    }
+}
+
+impl Open {
+    /// Counts `s`, a stalling slice that ends at `now_ns`, against this wait.
+    fn stall(&mut self, s: &Slice, holders: Holders, now_ns: u64) {
+        let span = self.span.get_or_insert((s.start_ns, now_ns));
+        span.1 = now_ns;
+        let run = self.mediums.entry(s.key).or_insert_with(|| Run {
+            priority: s.priority,
+            cpu: s.cpu,
+            ns: 0,
+            holders: Holders::Empty,
+        });
+        run.ns += now_ns - s.start_ns;
+        run.holders.merge(holders);
     }
 }
