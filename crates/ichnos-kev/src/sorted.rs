@@ -102,6 +102,7 @@ impl<R: Read + Seek> Iterator for SortedReader<R> {
                 }
             }
         }
+        // a scan, not a heap: faster at 2 CPUs (12.8 vs 16.2 ns per event); a heap wins from about 8
         let earliest = self
             .heads
             .iter()
