@@ -100,6 +100,8 @@ pub struct LaneBuilder {
     from_ns: u64,
     to_ns: u64,
     lanes: Vec<Lane>,
+    /// Each key's first lane; a key given twice gets that lane's copy.
+    lane_of: FastMap<ThreadKey, usize>,
     segments: SegmentTracker,
     /// The latest event time read, the first one past the window included:
     /// that event shows the open states lasted to the window end.
@@ -120,9 +122,14 @@ impl LaneBuilder {
         keys: &[ThreadKey],
         segments: SegmentTracker,
     ) -> Self {
+        let mut lane_of = FastMap::default();
+        for (i, &key) in keys.iter().enumerate().rev() {
+            lane_of.insert(key, i);
+        }
         Self {
             from_ns,
             to_ns,
+            lane_of,
             lanes: keys
                 .iter()
                 .map(|&key| Lane {
@@ -156,6 +163,12 @@ impl LaneBuilder {
         for (key, seg) in self.segments.close_open(end) {
             self.add(key, seg);
         }
+        for i in 0..self.lanes.len() {
+            let first = self.lane_of[&self.lanes[i].key];
+            if first != i {
+                self.lanes[i].segments = self.lanes[first].segments.clone();
+            }
+        }
         self.lanes
     }
 
@@ -167,21 +180,23 @@ impl LaneBuilder {
         if end_ns <= start_ns {
             return;
         }
-        for lane in self.lanes.iter_mut().filter(|l| l.key == key) {
-            match lane.segments.last_mut() {
-                Some(last)
-                    if last.end_ns == start_ns
-                        && (last.state, last.priority, last.cpu)
-                            == (seg.state, seg.priority, seg.cpu) =>
-                {
-                    last.end_ns = end_ns;
-                }
-                _ => lane.segments.push(Segment {
-                    start_ns,
-                    end_ns,
-                    ..seg
-                }),
+        let Some(&i) = self.lane_of.get(&key) else {
+            return;
+        };
+        let segments = &mut self.lanes[i].segments;
+        match segments.last_mut() {
+            Some(last)
+                if last.end_ns == start_ns
+                    && (last.state, last.priority, last.cpu)
+                        == (seg.state, seg.priority, seg.cpu) =>
+            {
+                last.end_ns = end_ns;
             }
+            _ => segments.push(Segment {
+                start_ns,
+                end_ns,
+                ..seg
+            }),
         }
     }
 }

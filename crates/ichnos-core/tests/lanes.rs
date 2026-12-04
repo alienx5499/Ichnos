@@ -157,6 +157,26 @@ fn bad_capture_first_inversion_shows_the_three_threads() {
 }
 
 #[test]
+fn a_key_given_twice_gets_the_same_lane_twice_and_unknown_keys_stay_empty() {
+    let events = vec![
+        thread(0, 0, PID, 2, Running, 10),
+        thread(40, 0, PID, 2, Ready, 10),
+        thread(40, 0, PID, 3, Running, 20),
+    ];
+    let got = lanes(
+        events.clone(),
+        0,
+        100_000,
+        &[key(2), key(3), key(2), key(9)],
+    );
+    let once = lanes(events, 0, 100_000, &[key(2), key(3)]);
+    assert_eq!(got[..2], once[..]);
+    assert_eq!(got[2], once[0]);
+    assert_eq!(got[3].key, key(9));
+    assert!(got[3].segments.is_empty());
+}
+
+#[test]
 fn a_lane_ends_at_the_thread_dead_event() {
     let events = vec![
         thread(0, 0, PID, 2, Running, 10),
