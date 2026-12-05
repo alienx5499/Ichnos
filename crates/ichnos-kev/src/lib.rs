@@ -47,15 +47,17 @@ mod sync;
 mod text;
 mod thread;
 
+pub use assemble::Clock;
 pub use error::{KevError, Result};
 pub use event::{
     Class, Control, Event, EventKind, Interrupt, ProcessEvent, Sched, ThreadEvent, Timestamp,
-    UserData,
+    UserData, CONTROL_BUFFER, CONTROL_TIME,
 };
-pub use header::TraceHeader;
+pub use header::{read_header, TraceHeader, MAX_CPUS};
 pub use kercall::{KernelCall, Phase};
 pub use msg::MsgCall;
 pub use reader::KevReader;
+pub use slot::{Part, Slot, SLOT_LEN};
 pub use sorted::{Checkpoint, SortedReader};
 pub use sync::{MutexArgs, SyncCall};
 pub use thread::ThreadState;

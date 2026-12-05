@@ -49,8 +49,10 @@ impl Timestamp {
 
 /// The control class number and its event codes (`_TRACE_CONTROL_*`).
 pub(crate) const CONTROL_CLASS: u8 = 1;
-pub(crate) const CONTROL_TIME: u16 = 1;
-pub(crate) const CONTROL_BUFFER: u16 = 2;
+/// TIME: its first data word is the high word of the CPU's clock.
+pub const CONTROL_TIME: u16 = 1;
+/// BUFFER: opens a kernel buffer; data words are its sequence number and slot count.
+pub const CONTROL_BUFFER: u16 = 2;
 pub(crate) const CONTROL_BUFFER_END: u16 = 4;
 pub(crate) const CONTROL_DROPPED: u16 = 8;
 

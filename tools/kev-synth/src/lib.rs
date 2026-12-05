@@ -18,17 +18,14 @@
 //! TIME events' clock words and the per-CPU BUFFER sequence numbers.
 #![forbid(unsafe_code)]
 
-use ichnos_kev::{KevReader, SortedReader};
+use ichnos_kev::{
+    read_header, Clock, Part, Slot, SortedReader, CONTROL_BUFFER, CONTROL_TIME, SLOT_LEN,
+};
 use std::fs;
 use std::io::{self, Write};
 use std::path::Path;
 
-const SLOT_LEN: usize = 16;
-const HEADER_END: &[u8] = b"TRACE_HEADER_END::";
-const CONTROL_CLASS: u32 = 1;
-const TIME: u32 = 1;
-const BUFFER: u32 = 2;
-const MAX_CPUS: usize = 64;
+const MAX_CPUS: usize = ichnos_kev::MAX_CPUS as usize;
 
 /// A real trace held in memory, ready to be repeated.
 pub struct Source {
@@ -45,31 +42,20 @@ pub struct Source {
     pub events: u64,
 }
 
-fn word(slot: &[u8; SLOT_LEN], i: usize) -> u32 {
-    u32::from_le_bytes([slot[i], slot[i + 1], slot[i + 2], slot[i + 3]])
-}
-
 fn bad(msg: impl Into<String>) -> io::Error {
     io::Error::new(io::ErrorKind::InvalidData, msg.into())
 }
 
-fn is_control(header: u32, code: u32) -> bool {
-    (header >> 10) & 0x1f == CONTROL_CLASS && header & 0x3ff == code
+fn slot(bytes: &[u8; SLOT_LEN]) -> Slot {
+    Slot::from_bytes(*bytes, 0)
 }
 
 impl Source {
     /// Loads the trace (shortcut: whole source in memory, fine for MB-sized captures).
     pub fn load(path: &Path) -> io::Result<Self> {
         let bytes = fs::read(path)?;
-        let reader = KevReader::new(bytes.as_slice()).map_err(io::Error::other)?;
-        let syspage_len = reader.header().syspage_len as usize;
-        let text_len = bytes
-            .windows(HEADER_END.len())
-            .position(|w| w == HEADER_END)
-            .ok_or_else(|| bad("no TRACE_HEADER_END"))?
-            + HEADER_END.len();
-        let start = text_len + syspage_len;
-        let body = &bytes[start..];
+        let (_, _, start) = read_header(&mut bytes.as_slice()).map_err(io::Error::other)?;
+        let body = &bytes[start as usize..];
         if body.is_empty() || body.len() % SLOT_LEN != 0 {
             return Err(bad("event region is empty or not whole 16-byte slots"));
         }
@@ -79,7 +65,7 @@ impl Source {
         let shift = last.zip(first).map_or(1, |(l, f)| l - f + 1);
         let events = count(SortedReader::from_path(path).map_err(io::Error::other)?)?.0;
         Ok(Self {
-            prefix: bytes[..start].to_vec(),
+            prefix: bytes[..start as usize].to_vec(),
             slots,
             times,
             shift,
@@ -123,46 +109,35 @@ impl Source {
         out.flush()
     }
 
-    fn shifted(&self, slot: &[u8; SLOT_LEN], time: u64, k: u64) -> [u8; SLOT_LEN] {
-        let mut out = *slot;
-        let header = word(slot, 0);
-        let cpu = ((header >> 24) & 0x3f) as usize;
+    fn shifted(&self, bytes: &[u8; SLOT_LEN], time: u64, k: u64) -> [u8; SLOT_LEN] {
+        let mut out = *bytes;
+        let s = slot(bytes);
         let t = time + k * self.shift;
         out[4..8].copy_from_slice(&(t as u32).to_le_bytes());
-        let simple = header >> 30 == 0;
-        if simple && is_control(header, TIME) {
+        if s.part() == Part::Simple && s.is_control(CONTROL_TIME) {
             out[8..12].copy_from_slice(&((t >> 32) as u32).to_le_bytes());
             out[12..16].copy_from_slice(&(t as u32).to_le_bytes());
-        } else if is_control(header, BUFFER) {
-            let step = self.seq_step[cpu].wrapping_mul(k as u32);
-            let seq = word(slot, 8).wrapping_add(step);
-            out[8..12].copy_from_slice(&seq.to_le_bytes());
+        } else if s.is_control(CONTROL_BUFFER) {
+            let step = self.seq_step[usize::from(s.cpu())].wrapping_mul(k as u32);
+            out[8..12].copy_from_slice(&s.data[0].wrapping_add(step).to_le_bytes());
         }
         out
     }
 }
 
-/// Widens slot timestamps to 64 bits per CPU exactly like the kev reader:
-/// a simple TIME event sets the high word, a large backwards LSB step wraps it.
+/// Widens slot timestamps to 64 bits per CPU with the reader's own clock.
 fn widen(slots: &[[u8; SLOT_LEN]]) -> (Vec<u64>, [u32; MAX_CPUS]) {
-    let mut msb = [0u32; MAX_CPUS];
-    let mut last: [Option<u32>; MAX_CPUS] = [None; MAX_CPUS];
+    let mut clocks = [Clock::default(); MAX_CPUS];
     let mut seq_step = [0u32; MAX_CPUS];
     let times = slots
         .iter()
-        .map(|slot| {
-            let (header, lsb) = (word(slot, 0), word(slot, 4));
-            let cpu = ((header >> 24) & 0x3f) as usize;
-            if header >> 30 == 0 && is_control(header, TIME) {
-                msb[cpu] = word(slot, 8);
-            } else if last[cpu].is_some_and(|l| l > lsb && l - lsb > 1 << 31) {
-                msb[cpu] = msb[cpu].wrapping_add(1);
+        .map(|bytes| {
+            let s = slot(bytes);
+            let cpu = usize::from(s.cpu());
+            if s.is_control(CONTROL_BUFFER) {
+                seq_step[cpu] = seq_step[cpu].max(s.data[0]);
             }
-            if is_control(header, BUFFER) {
-                seq_step[cpu] = seq_step[cpu].max(word(slot, 8));
-            }
-            last[cpu] = Some(lsb);
-            (u64::from(msb[cpu]) << 32) | u64::from(lsb)
+            clocks[cpu].timestamp(&s)
         })
         .collect();
     (times, seq_step)

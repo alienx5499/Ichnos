@@ -55,10 +55,29 @@ enum Entry {
     },
 }
 
+/// One CPU's clock: widens 32-bit slot timestamps to 64 bits. A simple TIME
+/// event sets the high word; a large backwards step of the low word wraps it.
 #[derive(Debug, Clone, Copy, Default)]
-pub(crate) struct Clock {
+pub struct Clock {
     msb: u32,
     last_lsb: Option<u32>,
+}
+
+impl Clock {
+    /// The full timestamp of `slot`, the next slot stamped with this clock.
+    pub fn timestamp(&mut self, slot: &Slot) -> u64 {
+        if slot.is_control(CONTROL_TIME) && slot.part() == Part::Simple {
+            self.msb = slot.data[0];
+        } else if self
+            .last_lsb
+            .is_some_and(|last| last > slot.lsb && last - slot.lsb > 1 << 31)
+        {
+            // The LSB wrapped without a TIME event in between (e.g. it was dropped).
+            self.msb = self.msb.wrapping_add(1);
+        }
+        self.last_lsb = Some(slot.lsb);
+        (u64::from(self.msb) << 32) | u64::from(slot.lsb)
+    }
 }
 
 pub struct Assembler {
@@ -166,19 +185,7 @@ impl Assembler {
 
     fn timestamp(&mut self, slot: &Slot) -> u64 {
         let cpu = if self.one_clock { 0 } else { slot.cpu() };
-        let clock = &mut self.clocks[usize::from(cpu)];
-        let is_time = slot.is_control(CONTROL_TIME);
-        if is_time && slot.part() == Part::Simple {
-            clock.msb = slot.data[0];
-        } else if clock
-            .last_lsb
-            .is_some_and(|last| last > slot.lsb && last - slot.lsb > 1 << 31)
-        {
-            // The LSB wrapped without a TIME event in between (e.g. it was dropped).
-            clock.msb = clock.msb.wrapping_add(1);
-        }
-        clock.last_lsb = Some(slot.lsb);
-        (u64::from(clock.msb) << 32) | u64::from(slot.lsb)
+        self.clocks[usize::from(cpu)].timestamp(slot)
     }
 
     fn find_open(&self, slot: &Slot) -> Option<usize> {
