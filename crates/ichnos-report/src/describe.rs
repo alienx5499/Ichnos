@@ -97,7 +97,7 @@ pub fn inversion_prose(i: &Inversion) -> String {
     )
 }
 
-/// A marker's name, from the workload's marker table (qnx/README.md).
+/// A marker's name.
 pub fn marker_name(m: Marker) -> &'static str {
     match m {
         Marker::RunStart => "run start",
@@ -126,6 +126,7 @@ pub fn marker_stats(m: &MarkerStats) -> Vec<(&'static str, &Stats)> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use ichnos_core::MarkerSchema;
 
     fn inversion(chain_end: Option<ThreadPrio>) -> Inversion {
         let t = |tid, priority| ThreadPrio {
@@ -175,7 +176,7 @@ mod tests {
     #[test]
     fn marker_names_and_stats_in_display_order() {
         assert_eq!(
-            Marker::from_code(22).map(marker_name),
+            MarkerSchema::DEMO.marker(22).map(marker_name),
             Some("lock released")
         );
         let stats = Stats {

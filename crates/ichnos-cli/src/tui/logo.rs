@@ -15,8 +15,8 @@
 //! The shared splash frames in terminal colours, with a new paw fill on
 //! every run.
 
-pub use ichnos_cli::splash::logo::{Logo, Splash, FRAME_MS, INTRO, TEXT};
-use ichnos_cli::splash::Rgb;
+pub use ichnos_report::splash::logo::{Logo, Splash, FRAME_MS, INTRO, TEXT};
+use ichnos_report::splash::Rgb;
 use ratatui::style::Color;
 use std::collections::hash_map::RandomState;
 use std::hash::BuildHasher;

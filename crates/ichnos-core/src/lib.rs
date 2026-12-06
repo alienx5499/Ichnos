@@ -32,6 +32,7 @@
 #![forbid(unsafe_code)]
 
 mod analyze;
+mod config;
 mod episode;
 mod fast_map;
 mod gate;
@@ -40,15 +41,18 @@ mod ipc;
 mod ipc_link;
 mod lanes;
 mod latency;
+mod markers;
 mod metrics;
 mod runs;
 mod scope;
 mod sem;
+mod summarize;
 mod summary;
 mod sync;
 mod timeline;
 
-pub use analyze::{analyze, AnalysisError, Analyzer, Config, Scope};
+pub use analyze::{analyze, AnalysisError, Analyzer};
+pub use config::{Config, Scope};
 pub use gate::{
     gate, inversion_checks, metric_checks, Check, Detail, GateOptions, Status, Verdict,
     NO_INVERSIONS, NO_IPC_INVERSIONS, NO_SEM_STALLS, WAITS_RESOLVED,
@@ -56,9 +60,11 @@ pub use gate::{
 pub use inversion::{Boost, Inversion, ThreadPrio};
 pub use ipc::{IpcBoost, IpcInversion};
 pub use lanes::{Lane, LaneBuilder, Segment, SegmentTracker};
-pub use latency::{Marker, Stats};
+pub use latency::Stats;
+pub use markers::{Marker, MarkerSchema};
 pub use metrics::{Baseline, BaselineError, Spread, Unit};
 pub use sem::SemStall;
+pub use summarize::{summarize, TraceError};
 pub use summary::{
     InversionTotals, MarkerStats, ProcessFacts, Summary, ThreadSummary, TraceFacts, WaitRecord,
     WaitStat, WaitTotals, SCHEMA_VERSION,

@@ -12,10 +12,11 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-//! Latency from the workload's `TraceEvent()` markers (codes in
-//! qnx/README.md and qnx/workload/src/markers.hpp), plus each thread's
-//! wakeup latency (see `wakeup`).
+//! Latency from the workload's `TraceEvent()` markers, as its
+//! [`MarkerSchema`] names them, plus each thread's wakeup latency (see
+//! `wakeup`).
 
+use crate::markers::{Marker, MarkerSchema};
 use crate::timeline::{ThreadKey, Transition};
 use wakeup::Wakeup;
 
@@ -25,42 +26,6 @@ use hdrhistogram::Histogram;
 use ichnos_kev::UserData;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
-
-/// A user event code the demo workload writes.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Marker {
-    /// Text: the workload's mode and settings.
-    RunStart = 1,
-    /// Text: its own summary line.
-    RunSummary = 2,
-    /// Pair: sequence number, wake latency in µs.
-    LoopStart = 10,
-    /// Pair: sequence number, response time in µs.
-    LoopEnd = 11,
-    DeadlineMiss = 12,
-    /// Pair: role, sequence number.
-    LockRequest = 20,
-    LockAcquired = 21,
-    LockReleased = 22,
-}
-
-impl Marker {
-    pub fn from_code(code: u16) -> Option<Self> {
-        Some(match code {
-            1 => Self::RunStart,
-            2 => Self::RunSummary,
-            10 => Self::LoopStart,
-            11 => Self::LoopEnd,
-            12 => Self::DeadlineMiss,
-            20 => Self::LockRequest,
-            21 => Self::LockAcquired,
-            22 => Self::LockReleased,
-            _ => return None,
-        })
-    }
-}
-
-pub const RUN_START: u16 = Marker::RunStart as u16;
 
 /// Distribution of one latency metric, in nanoseconds.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -127,15 +92,23 @@ impl Default for Markers {
 
 #[derive(Debug, Default)]
 pub struct Latency {
+    schema: MarkerSchema,
     markers: HashMap<u32, Markers>,
     wakeup: Wakeup,
 }
 
 impl Latency {
+    pub fn new(schema: MarkerSchema) -> Self {
+        Self {
+            schema,
+            ..Self::default()
+        }
+    }
+
     /// Records a user event written by `writer`, the thread running on its CPU.
     pub fn on_marker(&mut self, writer: ThreadKey, code: u16, data: &UserData, time_ns: u64) {
         let m = self.markers.entry(writer.pid).or_default();
-        let Some(marker) = Marker::from_code(code) else {
+        let Some(marker) = self.schema.marker(code) else {
             return;
         };
         match (marker, data) {
@@ -171,21 +144,5 @@ impl Latency {
 
     pub fn wakeup(&self, key: ThreadKey) -> Option<Stats> {
         self.wakeup.stats(key)
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn marker_codes_round_trip() {
-        for code in 0..64 {
-            if let Some(m) = Marker::from_code(code) {
-                assert_eq!(m as u16, code);
-            }
-        }
-        assert_eq!(Marker::from_code(3), None);
-        assert_eq!(RUN_START, 1);
     }
 }

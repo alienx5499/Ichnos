@@ -14,13 +14,14 @@
 
 //! Keeps what the whole trace yielded to the processes `in_scope` admits.
 
+use crate::fast_map::{FastMap, FastSet};
 use crate::inversion::{Boost, Inversion, InversionFinder};
 use crate::ipc::{IpcFinder, IpcFindings};
 use crate::sem::{SemStall, SemStallFinder};
 use crate::summary::{WaitRecord, WaitTotals};
 use crate::sync::Wait;
 use crate::timeline::ThreadKey;
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 
 /// Every finder's findings, kept to the waiters `in_scope` admits.
 pub(crate) fn findings(
@@ -44,9 +45,9 @@ pub(crate) fn findings(
 /// Ended waits per process plus the `open` ones, kept to the processes
 /// `in_scope` admits; `blocked_when_seen` marks waits begun before the trace.
 pub(crate) fn waits(
-    ended: HashMap<u32, WaitTotals>,
+    ended: FastMap<u32, WaitTotals>,
     open: Vec<Wait>,
-    blocked_when_seen: &HashSet<ThreadKey>,
+    blocked_when_seen: &FastSet<ThreadKey>,
     end_ns: u64,
     in_scope: impl Fn(u32) -> bool,
 ) -> WaitTotals {

@@ -22,6 +22,12 @@ use ichnos_core::{
 
 pub struct SummaryBuilder(Summary);
 
+impl Default for SummaryBuilder {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 impl SummaryBuilder {
     pub fn new() -> Self {
         Self(Summary {

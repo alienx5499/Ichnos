@@ -13,8 +13,15 @@
 // limitations under the License.
 
 use super::*;
-use ichnos_cli::{doc, load};
+use ichnos_report::doc;
 use std::path::PathBuf;
+
+/// The summary `ichnos` reports on the file at `path`.
+fn from_file(path: &Path, config: &Config) -> Summary {
+    let reader = SortedReader::from_path(path).unwrap();
+    let header = reader.header().clone();
+    ichnos_core::summarize(&header, reader, config).unwrap()
+}
 
 fn fixture(name: &str) -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR"))
@@ -27,7 +34,7 @@ fn both(name: &str) -> (Analysis, String) {
     let path = fixture(name);
     let bytes = std::fs::read(&path).unwrap();
     let page = analysis(&path.display().to_string(), &bytes).unwrap();
-    let cli = load::summarize(&path, &Config::default()).unwrap();
+    let cli = from_file(&path, &Config::default());
     (page, doc::text(&report::report(&path, &cli)))
 }
 
@@ -130,7 +137,7 @@ fn a_trace_without_the_run_marker_covers_all_processes() {
     let bytes = std::fs::read(fixture("boot.kev")).unwrap();
     let page = analysis("boot.kev", &bytes).unwrap();
     assert!(page.summary.process.is_none());
-    let all = load::summarize(&fixture("boot.kev"), &Config::new(Scope::All, 0)).unwrap();
+    let all = from_file(&fixture("boot.kev"), &Config::new(Scope::All, 0));
     let json = |s: &Summary| serde_json::to_string(s).unwrap();
     assert_eq!(json(&page.summary), json(&all));
 }
@@ -138,12 +145,13 @@ fn a_trace_without_the_run_marker_covers_all_processes() {
 #[test]
 fn the_loader_frame_shows_the_shared_splash_glyphs() {
     let shared = splash::frame(400, 97, 35, 9).unwrap();
-    let page: serde_json::Value = serde_json::from_str(&splash_frame(400.0, 97, 35, 9)).unwrap();
+    let page: serde_json::Value =
+        serde_json::from_str(&splash_frame(400.0, 97, 35, 9).unwrap()).unwrap();
     let row = |spans: &serde_json::Value| -> String {
         let spans = spans.as_array().unwrap().iter();
         spans.map(|s| s["text"].as_str().unwrap()).collect()
     };
     let rows: Vec<String> = page["lines"].as_array().unwrap().iter().map(row).collect();
     assert_eq!(rows, shared.text());
-    assert_eq!(splash_frame(0.0, 40, 10, 9), "null");
+    assert_eq!(splash_frame(0.0, 40, 10, 9).unwrap(), "null");
 }

@@ -16,7 +16,7 @@
 
 use super::*;
 use crate::tui::timeline::ORANGE;
-use ichnos_cli::splash::logo::{INTRO, OUTRO, TITLE_AT};
+use ichnos_report::splash::logo::{INTRO, OUTRO, TITLE_AT};
 use ratatui::backend::TestBackend;
 use ratatui::buffer::Buffer;
 use ratatui::crossterm::event::{

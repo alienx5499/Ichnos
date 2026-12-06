@@ -12,19 +12,9 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-//! The words, tables and trace loading behind `ichnos`, shared by the
-//! binary and the browser playground. Only `load` touches files.
+//! Trace and baseline loading behind `ichnos`: the only file reads, and the
+//! wording of their errors.
 #![forbid(unsafe_code)]
 
-pub mod cards;
-pub mod describe;
-pub mod doc;
-pub mod gate;
+pub mod errors;
 pub mod load;
-pub mod report;
-pub mod report_ipc;
-pub mod report_waits;
-pub mod splash;
-#[cfg(test)]
-mod test_summary;
-pub mod units;

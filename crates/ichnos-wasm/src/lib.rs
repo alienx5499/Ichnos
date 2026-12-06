@@ -17,11 +17,11 @@
 //! words anything itself; it wires the reader, the analysis and the report.
 #![forbid(unsafe_code)]
 
-use ichnos_cli::cards::{cards, Card};
-use ichnos_cli::doc::Block;
-use ichnos_cli::{gate, report, splash};
-use ichnos_core::{inversion_checks, Analyzer, Config, Scope, Summary};
+use ichnos_core::{inversion_checks, Config, Scope, Summary};
 use ichnos_kev::SortedReader;
+use ichnos_report::cards::{cards, Card};
+use ichnos_report::doc::Block;
+use ichnos_report::{gate, report, splash};
 use serde::Serialize;
 use std::io::Cursor;
 use std::path::Path;
@@ -56,10 +56,10 @@ pub fn analyze(name: &str, bytes: &[u8]) -> Result<String, JsError> {
 /// `rows` grid, the paw fill picked by `seed`, as JSON rows of coloured
 /// runs; `null` when the grid is too small for the smallest logo.
 #[wasm_bindgen]
-pub fn splash_frame(elapsed_ms: f64, cols: u16, rows: u16, seed: u32) -> String {
+pub fn splash_frame(elapsed_ms: f64, cols: u16, rows: u16, seed: u32) -> Result<String, JsError> {
     // the cast saturates: negative or NaN is 0
     let grid = splash::frame(elapsed_ms as u64, cols, rows, u64::from(seed));
-    serde_json::to_string(&grid).unwrap_or_else(|_| "null".into())
+    serde_json::to_string(&grid).map_err(|e| JsError::new(&e.to_string()))
 }
 
 /// How long each splash frame shows, as in the terminal.
@@ -94,17 +94,13 @@ pub fn analysis(name: &str, bytes: &[u8]) -> Result<Analysis, String> {
 }
 
 /// Streams the events into the analyser, as the CLI does, so the decoded
-/// trace is never held whole. Like the CLI, any malformed event stops the
-/// read rather than report on part of it.
+/// trace is never held whole; any malformed event stops the read.
 fn summarize(bytes: &[u8]) -> Result<Summary, String> {
     let reader = SortedReader::open(|| Ok(Cursor::new(bytes)))
         .map_err(|e| format!("unreadable trace: {e}"))?;
     let header = reader.header().clone();
-    let mut analyzer = Analyzer::new(Config::new(Scope::RunMarkerOrAll, 0));
-    for event in reader {
-        analyzer.push(&event.map_err(|e| format!("corrupt trace: {e}"))?);
-    }
-    analyzer.finish(&header).map_err(|e| e.to_string())
+    let config = Config::new(Scope::RunMarkerOrAll, 0);
+    ichnos_core::summarize(&header, reader, &config).map_err(|e| e.to_string())
 }
 
 #[cfg(test)]

@@ -16,8 +16,8 @@
 //! shows.
 
 use super::*;
-use ichnos_cli::splash::frame;
-use ichnos_cli::splash::logo::TITLE_AT;
+use ichnos_report::splash::frame;
+use ichnos_report::splash::logo::TITLE_AT;
 use ratatui::backend::TestBackend;
 use ratatui::Terminal;
 

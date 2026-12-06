@@ -36,7 +36,7 @@ At start the viewer plays the ichnos logo for about 0.9 s: a light sweeps left t
 
 Any key or mouse click skips the start splash; any key (such as q again) or click skips the end one. The splash is off with `--no-splash`, when `ICHNOS_NO_SPLASH=1` or `CI` is set, and when the terminal is smaller than the smallest logo (70 columns by 22 rows). The largest of three logo sizes that fits with the lettering under it is drawn (152x36 from 156x48, 93x23 from 97x35, 66x16 from 70x28); a terminal too short for that gets the largest logo that fits with a plain `ichnos` line instead.
 
-The art is pre-rendered: each frame was rendered offline as a lit 3D relief of the logo and turned into coloured glyphs (each run swaps the fill glyphs inside the footprint for random ones of the same ink, so no two starts look alike), and the frames ship in `crates/ichnos-cli/src/splash/*.frames` (run-length encoded, about 90 KB for all three sizes). The logo sets only foreground colours, so it reads on light and dark terminal themes; the lettering (`splash/title.txt`) also sets background colours for its block shading.
+The art is pre-rendered: each frame was rendered offline as a lit 3D relief of the logo and turned into coloured glyphs (each run swaps the fill glyphs inside the footprint for random ones of the same ink, so no two starts look alike), and the frames ship in `crates/ichnos-report/src/splash/*.frames` (run-length encoded, about 90 KB for all three sizes). The logo sets only foreground colours, so it reads on light and dark terminal themes; the lettering (`splash/title.txt`) also sets background colours for its block shading.
 
 ## Tabs
 

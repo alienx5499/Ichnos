@@ -17,7 +17,7 @@
 //! slice on the thread's track, closed by the thread's next state event.
 
 use crate::describe::{marker_name, prio_suffix};
-use ichnos_core::{Marker, Segment, SegmentTracker, ThreadKey};
+use ichnos_core::{MarkerSchema, Segment, SegmentTracker, ThreadKey};
 use ichnos_kev::{Event, EventKind, UserData};
 use serde::Serialize;
 use std::borrow::Cow;
@@ -62,12 +62,21 @@ pub enum Args {
 
 #[derive(Default)]
 pub struct ChromeMapper {
+    markers: MarkerSchema,
     origin: Option<u64>,
     last_ns: u64,
     segments: SegmentTracker,
 }
 
 impl ChromeMapper {
+    /// Names user events by `markers`.
+    pub fn new(markers: MarkerSchema) -> Self {
+        Self {
+            markers,
+            ..Self::default()
+        }
+    }
+
     fn us(&self, ns: u64) -> f64 {
         crate::units::us(ns.saturating_sub(self.origin.unwrap_or(ns)))
     }
@@ -94,7 +103,7 @@ impl ChromeMapper {
             },
         };
         out.push(Record {
-            name: user_event_name(event.code),
+            name: user_event_name(self.markers, event.code),
             ph: "i",
             ts: self.us(now),
             dur: None,
@@ -163,9 +172,9 @@ fn meta(kind: &'static str, pid: u32, tid: u32, name: String) -> Record {
     }
 }
 
-/// Names from the workload's marker table (qnx/README.md).
-fn user_event_name(code: u16) -> Cow<'static, str> {
-    Marker::from_code(code).map_or_else(
+/// The marker's name, else the bare code.
+fn user_event_name(markers: MarkerSchema, code: u16) -> Cow<'static, str> {
+    markers.marker(code).map_or_else(
         || Cow::Owned(format!("user event {code}")),
         |m| Cow::Borrowed(marker_name(m)),
     )

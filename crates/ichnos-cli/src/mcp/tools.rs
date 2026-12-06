@@ -19,7 +19,7 @@
 use super::explain;
 use super::schema::{DEFAULT_LIMIT, MAX_LIMIT};
 use super::{RpcError, INVALID_PARAMS};
-use crate::{doc, gate, load, report, units};
+use crate::{doc, errors, gate, load, report, units};
 use anyhow::{bail, Result};
 use ichnos_core::{Config, GateOptions, Scope, Summary};
 use serde::Deserialize;
@@ -112,7 +112,7 @@ pub fn call(name: &str, args: Value) -> Result<Value, RpcError> {
             "isError": false,
         }),
         Err(err) => json!({
-            "content": [{"type": "text", "text": load::message(&err)}],
+            "content": [{"type": "text", "text": errors::message(&err)}],
             "isError": true,
         }),
     })

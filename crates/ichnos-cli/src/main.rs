@@ -22,14 +22,13 @@ mod commands;
 mod export;
 mod inversion_lines;
 mod mcp;
-// the library's tests use the rest of the builder
-#[cfg(test)]
-#[allow(dead_code)]
-mod test_summary;
 #[cfg(feature = "tui")]
 mod tui;
 
-use ichnos_cli::{describe, doc, gate, load, report, units};
+use ichnos_cli::{errors, load};
+#[cfg(test)]
+use ichnos_report::test_summary;
+use ichnos_report::{describe, doc, gate, report, units};
 
 use anyhow::Result;
 use clap::{Args, Parser, Subcommand, ValueEnum};
@@ -175,7 +174,7 @@ fn main() -> ExitCode {
         Ok(code) => code,
         Err(err) => {
             // paths and trace text in the message may hold terminal control characters
-            eprintln!("ichnos: error: {}", doc::clean(&load::message(&err)));
+            eprintln!("ichnos: error: {}", doc::clean(&errors::message(&err)));
             ExitCode::from(2)
         }
     }

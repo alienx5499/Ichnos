@@ -45,7 +45,9 @@ fn hostile_trace_text_keeps_one_line_per_record() {
         env!("CARGO_MANIFEST_DIR"),
         "/../../fixtures/inversion-bad.kev"
     ));
-    let mut s = crate::load::summarize(path, &Default::default()).unwrap();
+    let reader = ichnos_kev::SortedReader::from_path(path).unwrap();
+    let header = reader.header().clone();
+    let mut s = ichnos_core::summarize(&header, reader, &Default::default()).unwrap();
     let plain = (
         doc::text(&report(path, &s)),
         doc::markdown(&report(path, &s)),

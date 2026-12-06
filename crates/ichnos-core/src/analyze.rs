@@ -17,9 +17,12 @@
 //! Everything is analysed for every process because the run-start marker
 //! that names the process can come late in the trace.
 
+use crate::config::{Config, Scope};
+use crate::fast_map::{FastMap, FastSet};
 use crate::inversion::InversionFinder;
 use crate::ipc::IpcFinder;
-use crate::latency::{stats, Latency, Markers, RUN_START};
+use crate::latency::{stats, Latency, Markers};
+use crate::markers::Marker;
 use crate::scope;
 use crate::sem::SemStallFinder;
 use crate::summary::{
@@ -29,52 +32,13 @@ use crate::summary::{
 use crate::sync::SyncModel;
 use crate::timeline::{ThreadKey, Timeline};
 use ichnos_kev::{Event, EventKind, ThreadState, TraceHeader, UserData};
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 use thiserror::Error;
-
-/// Which process the summary covers.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
-pub enum Scope {
-    /// The process that wrote the first run-start marker (user event 1).
-    #[default]
-    RunMarker,
-    Pid(u32),
-    All,
-    /// The run-start marker's process, or every process when there is none.
-    RunMarkerOrAll,
-}
-
-impl Scope {
-    /// A pid wins over `all`; with neither, the run-start marker decides.
-    pub fn from_flags(pid: Option<u32>, all: bool) -> Self {
-        match (pid, all) {
-            (Some(pid), _) => Scope::Pid(pid),
-            (None, true) => Scope::All,
-            (None, false) => Scope::RunMarker,
-        }
-    }
-}
-
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
-pub struct Config {
-    pub scope: Scope,
-    /// Inversion episodes and semaphore stalls shorter than this are not reported.
-    pub min_inversion_ns: u64,
-}
-
-impl Config {
-    pub const fn new(scope: Scope, min_inversion_ns: u64) -> Self {
-        Self {
-            scope,
-            min_inversion_ns,
-        }
-    }
-}
 
 #[derive(Debug, Clone, PartialEq, Eq, Error)]
 pub enum AnalysisError {
-    #[error("no run-start marker (user event 1) in the trace")]
-    NoRunMarker,
+    #[error("no run-start marker (user event {code}) in the trace")]
+    NoRunMarker { code: u16 },
 }
 
 /// Analyses a whole trace; events must be in time order (`SortedReader`).
@@ -100,11 +64,11 @@ pub struct Analyzer {
     stalls: SemStallFinder,
     ipc: IpcFinder,
     latency: Latency,
-    waits: HashMap<u32, WaitTotals>,
+    waits: FastMap<u32, WaitTotals>,
     unresolved: HashMap<u32, u64>,
     requeues: HashMap<u32, u64>,
     /// Threads whose open wait began before their first event.
-    blocked_when_seen: HashSet<ThreadKey>,
+    blocked_when_seen: FastSet<ThreadKey>,
     run_pid: Option<u32>,
     events: u64,
     start_ns: Option<u64>,
@@ -120,11 +84,11 @@ impl Analyzer {
             finder: InversionFinder::new(config.min_inversion_ns),
             stalls: SemStallFinder::new(config.min_inversion_ns),
             ipc: IpcFinder::new(config.min_inversion_ns),
-            latency: Latency::default(),
-            waits: HashMap::new(),
+            latency: Latency::new(config.markers),
+            waits: FastMap::default(),
             unresolved: HashMap::new(),
             requeues: HashMap::new(),
-            blocked_when_seen: HashSet::new(),
+            blocked_when_seen: FastSet::default(),
             run_pid: None,
             events: 0,
             start_ns: None,
@@ -146,7 +110,8 @@ impl Analyzer {
             }
             EventKind::User(data) => {
                 let Some(writer) = writer else { return };
-                if event.code == RUN_START && matches!(data, UserData::Text(_)) {
+                let run_start = self.config.markers.marker(event.code) == Some(Marker::RunStart);
+                if run_start && matches!(data, UserData::Text(_)) {
                     self.run_pid.get_or_insert(writer.pid);
                 }
                 self.latency
@@ -186,7 +151,9 @@ impl Analyzer {
 
     pub fn finish(self, header: &TraceHeader) -> Result<Summary, AnalysisError> {
         let pid = match self.config.scope {
-            Scope::RunMarker => Some(self.run_pid.ok_or(AnalysisError::NoRunMarker)?),
+            Scope::RunMarker => Some(self.run_pid.ok_or(AnalysisError::NoRunMarker {
+                code: self.config.markers.run_start,
+            })?),
             Scope::Pid(pid) => Some(pid),
             Scope::All => None,
             Scope::RunMarkerOrAll => self.run_pid,

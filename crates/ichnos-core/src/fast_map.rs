@@ -12,15 +12,16 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-//! A `HashMap` with a cheap hasher for the per-event maps keyed by small
+//! A `HashMap` and `HashSet` with a cheap hasher for the per-event maps keyed by small
 //! integers (pids, tids, CPUs). The keys come from the trace file, so the
 //! worst a crafted trace can do is collide its own keys and slow its own
 //! analysis; SipHash's flood resistance buys nothing for a local tool.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::hash::{BuildHasherDefault, Hasher};
 
 pub(crate) type FastMap<K, V> = HashMap<K, V, BuildHasherDefault<FastHasher>>;
+pub(crate) type FastSet<K> = HashSet<K, BuildHasherDefault<FastHasher>>;
 
 /// The multiply-rotate hash of rustc's `FxHasher`, one word at a time.
 #[derive(Debug, Default, Clone, Copy)]

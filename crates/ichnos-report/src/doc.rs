@@ -47,15 +47,18 @@ pub fn clean(s: &str) -> String {
     out
 }
 
-/// `clean`, then a backslash before every character Markdown treats as syntax.
+/// Every character Markdown treats as syntax.
+const MD_SPECIAL: &str = "\\`*_[]<>#|~!&";
+
+/// `clean`, then a backslash before every [`MD_SPECIAL`] character.
 fn md(s: &str) -> String {
     let cleaned = clean(s);
-    if !cleaned.chars().any(|c| "\\`*_[]<>#|~!&".contains(c)) {
+    if !cleaned.chars().any(|c| MD_SPECIAL.contains(c)) {
         return cleaned;
     }
     let mut out = String::with_capacity(cleaned.len());
     for c in cleaned.chars() {
-        if "\\`*_[]<>#|~!&".contains(c) {
+        if MD_SPECIAL.contains(c) {
             out.push('\\');
         }
         out.push(c);

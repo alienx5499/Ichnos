@@ -17,7 +17,7 @@
 mod common;
 
 use common::{at, header, key, lock, prio, run, thread, user, MUTEX, PID};
-use ichnos_core::{analyze, AnalysisError, Config, Scope, SyncKind};
+use ichnos_core::{analyze, AnalysisError, Config, MarkerSchema, Scope, SyncKind};
 use ichnos_kev::{Class, Event, EventKind, ProcessEvent, ThreadState, UserData};
 use ThreadState::{Mutex, NanoSleep, Ready, Running, Sem};
 
@@ -226,10 +226,7 @@ fn marker_stats_and_run_marker_selection() {
     // another program's markers must not count
     events.push(thread(40_000, 0, 99, 1, Running, 10));
     events.push(user(40_001, 0, 12, UserData::Pair(9, 9000)));
-    let config = Config {
-        scope: Scope::RunMarker,
-        min_inversion_ns: 0,
-    };
+    let config = Config::new(Scope::RunMarker, 0);
     let s = analyze(&header(), events, &config).unwrap();
     let process = s.process.as_ref().unwrap();
     assert_eq!(
@@ -253,17 +250,37 @@ fn marker_stats_and_run_marker_selection() {
 fn run_marker_scope_fails_loudly_without_marker() {
     let config = Config::default();
     let err = analyze(&header(), classic_inversion(), &config).unwrap_err();
-    assert_eq!(err, AnalysisError::NoRunMarker);
+    assert_eq!(err, AnalysisError::NoRunMarker { code: 1 });
+}
+
+#[test]
+fn a_workload_with_its_own_marker_codes_supplies_its_schema() {
+    let markers = MarkerSchema {
+        run_start: 7,
+        deadline_miss: 8,
+        ..MarkerSchema::DEMO
+    };
+    let mut events = classic_inversion();
+    events.push(thread(6000, 0, PID, 1, Running, 10));
+    events.push(user(6001, 0, 7, UserData::Text("other workload".into())));
+    events.push(user(6002, 0, 8, UserData::Pair(1, 1)));
+    events.push(user(6003, 0, 12, UserData::Pair(1, 1)));
+    let config = Config {
+        markers,
+        ..Config::new(Scope::RunMarker, 0)
+    };
+    let s = analyze(&header(), events.clone(), &config).unwrap();
+    assert_eq!(s.run_start.as_deref(), Some("other workload"));
+    assert_eq!(s.markers.deadline_misses, 1);
+    let err = analyze(&header(), events, &Config::default()).unwrap_err();
+    assert_eq!(err, AnalysisError::NoRunMarker { code: 1 });
 }
 
 #[test]
 fn all_scope_keeps_every_process() {
     let mut events = classic_inversion();
     events.push(thread(6000, 1, 99, 1, Running, 10));
-    let config = Config {
-        scope: Scope::All,
-        min_inversion_ns: 0,
-    };
+    let config = Config::new(Scope::All, 0);
     let s = analyze(&header(), events, &config).unwrap();
     assert!(s.process.is_none());
     assert_eq!(s.inversions.len(), 1);

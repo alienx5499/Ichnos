@@ -79,7 +79,7 @@ fn write(
         count: 0,
     };
     let mut analyzer = Analyzer::new(*config);
-    let mut mapper = ChromeMapper::default();
+    let mut mapper = ChromeMapper::new(config.markers);
     let mut batch = Vec::new();
     for event in events {
         let event = event?;
@@ -95,7 +95,7 @@ fn write(
             sem: summary.sem_stalls,
         },
         Err(err) => {
-            let err = crate::load::with_hint(err);
+            let err = crate::errors::with_hint(err);
             let warning = format!("{shown}: no inversions track: {err}");
             eprintln!("ichnos: warning: {}", crate::doc::clean(&warning));
             Findings::default()

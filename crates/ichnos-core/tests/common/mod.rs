@@ -108,10 +108,7 @@ pub fn header() -> TraceHeader {
 }
 
 pub fn run(events: Vec<Event>, min_inversion_ns: u64) -> Summary {
-    let config = Config {
-        scope: Scope::Pid(PID),
-        min_inversion_ns,
-    };
+    let config = Config::new(Scope::Pid(PID), min_inversion_ns);
     analyze(&header(), events, &config).unwrap()
 }
 

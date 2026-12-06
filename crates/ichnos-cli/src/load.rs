@@ -12,23 +12,24 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-//! Reads trace files through the analyser, and baseline files.
+//! Reads trace files through the analyser, and baseline files: the file
+//! side only, with each error naming the file.
 
+use crate::errors::with_hint;
 use anyhow::{anyhow, Context, Result};
-use ichnos_core::{AnalysisError, Analyzer, Baseline, Config, Summary};
-use ichnos_kev::{Event, SortedReader, TraceHeader};
+use ichnos_core::{Analyzer, Baseline, Config, Summary, TraceError};
+use ichnos_kev::{Event, KevError, SortedReader, TraceHeader};
 use std::fs::File;
 use std::path::{Path, PathBuf};
 
-/// Any malformed event stops the read: a report or gate on part of a trace
-/// would look trustworthy without being so.
+/// The summary of the trace at `path`; stops at the first malformed event.
 pub fn summarize(path: &Path, config: &Config) -> Result<Summary> {
-    let (header, events) = events(path)?;
-    let mut analyzer = Analyzer::new(*config);
-    for event in events {
-        analyzer.push(&event?);
-    }
-    finish(analyzer, &header, path)
+    let reader = reader(path)?;
+    let header = reader.header().clone();
+    ichnos_core::summarize(&header, reader, config).map_err(|err| match err {
+        TraceError::Corrupt(err) => corrupt(path, err),
+        TraceError::Analysis(err) => with_hint(err).context(cannot_analyse(path)),
+    })
 }
 
 /// The summary of the events `analyzer` was given from `path`.
@@ -36,7 +37,11 @@ pub fn finish(analyzer: Analyzer, header: &TraceHeader, path: &Path) -> Result<S
     analyzer
         .finish(header)
         .map_err(with_hint)
-        .with_context(|| format!("{}: cannot analyse", path.display()))
+        .with_context(|| cannot_analyse(path))
+}
+
+fn cannot_analyse(path: &Path) -> String {
+    format!("{}: cannot analyse", path.display())
 }
 
 /// The trace's header and its events in time order. An unreadable file or a
@@ -54,26 +59,11 @@ pub fn reader(path: &Path) -> Result<SortedReader<File>> {
 
 /// One event read from `path`, its error naming the file.
 pub fn checked(path: &Path, event: ichnos_kev::Result<Event>) -> Result<Event> {
-    event.with_context(|| format!("{}: corrupt trace", path.display()))
+    event.map_err(|err| corrupt(path, err))
 }
 
-/// The analysis error with what to do about it on the command line.
-pub fn with_hint(err: AnalysisError) -> anyhow::Error {
-    match err {
-        AnalysisError::NoRunMarker => anyhow!("{err}; choose a pid or all processes"),
-    }
-}
-
-/// The error chain on one line, without causes their parent already quotes
-/// (an I/O error wrapper repeats the OS message).
-pub fn message(err: &anyhow::Error) -> String {
-    let mut parts: Vec<String> = Vec::new();
-    for cause in err.chain().map(|c| c.to_string()) {
-        if !parts.last().is_some_and(|last| last.contains(&cause)) {
-            parts.push(cause);
-        }
-    }
-    parts.join(": ")
+fn corrupt(path: &Path, err: KevError) -> anyhow::Error {
+    anyhow::Error::new(err).context(format!("{}: corrupt trace", path.display()))
 }
 
 pub fn summarize_all(paths: &[PathBuf], config: &Config) -> Result<Vec<Summary>> {
