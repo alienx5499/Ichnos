@@ -21,6 +21,8 @@ use crate::assemble::{Assembler, Clock};
 use crate::error::Result;
 use crate::event::Event;
 use crate::header::read_header;
+use std::cmp::Reverse;
+use std::collections::BinaryHeap;
 use std::io::{self, BufReader, Read, Seek};
 
 /// Where a [`SortedReader`] stands between two events: per CPU the file
@@ -30,7 +32,8 @@ use std::io::{self, BufReader, Read, Seek};
 pub struct Checkpoint {
     cursors: Vec<Cursor>,
     heads: Vec<Option<Event>>,
-    done: Vec<bool>,
+    pending: Vec<usize>,
+    order: Option<BinaryHeap<Reverse<(u64, usize)>>>,
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -58,7 +61,8 @@ impl<R: Read + Seek> SortedReader<R> {
         Some(Checkpoint {
             cursors: cursors.collect::<Option<_>>()?,
             heads: self.heads.clone(),
-            done: self.done.clone(),
+            pending: self.pending.iter().copied().collect(),
+            order: self.order.clone(),
         })
     }
 
@@ -83,7 +87,8 @@ impl<R: Read + Seek> SortedReader<R> {
             syspage,
             streams,
             heads: at.heads.clone(),
-            done: at.done.clone(),
+            pending: at.pending.iter().copied().collect(),
+            order: at.order.clone(),
         })
     }
 }

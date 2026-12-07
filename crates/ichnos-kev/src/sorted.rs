@@ -24,6 +24,8 @@ use crate::event::{Event, CONTROL_BUFFER, CONTROL_BUFFER_END, CONTROL_TIME};
 use crate::header::{read_header, TraceHeader};
 use crate::reader::Pipeline;
 use crate::slot::{Slot, SlotReader, SLOT_LEN};
+use std::cmp::Reverse;
+use std::collections::{BinaryHeap, VecDeque};
 use std::fs::File;
 use std::io::{self, BufReader, Read, Seek, SeekFrom};
 use std::path::Path;
@@ -36,6 +38,9 @@ pub use resume::Checkpoint;
 const MAX_BUFFER_EVENTS: u32 = 1024;
 /// Holds a whole kernel buffer and more, so checking its framing seeks in memory.
 const CURSOR_BUFFER: usize = 64 * 1024;
+/// From this many CPUs a heap picks the earliest head faster than a scan
+/// (22.1 vs 32.6 ns per event at 8; the scan wins at 2, 12.8 vs 16.2).
+const HEAP_FROM_CPUS: usize = 8;
 
 /// Streams events of all CPUs in timestamp order (ties go to the lower CPU).
 ///
@@ -46,7 +51,10 @@ pub struct SortedReader<R> {
     syspage: Vec<u8>,
     streams: Vec<Pipeline<CpuSlots<R>>>,
     heads: Vec<Option<Event>>,
-    done: Vec<bool>,
+    /// The streams whose head is to be read next, in CPU order.
+    pending: VecDeque<usize>,
+    /// The heads' times and CPUs, earliest on top; used from `HEAP_FROM_CPUS`.
+    order: Option<BinaryHeap<Reverse<(u64, usize)>>>,
 }
 
 impl SortedReader<File> {
@@ -76,7 +84,8 @@ impl<R: Read + Seek> SortedReader<R> {
             syspage,
             streams,
             heads: vec![None; n],
-            done: vec![false; n],
+            pending: (0..n).collect(),
+            order: (n >= HEAP_FROM_CPUS).then(|| BinaryHeap::with_capacity(n)),
         })
     }
 
@@ -93,23 +102,30 @@ impl<R: Read + Seek> Iterator for SortedReader<R> {
     type Item = Result<Event>;
 
     fn next(&mut self) -> Option<Self::Item> {
-        for (i, stream) in self.streams.iter_mut().enumerate() {
-            if self.heads[i].is_none() && !self.done[i] {
-                match stream.next() {
-                    Some(Ok(event)) => self.heads[i] = Some(event),
-                    Some(Err(err)) => return Some(Err(err)),
-                    None => self.done[i] = true,
+        // an error leaves its stream pending, to be read again next call
+        while let Some(&i) = self.pending.front() {
+            match self.streams[i].next() {
+                Some(Ok(event)) => {
+                    if let Some(order) = &mut self.order {
+                        order.push(Reverse((event.time.cycles, i)));
+                    }
+                    self.heads[i] = Some(event);
                 }
+                Some(Err(err)) => return Some(Err(err)),
+                None => {}
             }
+            self.pending.pop_front();
         }
-        // a scan, not a heap: faster at 2 CPUs (12.8 vs 16.2 ns per event); a heap wins from about 8
-        let earliest = self
-            .heads
-            .iter()
-            .enumerate()
-            .filter_map(|(i, head)| head.as_ref().map(|e| (e.time.cycles, i)))
-            .min()?;
-        self.heads[earliest.1].take().map(Ok)
+        let earliest = match &mut self.order {
+            Some(order) => order.pop()?.0 .1,
+            None => {
+                let heads = self.heads.iter().enumerate();
+                let times = heads.filter_map(|(i, head)| head.as_ref().map(|e| (e.time.cycles, i)));
+                times.min()?.1
+            }
+        };
+        self.pending.push_back(earliest);
+        self.heads[earliest].take().map(Ok)
     }
 }
 
@@ -234,3 +250,7 @@ impl<R: Read + Seek> Iterator for CpuSlots<R> {
         }
     }
 }
+
+#[cfg(test)]
+#[path = "sorted_tests.rs"]
+mod tests;
