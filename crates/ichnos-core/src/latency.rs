@@ -22,10 +22,10 @@ use wakeup::Wakeup;
 
 #[path = "wakeup.rs"]
 mod wakeup;
+use crate::fast_map::FastMap;
 use hdrhistogram::Histogram;
 use ichnos_kev::UserData;
 use serde::{Deserialize, Serialize};
-use std::collections::HashMap;
 
 /// Distribution of one latency metric, in nanoseconds.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -72,7 +72,7 @@ pub struct Markers {
     pub wake_latency: Histogram<u64>,
     pub response: Histogram<u64>,
     pub lock_wait: Histogram<u64>,
-    lock_requested: HashMap<u32, u64>,
+    lock_requested: FastMap<u32, u64>,
 }
 
 impl Default for Markers {
@@ -85,7 +85,7 @@ impl Default for Markers {
             wake_latency: histogram(3),
             response: histogram(3),
             lock_wait: histogram(3),
-            lock_requested: HashMap::new(),
+            lock_requested: FastMap::default(),
         }
     }
 }
@@ -93,7 +93,7 @@ impl Default for Markers {
 #[derive(Debug, Default)]
 pub struct Latency {
     schema: MarkerSchema,
-    markers: HashMap<u32, Markers>,
+    markers: FastMap<u32, Markers>,
     wakeup: Wakeup,
 }
 

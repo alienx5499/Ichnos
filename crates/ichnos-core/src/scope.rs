@@ -66,7 +66,7 @@ pub(crate) fn waits(
 }
 
 /// Sum of the per-process `counts` that `in_scope` admits.
-pub(crate) fn sum(counts: &HashMap<u32, u64>, in_scope: impl Fn(u32) -> bool) -> u64 {
+pub(crate) fn sum<S>(counts: &HashMap<u32, u64, S>, in_scope: impl Fn(u32) -> bool) -> u64 {
     counts
         .iter()
         .filter(|(p, _)| in_scope(**p))

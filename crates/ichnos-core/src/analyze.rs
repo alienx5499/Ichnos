@@ -32,7 +32,6 @@ use crate::summary::{
 use crate::sync::SyncModel;
 use crate::timeline::{ThreadKey, Timeline};
 use ichnos_kev::{Event, EventKind, ThreadState, TraceHeader, UserData};
-use std::collections::HashMap;
 use thiserror::Error;
 
 #[derive(Debug, Clone, PartialEq, Eq, Error)]
@@ -65,8 +64,8 @@ pub struct Analyzer {
     ipc: IpcFinder,
     latency: Latency,
     waits: FastMap<u32, WaitTotals>,
-    unresolved: HashMap<u32, u64>,
-    requeues: HashMap<u32, u64>,
+    unresolved: FastMap<u32, u64>,
+    requeues: FastMap<u32, u64>,
     /// Threads whose open wait began before their first event.
     blocked_when_seen: FastSet<ThreadKey>,
     run_pid: Option<u32>,
@@ -86,8 +85,8 @@ impl Analyzer {
             ipc: IpcFinder::new(config.min_inversion_ns),
             latency: Latency::new(config.markers),
             waits: FastMap::default(),
-            unresolved: HashMap::new(),
-            requeues: HashMap::new(),
+            unresolved: FastMap::default(),
+            requeues: FastMap::default(),
             blocked_when_seen: FastSet::default(),
             run_pid: None,
             events: 0,

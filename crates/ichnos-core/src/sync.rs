@@ -20,10 +20,11 @@
 //! into `THMUTEX`. Semaphores have no owner, so their waits name no holder;
 //! `SYNC_SEM_WAIT` entry records the semaphore address before `THSEM`.
 
+use crate::fast_map::FastMap;
 use crate::timeline::{ThreadKey, Timeline, Transition};
 use ichnos_kev::{KernelCall, SyncCall, ThreadState};
 use serde::{Deserialize, Serialize};
-use std::collections::hash_map::{Entry, HashMap};
+use std::collections::hash_map::Entry;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -99,7 +100,7 @@ struct Pending {
 pub struct SyncModel {
     /// The last contended lock call, by CPU.
     pending: Vec<Option<Pending>>,
-    waits: HashMap<ThreadKey, Wait>,
+    waits: FastMap<ThreadKey, Wait>,
 }
 
 impl SyncModel {

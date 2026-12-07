@@ -16,16 +16,16 @@
 //! block to running.
 
 use super::{histogram, record, stats, Stats};
+use crate::fast_map::FastMap;
 use crate::timeline::{ThreadKey, Transition};
 use hdrhistogram::Histogram;
 use ichnos_kev::ThreadState;
-use std::collections::HashMap;
 
 #[derive(Debug, Default)]
 pub(crate) struct Wakeup {
     /// 2 significant digits keep one histogram per thread small.
-    latency: HashMap<ThreadKey, Histogram<u64>>,
-    ready_since: HashMap<ThreadKey, u64>,
+    latency: FastMap<ThreadKey, Histogram<u64>>,
+    ready_since: FastMap<ThreadKey, u64>,
 }
 
 impl Wakeup {
