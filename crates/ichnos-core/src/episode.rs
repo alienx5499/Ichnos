@@ -64,6 +64,12 @@ pub(crate) struct OwnerNow {
     kept_off: bool,
 }
 
+impl OwnerNow {
+    pub(crate) fn is_kept_off(&self) -> bool {
+        self.kept_off
+    }
+}
+
 impl Episode {
     /// `None` when the wait lacks what the rule needs (an unresolved wait).
     pub(crate) fn new(wait: &Wait, timeline: &Timeline) -> Option<Self> {

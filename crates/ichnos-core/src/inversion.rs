@@ -93,6 +93,8 @@ pub struct InversionFinder {
     min_duration_ns: u64,
     runs: OpenRuns,
     episodes: FastMap<ThreadKey, Episode>,
+    /// The waiters of the open episodes, by owner.
+    by_owner: FastMap<ThreadKey, Vec<ThreadKey>>,
     /// The CPUs each thread has run on so far.
     cpus: FastMap<ThreadKey, CpuSet>,
     /// Reused per event: the priority running on each CPU, and what each
@@ -125,18 +127,25 @@ impl InversionFinder {
             if let Some(sync_p) = wait.sync_p.filter(|_| woke) {
                 let same = |e: &Episode| e.sync_p == sync_p && e.waiter.pid == t.key.pid;
                 for e in self.episodes.values_mut().filter(|e| same(e)) {
+                    unindex(&mut self.by_owner, e.owner, e.waiter.key());
                     e.hand_off(t.key, timeline);
+                    self.by_owner.entry(t.key).or_default().push(e.waiter.key());
                 }
             }
         }
         if t.to == ThreadState::Running {
             *self.cpus.entry(t.key).or_default() |= cpu_bit(t.cpu);
         }
-        for e in self.episodes.values_mut() {
-            e.observe(t);
+        if !self.episodes.is_empty() {
+            self.observe(t);
         }
         if let Some(wait) = change.began {
             if let Some(episode) = Episode::new(&wait, timeline) {
+                self.remove_episode(wait.waiter);
+                self.by_owner
+                    .entry(episode.owner)
+                    .or_default()
+                    .push(wait.waiter);
                 self.episodes.insert(wait.waiter, episode);
             }
             // inheritance can raise the owner between the lock call and blocking
@@ -162,8 +171,27 @@ impl InversionFinder {
         (self.found, self.boosts)
     }
 
+    /// Passes `t` to the episodes its thread waits in or owns, the only
+    /// ones it can change.
+    fn observe(&mut self, t: &Transition) {
+        if let Some(e) = self.episodes.get_mut(&t.key) {
+            e.observe(t);
+        }
+        for waiter in self.by_owner.get(&t.key).into_iter().flatten() {
+            if let Some(e) = self.episodes.get_mut(waiter).filter(|_| *waiter != t.key) {
+                e.observe(t);
+            }
+        }
+    }
+
+    fn remove_episode(&mut self, waiter: ThreadKey) -> Option<Episode> {
+        let episode = self.episodes.remove(&waiter)?;
+        unindex(&mut self.by_owner, episode.owner, waiter);
+        Some(episode)
+    }
+
     fn finish_episode(&mut self, waiter: ThreadKey) {
-        let episode = self.episodes.remove(&waiter);
+        let episode = self.remove_episode(waiter);
         if let Some(found) = episode.and_then(|e| e.into_inversion(self.min_duration_ns)) {
             self.found.push(found);
         }
@@ -184,6 +212,11 @@ impl InversionFinder {
                 end.current_owner(owner_cpus, running)
             }));
         }
+        // no owner kept off a CPU means no run can invert anything: only cut
+        if !self.owners.iter().any(OwnerNow::is_kept_off) {
+            self.runs.cut(now_ns);
+            return;
+        }
         for p in self.runs.cut(now_ns) {
             // `episodes` is unchanged since `owners` was built, so its
             // iteration order still pairs each episode with its owner
@@ -201,7 +234,13 @@ impl InversionFinder {
         let Some(priority) = priority.filter(|_| !self.episodes.is_empty()) else {
             return;
         };
-        for e in self.episodes.values_mut() {
+        let Some(waiters) = self.by_owner.get(&key) else {
+            return;
+        };
+        for waiter in waiters {
+            let Some(e) = self.episodes.get_mut(waiter) else {
+                continue;
+            };
             if e.raised_to(key, priority) {
                 e.boosted = true;
                 self.boosts.push(Boost {
@@ -212,6 +251,16 @@ impl InversionFinder {
                     time_ns,
                 });
             }
+        }
+    }
+}
+
+/// Drops `waiter` from `owner`'s waiters.
+fn unindex(by_owner: &mut FastMap<ThreadKey, Vec<ThreadKey>>, owner: ThreadKey, waiter: ThreadKey) {
+    if let Some(waiters) = by_owner.get_mut(&owner) {
+        waiters.retain(|w| *w != waiter);
+        if waiters.is_empty() {
+            by_owner.remove(&owner);
         }
     }
 }
