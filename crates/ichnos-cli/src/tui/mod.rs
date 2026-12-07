@@ -95,7 +95,7 @@ fn new_app(
 ) -> Result<(App, LaneIndex)> {
     let (summary, index) = lane_index::summarize(trace, config)?;
     let base = match (compare, baseline) {
-        (Some(path), _) => Some(load::new_baseline(
+        (Some(path), _) => Some(Baseline::from_traces(
             &[path],
             &[load::summarize(path, config)?],
         )),

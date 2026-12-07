@@ -17,7 +17,7 @@
 
 use crate::{ci, doc, export, gate, inversion_lines, load, report, Format};
 use anyhow::{Context, Result};
-use ichnos_core::{Config, GateOptions};
+use ichnos_core::{Baseline, Config, GateOptions};
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
@@ -42,7 +42,7 @@ pub fn cmd_inversions(trace: &Path, config: &Config) -> Result<ExitCode> {
 
 pub fn cmd_baseline(traces: &[PathBuf], output: &Path, config: &Config) -> Result<ExitCode> {
     let summaries = load::summarize_all(traces, config)?;
-    let baseline = load::new_baseline(traces, &summaries);
+    let baseline = Baseline::from_traces(traces, &summaries);
     let json = serde_json::to_string_pretty(&baseline)? + "\n";
     std::fs::write(output, json)
         .with_context(|| format!("{}: cannot write baseline", output.display()))?;

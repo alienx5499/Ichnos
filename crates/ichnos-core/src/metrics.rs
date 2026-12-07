@@ -19,6 +19,7 @@ use crate::latency::Stats;
 use crate::summary::Summary;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
+use std::path::Path;
 use thiserror::Error;
 
 /// Bumped when a metric or field is renamed or changes meaning.
@@ -148,6 +149,19 @@ impl Baseline {
             traces,
             metrics: spreads(summaries),
         }
+    }
+
+    /// A baseline of `summaries`, read from `paths`, stamped with the
+    /// version of the analysis that measured them.
+    pub fn from_traces<P: AsRef<Path>>(paths: &[P], summaries: &[Summary]) -> Self {
+        Self::new(
+            format!("ichnos {}", env!("CARGO_PKG_VERSION")),
+            paths
+                .iter()
+                .map(|p| p.as_ref().display().to_string())
+                .collect(),
+            summaries,
+        )
     }
 
     /// A parsed baseline, refused when another version wrote it.
