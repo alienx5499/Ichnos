@@ -127,8 +127,11 @@ function markIntroSeen() {
 // into the page. It cannot be skipped; with reduced motion it shows the
 // finished logo still, for the same hold.
 export function intro(ready) {
-  if (hasSeenIntro()) return;
+  const reveal = () => document.documentElement?.classList.remove("intro-pending");
+  if (hasSeenIntro()) return reveal();
   const overlay = mount("Loading ichnos…");
+  // the overlay now covers the page, so the page can stop hiding under it
+  reveal();
   const pre = overlay.querySelector("pre");
   let stop = () => {};
   const leave = () => fadeOut(overlay, stop);

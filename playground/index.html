@@ -10,6 +10,8 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;600&family=IBM+Plex+Sans:wght@400;600&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="style.css">
+  <!-- Hides the page before its first paint when the intro will play, so it never flashes under the splash. The key matches INTRO_SEEN in loader.js. -->
+  <script>try { if (!sessionStorage.getItem("ichnos-intro-seen")) document.documentElement.classList.add("intro-pending"); } catch { document.documentElement.classList.add("intro-pending"); }</script>
   <script type="module" src="app.js"></script>
 </head>
 <body>

@@ -22,9 +22,20 @@ function element() {
   };
 }
 
+// A class list with the three calls the page makes.
+function classes() {
+  const set = new Set(["intro-pending"]);
+  return { add: (c) => set.add(c), remove: (c) => set.delete(c), has: (c) => set.has(c) };
+}
+
 const store = new Map();
 Object.assign(globalThis, {
-  document: { createElement: element, createTextNode: () => ({}), body: element() },
+  document: {
+    createElement: element,
+    createTextNode: () => ({}),
+    body: element(),
+    documentElement: { classList: classes() },
+  },
   sessionStorage: {
     getItem: (key) => store.get(key) ?? null,
     setItem: (key, value) => store.set(key, value),
@@ -49,4 +60,20 @@ test("a load that succeeds marks the intro seen", async () => {
   intro(Promise.resolve());
   await settle();
   assert.equal(store.get("ichnos-intro-seen"), "1");
+});
+
+test("the intro stops hiding the page once its overlay is up", async () => {
+  store.clear();
+  const classes = globalThis.document.documentElement.classList;
+  classes.add("intro-pending");
+  intro(Promise.resolve());
+  assert.equal(classes.has("intro-pending"), false);
+});
+
+test("a seen intro reveals the page straight away", async () => {
+  store.set("ichnos-intro-seen", "1");
+  const classes = globalThis.document.documentElement.classList;
+  classes.add("intro-pending");
+  intro(Promise.resolve());
+  assert.equal(classes.has("intro-pending"), false);
 });

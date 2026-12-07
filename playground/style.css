@@ -200,5 +200,9 @@ footer { margin-top: auto; padding-top: 32px; padding-bottom: 20px; color: var(-
 /* The loader: the terminal's start splash over the page while a slow trace loads. */
 .loader { position: fixed; inset: 0; z-index: 10; display: grid; place-items: center; background: var(--ink); transition: opacity 0.15s; }
 .loader.out { opacity: 0; }
+/* Until the intro overlay is up the page stays hidden; if the script never runs, it shows after 4 s anyway. */
+html.intro-pending { background: var(--ink); }
+html.intro-pending body > :not(.loader) { visibility: hidden; animation: intro-fallback 0s 4s forwards; }
+@keyframes intro-fallback { to { visibility: visible; } }
 .loader pre { margin: 0; color: var(--text); font-family: var(--mono); line-height: 1.2; font-size: min(13px, calc(94vw / (var(--cols, 97) * 0.6)), calc(90vh / (var(--rows, 35) * 1.2))); }
 .visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
