@@ -39,7 +39,7 @@ The playground runs in your browser; nothing is uploaded. The `ichnos` command r
 | Decoder check | Golden tests compare the decoder event by event with QNX's own `traceprinter` ([check it yourself](#check-the-decoder-yourself))                     |
 | Scale         | A 2 GiB, 61.6 million event trace in about 7.1 s (7.10 to 7.19 s over 5 runs) with 10.6 MB peak memory for `report` ([measured](#measured-speed)) |
 | Gate          | `ichnos gate` exits 1 on a regression or inversion and writes JUnit; the repository is also a [GitHub Action](docs/github-action.md) ([the CI gate](#the-ci-gate)) |
-| Tests         | 293 Rust tests and 8 playground tests, all passing; two fuzz targets for the reader and the analysis ([tests](#tests))                              |
+| Tests         | 305 Rust tests and 10 playground tests, all passing; two fuzz targets for the reader and the analysis ([tests](#tests))                              |
 
 ## For judges: 5-minute path
 
@@ -110,9 +110,9 @@ QNX SDP 8.0.0 (the traces report `TRACE_SYS_RELEASE 8.0.0`), a QEMU aarch64le `v
 | --- | --- |
 | QNX SDP 8.0.0 | Tested: every committed trace reports `TRACE_SYS_RELEASE 8.0.0` |
 | QNX SDP 8.0.5 | Not tested. It adds PMU and IPI trace events; the reader keeps any event kind it does not know as raw words, and the analysis skips it |
-| Target | QEMU aarch64le `virt`, 2 CPUs, software emulation (TCG). Real hardware not tested |
+| Target | QEMU aarch64le `virt`, 2 and 4 CPUs, software emulation (TCG). Real hardware not tested |
 | Capture mode | Wide mode (`tracelogger -w`) is needed to judge waits. A normal-mode trace still reads, but the gate fails (see below) |
-| Captures | Mutex: one capture without and one with inheritance, plus 20 runs of each in one boot. Semaphore: one capture. Message passing: one on a fixed-priority channel and one on a default channel |
+| Captures | One committed capture per case (mutex without and with inheritance, semaphore, message passing on a fixed-priority and a default channel), plus 770 repeat captures: 77 of each case on 2 and on 4 CPUs ([results](#measured-770-repeat-captures)) |
 
 ### When ichnos refuses to judge
 
@@ -233,6 +233,27 @@ Worst sync waits
 On the message-passing traces the report also names the channel and connection of each inversion.
 
 [docs/real-traces.md](docs/real-traces.md) runs ichnos on two stock QNX captures with no demo running and checks its findings against `traceprinter`.
+
+### Measured: 770 repeat captures
+
+To check that ichnos is right every time and not only on the committed fixtures, I recorded the program 770 more times on QEMU: 77 runs of each of the five cases on 2 CPUs and again on 4 CPUs, three QEMU instances in parallel. `qnx/capture/matrix.sh` records them and `kev-score` grades them.
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/images/repeat-captures-dark.png">
+    <img width="900" alt="Strip chart of 770 QEMU captures: broken runs (mutex without inheritance, fixed-priority message passing, semaphore) all wait about 25 to 27 ms for the lock, fixed runs about 2 ms; ichnos caught 462 of 462 broken runs and raised 0 false alarms in 308 fixed runs" src="docs/images/repeat-captures-light.png">
+  </picture>
+</p>
+
+| Case | Runs (2 + 4 CPUs) | ichnos | Median worst lock wait, 2 / 4 CPUs |
+| --- | --- | --- | --- |
+| Mutex, `PTHREAD_PRIO_NONE` | 154 | 154 caught | 25.08 / 25.06 ms |
+| Mutex, `PTHREAD_PRIO_INHERIT` | 154 | 0 false alarms | 1.90 / 1.69 ms |
+| Message passing, fixed-priority channel | 154 | 154 caught | 27.23 / 27.21 ms |
+| Message passing, default channel | 154 | 0 false alarms | 2.11 / 2.11 ms |
+| Binary semaphore | 154 | 154 caught | 25.05 / 25.05 ms |
+
+ichnos caught all 462 broken runs and raised no alarm on any of the 308 fixed runs. With zero misses in 462 and zero false alarms in 308, the miss rate is below 0.6% and the false-alarm rate below 1.0% at 95% confidence (the rule of three). The lock waits are the program's own measurement, not ichnos's, so the two agree independently. The three QEMU instances shared one laptop, so treat the waits as a comparison between cases and not as latencies.
 
 ### Measured: speed
 
@@ -502,6 +523,7 @@ crates/
   ichnos-cli/     the ichnos binary: report, inversions, baseline, gate, export, tui, mcp
   ichnos-wasm/    the same analysis for the browser playground
 tools/kev-synth/  builds large synthetic traces for the speed test
+tools/kev-score/  grades the repeat captures from qnx/capture/matrix.sh
 fuzz/             libFuzzer targets for the reader and the analysis
 fixtures/         five real QNX 8.0.0 captures, a stock boot capture and traceprinter output
 qnx/workload/     the C++20 demo program for QNX (mutex, semaphore and message-passing modes)
@@ -518,7 +540,7 @@ action.yml        the GitHub Action
 cargo test
 ```
 
-`cargo test --workspace` runs 300 Rust tests, and my latest run (7 Dec 2026) passed all 300. They include the golden tests against `traceprinter`, tests on malformed and randomly corrupted traces, and a harness that feeds a few thousand pseudo-random and mutated inputs to the reader and analysis on every run. `node --test playground/protocol.test.js playground/loader.test.js` runs the 10 playground tests. Two libFuzzer targets, `kev_reader` and `analyze`, live in [`fuzz/`](fuzz/README.md) and need a nightly toolchain.
+`cargo test --workspace` runs 305 Rust tests, and my latest run (7 Dec 2026) passed all 305. They include the golden tests against `traceprinter`, tests on malformed and randomly corrupted traces, and a harness that feeds a few thousand pseudo-random and mutated inputs to the reader and analysis on every run. `node --test playground/protocol.test.js playground/loader.test.js` runs the 10 playground tests. Two libFuzzer targets, `kev_reader` and `analyze`, live in [`fuzz/`](fuzz/README.md) and need a nightly toolchain.
 
 CI runs on every push:
 
