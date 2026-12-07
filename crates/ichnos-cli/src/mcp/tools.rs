@@ -68,6 +68,13 @@ struct GateArgs {
 }
 
 /// Runs one tool. `Err` is a protocol error; a failed run is `Ok` with `isError`.
+/// A trace tool's arguments and the scope they ask for.
+fn trace_args(args: Value) -> Result<(TraceArgs, Config), RpcError> {
+    let a: TraceArgs = parse(args)?;
+    let config = a.scope.config()?;
+    Ok((a, config))
+}
+
 pub fn call(name: &str, args: Value) -> Result<Value, RpcError> {
     let ran = match name {
         "gate" => {
@@ -85,23 +92,22 @@ pub fn call(name: &str, args: Value) -> Result<Value, RpcError> {
             }
             run_gate(&a.traces, &a.baseline, &options, &a.scope.config()?)
         }
-        "summarize_trace" | "list_inversions" | "explain_inversion" => {
-            let a: TraceArgs = parse(args)?;
-            let config = a.scope.config()?;
-            match name {
-                "summarize_trace" => summarize(&a.path, &config),
-                "list_inversions" => {
-                    let limit = a.limit.unwrap_or(DEFAULT_LIMIT);
-                    if !(1..=MAX_LIMIT).contains(&limit) {
-                        return Err(invalid(format!("limit must be 1 to {MAX_LIMIT}")));
-                    }
-                    inversions(&a.path, &config, limit)
-                }
-                _ => {
-                    let index = a.index.ok_or_else(|| invalid("index is required"))?;
-                    explain(&a.path, &config, index)
-                }
+        "summarize_trace" => {
+            let (a, config) = trace_args(args)?;
+            summarize(&a.path, &config)
+        }
+        "list_inversions" => {
+            let (a, config) = trace_args(args)?;
+            let limit = a.limit.unwrap_or(DEFAULT_LIMIT);
+            if !(1..=MAX_LIMIT).contains(&limit) {
+                return Err(invalid(format!("limit must be 1 to {MAX_LIMIT}")));
             }
+            inversions(&a.path, &config, limit)
+        }
+        "explain_inversion" => {
+            let (a, config) = trace_args(args)?;
+            let index = a.index.ok_or_else(|| invalid("index is required"))?;
+            explain(&a.path, &config, index)
         }
         other => return Err(invalid(format!("unknown tool {other:?}"))),
     };
