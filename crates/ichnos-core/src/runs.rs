@@ -35,7 +35,7 @@ pub(crate) fn is_medium(low: u32, priority: u32, high: u32) -> bool {
 
 /// The part of a thread's run on one CPU not yet judged.
 #[derive(Debug, Clone, Copy)]
-struct Open {
+struct UnjudgedRun {
     key: ThreadKey,
     priority: Option<u32>,
     start_ns: u64,
@@ -54,7 +54,7 @@ pub(crate) struct Slice {
 
 #[derive(Debug, Default)]
 pub(crate) struct OpenRuns {
-    open: Vec<Option<Open>>,
+    open: Vec<Option<UnjudgedRun>>,
     /// Reused per cut.
     slices: Vec<Slice>,
 }
@@ -73,7 +73,7 @@ impl OpenRuns {
             if self.open.len() <= cpu {
                 self.open.resize(cpu + 1, None);
             }
-            self.open[cpu] = Some(Open {
+            self.open[cpu] = Some(UnjudgedRun {
                 key: t.key,
                 priority: t.priority,
                 start_ns: t.time_ns,
