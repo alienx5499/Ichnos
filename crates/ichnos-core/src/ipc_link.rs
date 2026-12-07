@@ -61,8 +61,8 @@ pub(crate) struct MsgLinks {
     connections: FastMap<(u32, u32), (u32, u32)>,
     priorities: FastMap<ThreadKey, u32>,
     links: FastMap<ThreadKey, Link>,
-    /// How many open waits name each thread as their server.
-    servers: FastMap<ThreadKey, u32>,
+    /// The clients of the open waits that name each thread as their server.
+    servers: FastMap<ThreadKey, Vec<ThreadKey>>,
 }
 
 impl MsgLinks {
@@ -137,6 +137,16 @@ impl MsgLinks {
         self.servers.contains_key(&key)
     }
 
+    /// Each server of an open wait with the clients waiting on it.
+    pub(crate) fn servers(&self) -> impl Iterator<Item = (ThreadKey, &[ThreadKey])> {
+        self.servers.iter().map(|(s, c)| (*s, c.as_slice()))
+    }
+
+    /// The clients of the open waits `server` serves.
+    pub(crate) fn clients_of(&self, server: ThreadKey) -> &[ThreadKey] {
+        self.servers.get(&server).map_or(&[], Vec::as_slice)
+    }
+
     /// Ends every open wait, by client.
     pub(crate) fn drain(&mut self) -> Vec<(ThreadKey, Link)> {
         self.servers.clear();
@@ -166,7 +176,7 @@ impl MsgLinks {
     fn close(&mut self, client: ThreadKey) -> Option<(ThreadKey, Link)> {
         self.sends.retain(|_, s| s.client != client);
         let link = self.links.remove(&client)?;
-        unserve(&mut self.servers, link.server);
+        unserve(&mut self.servers, link.server, client);
         Some((client, link))
     }
 
@@ -179,8 +189,8 @@ impl MsgLinks {
             return;
         }
         let (chid, from) = self.receiving.get(&server).copied().unzip();
-        unserve(&mut self.servers, link.server);
-        *self.servers.entry(server).or_default() += 1;
+        unserve(&mut self.servers, link.server, client);
+        self.servers.entry(server).or_default().push(client);
         link.server = Some(server);
         link.chid = link.chid.or(chid);
         link.server_from = from
@@ -192,12 +202,16 @@ impl MsgLinks {
     }
 }
 
-/// Drops one open wait from `server`'s count.
-fn unserve(servers: &mut FastMap<ThreadKey, u32>, server: Option<ThreadKey>) {
+/// Drops `client`'s wait from `server`'s clients.
+fn unserve(
+    servers: &mut FastMap<ThreadKey, Vec<ThreadKey>>,
+    server: Option<ThreadKey>,
+    client: ThreadKey,
+) {
     let Some(server) = server else { return };
-    if let Some(n) = servers.get_mut(&server) {
-        *n -= 1;
-        if *n == 0 {
+    if let Some(clients) = servers.get_mut(&server) {
+        clients.retain(|c| *c != client);
+        if clients.is_empty() {
             servers.remove(&server);
         }
     }

@@ -32,11 +32,11 @@
 use crate::fast_map::FastMap;
 use crate::inversion::ThreadPrio;
 use crate::ipc_link::{Link, MsgLinks};
-use crate::runs::{is_medium, OpenRuns};
+use crate::runs::{is_medium, OpenRuns, Slice};
 use crate::timeline::{ThreadKey, Transition};
 use ichnos_kev::{KernelCall, MsgCall, ThreadState};
 use serde::{Deserialize, Serialize};
-use std::collections::{BTreeMap, HashMap};
+use std::collections::BTreeMap;
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct IpcInversion {
@@ -78,7 +78,7 @@ pub struct IpcBoost {
 pub struct IpcFindings {
     pub inversions: Vec<IpcInversion>,
     pub boosts: Vec<IpcBoost>,
-    pub waits: HashMap<u32, u64>,
+    pub waits: FastMap<u32, u64>,
 }
 
 /// One message wait as judged so far.
@@ -218,13 +218,14 @@ impl IpcFinder {
     /// the client, shows the client's priority or more. Checks the waits
     /// whose client or server is `changed`, the thread whose event this is.
     fn note_boosts(&mut self, time_ns: u64, changed: ThreadKey) {
-        for (client, j) in self.judged.iter_mut().filter(|(_, j)| !j.boosted) {
+        let clients = std::iter::once(&changed).chain(self.links.clients_of(changed));
+        for client in clients {
+            let Some(j) = self.judged.get_mut(client).filter(|j| !j.boosted) else {
+                continue;
+            };
             let Some(link) = self.links.link(*client) else {
                 continue;
             };
-            if *client != changed && link.server != Some(changed) {
-                continue;
-            }
             let (Some(server), Some(from)) = (link.server, link.server_from) else {
                 continue;
             };
@@ -254,10 +255,7 @@ impl IpcFinder {
         if slices.is_empty() {
             return;
         }
-        for (client, j) in &mut self.judged {
-            let Some(server) = self.links.link(*client).and_then(|l| l.server) else {
-                continue;
-            };
+        for (server, clients) in self.links.servers() {
             let Some(&(ThreadState::Ready, Some(server_now))) = self.threads.get(&server) else {
                 continue;
             };
@@ -270,19 +268,26 @@ impl IpcFinder {
                 continue;
             };
             let p = &slices[at];
-            if p.key == *client
-                || p.key == server
-                || !is_medium(server_now, p.priority, j.client_now)
-            {
-                continue;
+            for client in clients {
+                let Some(j) = self.judged.get_mut(client) else {
+                    continue;
+                };
+                credit_wait(j, *client, server, server_now, p);
             }
-            j.server_first.get_or_insert(server_now);
-            let span = j.span.get_or_insert((p.start_ns, p.end_ns));
-            *span = (span.0.min(p.start_ns), span.1.max(p.end_ns));
-            let m = j.mediums.entry(p.key).or_insert((0, p.priority, p.cpu));
-            m.0 += p.end_ns - p.start_ns;
         }
     }
+}
+
+/// Credits slice `p` to `client`'s wait on `server` if it inverts it.
+fn credit_wait(j: &mut Judged, client: ThreadKey, server: ThreadKey, server_now: u32, p: &Slice) {
+    if p.key == client || p.key == server || !is_medium(server_now, p.priority, j.client_now) {
+        return;
+    }
+    j.server_first.get_or_insert(server_now);
+    let span = j.span.get_or_insert((p.start_ns, p.end_ns));
+    *span = (span.0.min(p.start_ns), span.1.max(p.end_ns));
+    let m = j.mediums.entry(p.key).or_insert((0, p.priority, p.cpu));
+    m.0 += p.end_ns - p.start_ns;
 }
 
 #[cfg(test)]
