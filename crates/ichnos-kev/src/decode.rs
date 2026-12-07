@@ -128,19 +128,21 @@ fn user(combine: bool, words: Vec<u32>) -> UserData {
     if !combine {
         return UserData::Pair(words[0], words[1]);
     }
-    let bytes = le_bytes(&words);
-    if let Some(nul) = bytes.iter().position(|&b| b == 0) {
-        let printable = bytes[..nul]
-            .iter()
-            .all(|&b| b >= 0x20 || matches!(b, b'\t' | b'\n' | b'\r'));
-        let padded = bytes[nul..].iter().all(|&b| b == 0);
-        if nul > 0 && printable && padded {
-            if let Ok(text) = std::str::from_utf8(&bytes[..nul]) {
-                return UserData::Text(text.to_owned());
-            }
-        }
+    match padded_text(&le_bytes(&words)) {
+        Some(text) => UserData::Text(text.to_owned()),
+        None => UserData::Words(words),
     }
-    UserData::Words(words)
+}
+
+/// Non-empty printable UTF-8 followed by NUL padding only.
+fn padded_text(bytes: &[u8]) -> Option<&str> {
+    let nul = bytes.iter().position(|&b| b == 0)?;
+    let (text, pad) = bytes.split_at(nul);
+    let printable = |b: &u8| *b >= 0x20 || matches!(b, b'\t' | b'\n' | b'\r');
+    if nul == 0 || !text.iter().all(printable) || !pad.iter().all(|&b| b == 0) {
+        return None;
+    }
+    std::str::from_utf8(text).ok()
 }
 
 /// Bytes up to the first NUL, as text (invalid UTF-8 is replaced).
