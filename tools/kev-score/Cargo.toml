@@ -1,0 +1,12 @@
+[package]
+name = "kev-score"
+version = "0.1.0"
+description = "Scores a folder of repeat QNX captures: how often ichnos caught the broken runs and stayed quiet on the fixed ones"
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+publish = false
+
+[dependencies]
+ichnos-core = { path = "../../crates/ichnos-core" }
+ichnos-kev = { path = "../../crates/ichnos-kev" }
