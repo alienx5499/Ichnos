@@ -12,12 +12,13 @@ set -euo pipefail
 HERE=$(cd "$(dirname "$0")" && pwd)
 REPO=$(cd "$HERE/../.." && pwd)
 WORKLOAD="$REPO/qnx/workload"
-VM="$HERE/vm"
-OUT="$HERE/out"
+VM=${CAPTURE_VM:-$HERE/vm}
+OUT=${CAPTURE_OUT:-$HERE/out}
 FIXTURES="$REPO/fixtures"
 CONSOLE="$VM/console.log"
 CONTAINER=${QNX_CONTAINER:-qnx-build}
-MODES=(bad fixed)
+# With --runs, RUN_KINDS picks the cases to repeat (e.g. "ipc-bad" or "sem").
+read -r -a MODES <<<"${RUN_KINDS:-bad fixed}"
 RUNS=0
 
 log() { printf '==> %s\n' "$*"; }
@@ -52,14 +53,15 @@ tags() {
 # The demo's arguments and its marker label for tag $1 (sem runs --lock sem,
 # ipc-bad and ipc-fixed run --lock ipc with that mode).
 demo_args() {
-    case "$1" in
+    local base=${1%-[0-9]*}
+    case "$base" in
         sem) echo "--lock sem" ;;
-        ipc-*) echo "--lock ipc --mode ${1#ipc-}" ;;
+        ipc-*) echo "--lock ipc --mode ${base#ipc-}" ;;
         *) echo "--mode ${1%%-*}" ;;
     esac
 }
 run_label() {
-    case "$1" in
+    case "${1%-[0-9]*}" in
         sem) echo "lock=sem" ;;
         ipc-*) echo "lock=ipc" ;;
         *) echo "mode=${1%%-*}" ;;
@@ -114,7 +116,7 @@ EOF
 boot_and_wait() {
     log "booting QEMU (timeout ${BOOT_TIMEOUT}s)"
     : >"$CONSOLE"
-    (cd "$VM" && exec qemu-system-aarch64 -machine virt-8.2 -cpu cortex-a710 -smp 2 -m 1G \
+    (cd "$VM" && exec qemu-system-aarch64 -machine virt-8.2 -cpu cortex-a710 -smp "${QEMU_SMP:-2}" -m 1G \
         -drive file=output/disk-qemu.vmdk,if=none,id=drv0 -device virtio-blk-device,drive=drv0 \
         -netdev user,id=net0 -device virtio-net-device,netdev=net0 \
         -object rng-random,filename=/dev/urandom,id=rng0 -device virtio-rng-device,rng=rng0 \
@@ -211,8 +213,9 @@ main() {
             extract_trace "$tag" "$OUT/$tag.kev"
             verify_trace "$OUT/$tag.kev" "$tag" || fail "$OUT/$tag.kev failed verification"
         done
-        summarise_runs
-        return
+        # The bad/fixed spread table only reads the mutex summaries.
+        [ "${MODES[*]}" != "bad fixed" ] || summarise_runs
+        return 0
     fi
     for mode in $(tags); do
         extract_trace "$mode" "$FIXTURES/inversion-$mode.kev"
