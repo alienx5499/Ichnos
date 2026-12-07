@@ -65,6 +65,8 @@ struct Columns {
     width: u16,
     spans: Vec<(u64, u64)>,
     columns: Vec<Option<usize>>,
+    /// The longest inversion of the trace, the full bar height.
+    worst: u64,
 }
 
 /// The last [`Columns`], kept between draws: the map redraws on every key
@@ -88,6 +90,11 @@ fn with_columns<R>(
     width: u16,
     f: impl FnOnce(&[(u64, u64)], &[Option<usize>], Scale) -> R,
 ) -> R {
+    with_cache(app, width, |c, scale| f(&c.spans, &c.columns, scale))
+}
+
+/// Runs `f` on the cached [`Columns`] at `width`, rebuilt as in [`with_columns`].
+fn with_cache<R>(app: &App, width: u16, f: impl FnOnce(&Columns, Scale) -> R) -> R {
     let scale = scale(app, width);
     let mut cache = app.map.0.borrow_mut();
     let fresh = |c: &Columns| c.tab == app.tab && c.width == width && c.filter == app.filter;
@@ -105,10 +112,16 @@ fn with_columns<R>(
                 width,
                 columns: bucket(&spans, scale),
                 spans,
+                // the summary keeps the longest inversion; 1 avoids a zero scale when there is none
+                worst: if s.inversions.is_empty() {
+                    1
+                } else {
+                    s.inversion_totals.max_ns
+                },
             }
         }
     };
-    let out = f(&cached.spans, &cached.columns, scale);
+    let out = f(&cached, scale);
     *cache = Some(cached);
     out
 }
@@ -128,24 +141,17 @@ pub(super) fn draw(frame: &mut Frame, area: Rect, app: &App) {
     let block = Block::bordered().title(" Trace map: start and duration (click selects) ");
     let inner = block.inner(area);
     frame.render_widget(block, area);
-    let mut lines = with_columns(app, inner.width, |spans, columns, scale| {
-        bar_rows(app, spans, columns, scale)
-    });
+    let mut lines = with_cache(app, inner.width, |c, scale| bar_rows(app, c, scale));
     lines.push(labels(app, inner.width));
     frame.render_widget(Paragraph::new(lines), inner);
 }
 
 /// The bar rows, the selected inversion orange in its column even when a
 /// longer one starts there.
-fn bar_rows(
-    app: &App,
-    spans: &[(u64, u64)],
-    columns: &[Option<usize>],
-    scale: Scale,
-) -> Vec<Line<'static>> {
+fn bar_rows(app: &App, c: &Columns, scale: Scale) -> Vec<Line<'static>> {
+    let (spans, columns) = (&c.spans, &c.columns);
     let selected = spans.get(app.row).map(|&(start, _)| scale.col(start));
-    let worst = app.summary.inversions.iter().map(|i| i.duration_ns).max();
-    let eighths = |k: usize| level(spans[k].1, worst.unwrap_or(1));
+    let eighths = |k: usize| level(spans[k].1, c.worst);
     (0..BARS)
         .map(|y| {
             let cells = columns.iter().enumerate().map(|(c, &k)| {
