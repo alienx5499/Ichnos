@@ -60,11 +60,19 @@ pub struct SemStall {
 
 /// A semaphore wait and what stalled it so far.
 #[derive(Debug)]
-struct Open {
+struct SemWait {
     wait: Wait,
     waiter_priority: u32,
     span: Option<(u64, u64)>,
     mediums: FastMap<ThreadKey, Run>,
+}
+
+/// One process's open semaphore waits.
+#[derive(Debug, Default)]
+struct ProcessWaits {
+    by_waiter: FastMap<ThreadKey, SemWait>,
+    /// The highest waiter priority among them: no slice at or above it stalls.
+    max_priority: u32,
 }
 
 /// A lower thread's stalling run time within one wait.
@@ -86,7 +94,7 @@ pub struct SemStallFinder {
     /// The CPUs each process has run on so far.
     cpus: FastMap<u32, CpuSet>,
     /// The open semaphore waits, by the waiter's pid, then waiter.
-    open: FastMap<u32, FastMap<ThreadKey, Open>>,
+    open: FastMap<u32, ProcessWaits>,
     found: Vec<SemStall>,
 }
 
@@ -115,22 +123,26 @@ impl SemStallFinder {
         }
         let began = change.began.filter(|b| b.kind == SyncKind::Semaphore);
         if let Some((wait, priority)) = began.and_then(|b| Some((b, b.waiter_priority?))) {
-            let open = Open {
+            let open = SemWait {
                 wait,
                 waiter_priority: priority,
                 span: None,
                 mediums: FastMap::default(),
             };
             let waits = self.open.entry(wait.waiter.pid).or_default();
-            waits.insert(wait.waiter, open);
+            waits.max_priority = waits.max_priority.max(priority);
+            waits.by_waiter.insert(wait.waiter, open);
         }
     }
 
     /// Closes the stalls still open at the end of the trace.
     pub fn finish(mut self, end_ns: u64) -> Vec<SemStall> {
         self.credit(end_ns);
-        let mut waiters: Vec<ThreadKey> =
-            self.open.values().flat_map(|w| w.keys().copied()).collect();
+        let mut waiters: Vec<ThreadKey> = self
+            .open
+            .values()
+            .flat_map(|w| w.by_waiter.keys().copied())
+            .collect();
         waiters.sort();
         for waiter in waiters {
             self.close(waiter);
@@ -141,13 +153,16 @@ impl SemStallFinder {
     }
 
     fn close(&mut self, waiter: ThreadKey) {
-        let Some(open) = self
-            .open
-            .get_mut(&waiter.pid)
-            .and_then(|w| w.remove(&waiter))
-        else {
+        let Some(waits) = self.open.get_mut(&waiter.pid) else {
             return;
         };
+        let Some(open) = waits.by_waiter.remove(&waiter) else {
+            return;
+        };
+        if open.waiter_priority == waits.max_priority {
+            let rest = waits.by_waiter.values().map(|w| w.waiter_priority);
+            waits.max_priority = rest.max().unwrap_or(0);
+        }
         let Some((first_ns, last_ns)) = open.span else {
             return;
         };
@@ -185,12 +200,13 @@ impl SemStallFinder {
             // the slices on this process's CPUs with a lower Ready thread of it
             let stalling = slices
                 .iter()
-                .filter(|s| cpus & cpu_bit(s.cpu) != 0 && s.priority > min_ready);
+                .filter(|s| cpus & cpu_bit(s.cpu) != 0 && s.priority > min_ready)
+                .filter(|s| s.priority < waits.max_priority);
             // each wait sees the slices in CPU order; waits are independent
             for s in stalling {
                 // who is Ready below `s` is the same for every wait it stalls
                 let mut holders = None;
-                for open in waits.values_mut() {
+                for open in waits.by_waiter.values_mut() {
                     if s.priority < open.waiter_priority {
                         let seen =
                             *holders.get_or_insert_with(|| Holders::below(ready, s.priority));
@@ -202,7 +218,7 @@ impl SemStallFinder {
     }
 }
 
-impl Open {
+impl SemWait {
     /// Counts `s`, a stalling slice that ends at `now_ns`, against this wait.
     fn stall(&mut self, s: &Slice, holders: Holders, now_ns: u64) {
         let span = self.span.get_or_insert((s.start_ns, now_ns));
