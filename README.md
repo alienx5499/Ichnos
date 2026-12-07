@@ -372,7 +372,7 @@ The run used `claude-opus-5-5` and took 6 turns, 17.9 s and 118,455 tokens. The 
 
 <img width="3119" height="1951" alt="ichnos-cli depends on ichnos-core, which depends on ichnos-kev; the trace comes from tracelogger on a QNX 8.0 target in QEMU" src="docs/images/architecture.png" />
 
-`ichnos-kev` reads the `.kev` file as a stream. `ichnos-core` turns events into inversions, boosts and latency statistics without any I/O. `ichnos-cli` handles files, output formats and exit codes. `ichnos-wasm` compiles the same reader and analysis, with the CLI's report and gate text, to WebAssembly for the playground, so the browser prints what the terminal prints.
+`ichnos-kev` reads the `.kev` file as a stream. `ichnos-core` turns events into inversions, boosts and latency statistics without any I/O. `ichnos-report` words a summary as the report, gate lines and headline cards, also without I/O. `ichnos-cli` handles files, output formats and exit codes. `ichnos-wasm` compiles the same reader, analysis and report text to WebAssembly for the playground, so the browser prints what the terminal prints.
 
 The parser is written in Rust and never links `libtraceparser`, the QNX library affected by [CVE-2026-40272](https://www.cve.org/CVERecord?id=CVE-2026-40272), so it runs on any host with no QNX library. The approach follows trace-based inversion detection research on Linux ([Côté and Dagenais, 2016](https://doi.org/10.1155/2016/9467181)).
 
@@ -498,6 +498,7 @@ The host tool needs no QNX. This section is for building the demo program for QN
 crates/
   ichnos-kev/     streaming .kev reader: header, per-CPU cursors, kernel calls, thread states
   ichnos-core/    analysis with no I/O: waits, inversions, stalls, boosts, latency, gate checks
+  ichnos-report/  the report, gate and splash text, shared by the binary and the playground
   ichnos-cli/     the ichnos binary: report, inversions, baseline, gate, export, tui, mcp
   ichnos-wasm/    the same analysis for the browser playground
 tools/kev-synth/  builds large synthetic traces for the speed test
@@ -517,7 +518,7 @@ action.yml        the GitHub Action
 cargo test
 ```
 
-`cargo test --workspace` runs 293 Rust tests, and my latest run (1 Dec 2026) passed all 293. They include the golden tests against `traceprinter`, tests on malformed and randomly corrupted traces, and a harness that feeds a few thousand pseudo-random and mutated inputs to the reader and analysis on every run. `node --test playground/protocol.test.js` runs the 8 playground tests. Two libFuzzer targets, `kev_reader` and `analyze`, live in [`fuzz/`](fuzz/README.md) and need a nightly toolchain.
+`cargo test --workspace` runs 300 Rust tests, and my latest run (7 Dec 2026) passed all 300. They include the golden tests against `traceprinter`, tests on malformed and randomly corrupted traces, and a harness that feeds a few thousand pseudo-random and mutated inputs to the reader and analysis on every run. `node --test playground/protocol.test.js playground/loader.test.js` runs the 10 playground tests. Two libFuzzer targets, `kev_reader` and `analyze`, live in [`fuzz/`](fuzz/README.md) and need a nightly toolchain.
 
 CI runs on every push:
 
@@ -546,7 +547,7 @@ CI runs on every push:
 
 - Report message-passing priority changes in stock traces (`procnto` and driver servers).
 - Judge inversions through condition variables and longer chains under real load.
-- Publish the crates on crates.io, so `cargo install ichnos-cli` works without a clone.
+- Publish the crates on crates.io, so `cargo install ichnos-cli` works without a clone. They go up in dependency order: `ichnos-kev`, `ichnos-core`, `ichnos-report`, then `ichnos-cli`.
 - Record the fixtures on real hardware, such as a Raspberry Pi 5, so the timings are no longer QEMU timings.
 
 ## Data and attribution
