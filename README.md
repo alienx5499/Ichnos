@@ -391,7 +391,7 @@ The run used `claude-opus-5-5` and took 6 turns, 17.9 s and 118,455 tokens. The 
 
 ## How it works
 
-<img width="3119" height="1951" alt="ichnos-cli depends on ichnos-core, which depends on ichnos-kev; the trace comes from tracelogger on a QNX 8.0 target in QEMU" src="docs/images/architecture.png" />
+<img width="3200" height="2002" alt="ichnos as a snowy hill town: tracelogger on a QNX 8.0 target in QEMU sends trace.kev to ichnos-kev, which feeds ichnos-core (no I/O), then ichnos-report, then the ichnos-cli binary and the ichnos-wasm playground; the CLI serves the terminal viewer, the CI gate with JUnit, Perfetto export, an MCP server and md and json reports; kev-score grades 770 captures" src="docs/images/architecture.png" />
 
 `ichnos-kev` reads the `.kev` file as a stream. `ichnos-core` turns events into inversions, boosts and latency statistics without any I/O. `ichnos-report` words a summary as the report, gate lines and headline cards, also without I/O. `ichnos-cli` handles files, output formats and exit codes. `ichnos-wasm` compiles the same reader, analysis and report text to WebAssembly for the playground, so the browser prints what the terminal prints.
 
