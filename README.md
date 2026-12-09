@@ -511,7 +511,7 @@ The host tool needs no QNX. This section is for building the demo program for QN
    ./docker-create-container.sh
    ```
 
-   The capture script expects a running container named `qnx-build` (set `QNX_CONTAINER` for another name), your host `$HOME` mounted at `/home/$USER` inside it, and the SDP at `~/qnx800` inside it.
+   The capture script expects a running container named `qnx-build` (set `QNX_CONTAINER` for another name), your host `$HOME` mounted at `/home/$USER` inside it, and the SDP at `~/qnx800` (set `QNX_SDP` for another path under `$HOME`). `qnx/capture/capture.sh --help` and `qnx/capture/matrix.sh --help` list every option and environment variable.
 
 2. Inside the container, add the QEMU target packages with the Software Center: `com.qnx.qnx800.target.qemuvirt`, `com.qnx.qnx800.target.driver.virtio.startup` and `com.qnx.qnx800.quickstart.qemu`. Step 2 of the codelab has the exact `qnxsoftwarecenter_clt` command, which keeps your password out of the shell history.
 

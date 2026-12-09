@@ -1,4 +1,20 @@
 #!/usr/bin/env bash
+#
+# Copyright (c) 2026, Prabal Patra. All rights reserved.
+#
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+#     http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+#
+
 # Captures fixtures/inversion-{bad,fixed,sem,ipc-bad,ipc-fixed}.kev:
 # builds ichnos-demo in the QNX container, builds a QEMU image that runs it
 # under tracelogger at boot, boots it on the host and pulls each trace off the
@@ -19,12 +35,36 @@ OUT=${CAPTURE_OUT:-$HERE/out}
 FIXTURES="$REPO/fixtures"
 CONSOLE="$VM/console.log"
 CONTAINER=${QNX_CONTAINER:-qnx-build}
+SDP=${QNX_SDP:-$HOME/qnx800}
 # With --runs, RUN_KINDS picks the cases to repeat (e.g. "ipc-bad" or "sem").
 read -r -a MODES <<<"${RUN_KINDS:-bad fixed}"
 RUNS=0
 
 log() { printf '==> %s\n' "$*"; }
 fail() { printf 'capture: %s\n' "$*" >&2; exit 1; }
+
+usage() {
+    cat <<EOF
+capture.sh records ichnos traces from QNX 8.0 on QEMU. It compiles ichnos-demo
+in the container, boots an image whose start-up script runs the demo under
+tracelogger, and copies each trace back over the serial console.
+
+  capture.sh             replace fixtures/inversion-<case>.kev
+  capture.sh --runs N    repeat each RUN_KINDS case N times in one boot, into CAPTURE_OUT
+  capture.sh --help      show this text (-h works too)
+
+Settings read from the environment, with their defaults:
+  QNX_SDP        where the SDP lives on this machine, inside \$HOME   (\$HOME/qnx800)
+  QNX_CONTAINER  the running SDP container; it sees \$HOME at /home/\$USER   (qnx-build)
+  CAPTURE_VM     scratch folder for the image   (qnx/capture/vm)
+  CAPTURE_OUT    where --runs puts its traces   (qnx/capture/out)
+  RUN_KINDS      bad, fixed, sem, ipc-bad, ipc-fixed; --runs also takes stock-net,
+                 stock-disk, stock-cpu and stock-mixed   (bad fixed)
+  CAPTURE_TAGS   fixtures to record when there is no --runs   (RUN_KINDS, sem, ipc-bad, ipc-fixed)
+  BOOT_TIMEOUT   seconds before giving up on QEMU   (600, plus 120 per run, 300 per stock run)
+  QEMU_SMP       CPUs in the guest   (2)
+EOF
+}
 
 # The container mounts the host $HOME at /home/$USER.
 container_path() {
@@ -34,10 +74,22 @@ container_path() {
     esac
 }
 
+# Exits with a way out when there is no SDP at $SDP; otherwise sets SDP_IN_CONTAINER
+# to the same folder as the container sees it.
+check_sdp() {
+    if [ ! -f "$SDP/qnxsdp-env.sh" ]; then
+        printf '%s\n' "ERROR: no qnxsdp-env.sh in $SDP, so there is no QNX SDP 8.0 to build with." \
+            "  Point QNX_SDP at your SDP folder (keep it inside \$HOME so the container sees it)," \
+            "  or get the SDP from https://www.qnx.com/getqnx." >&2
+        exit 1
+    fi
+    SDP_IN_CONTAINER=$(container_path "$SDP")
+}
+
 # Runs a script (stdin) in the container with the QNX SDP environment loaded.
 # Scripts go over stdin because the container can see stale copies of edited files.
 in_qnx() {
-    { echo '. ~/qnx800/qnxsdp-env.sh >/dev/null'; cat; } | docker exec -i "$CONTAINER" bash -s
+    { echo "QNX_SDP=$(printf %q "$SDP_IN_CONTAINER")"; echo "source \"\$QNX_SDP/qnxsdp-env.sh\" >/dev/null"; cat; } | docker exec -i "$CONTAINER" bash -s
 }
 
 # Trace tags in boot order: "bad fixed sem ipc-bad ipc-fixed" (or $CAPTURE_TAGS), or "bad-1 fixed-1 bad-2 ..." with --runs.
@@ -238,13 +290,17 @@ summarise_runs() {
 }
 
 main() {
-    case "${1:-}" in
-        --runs)
-            RUNS=${2:-}
-            [[ "$RUNS" =~ ^[1-9][0-9]*$ ]] || fail "usage: capture.sh [--runs N]"
+    case "$#:${1:-}" in
+        2:--runs)
+            RUNS=$2
+            [[ "$RUNS" =~ ^[1-9][0-9]*$ ]] || fail "--runs needs a whole number above 0, not $RUNS"
             ;;
-        "") ;;
-        *) fail "usage: capture.sh [--runs N]" ;;
+        1:-h | 1:--help)
+            usage
+            return 0
+            ;;
+        0:) ;;
+        *) fail "cannot use '$*' (see capture.sh --help)" ;;
     esac
     # Each bad + fixed pair takes about 10 s of workload plus the serial transfer;
     # a stock run pulls tens of MB over the console and took about 3 min on QEMU.
@@ -253,6 +309,7 @@ main() {
     BOOT_TIMEOUT=${BOOT_TIMEOUT:-$((600 + RUNS * per_run))}
     command -v qemu-system-aarch64 >/dev/null || fail "qemu-system-aarch64 not found on the host"
     docker exec "$CONTAINER" true 2>/dev/null || fail "container $CONTAINER is not running"
+    check_sdp
     mkdir -p "$VM" "$FIXTURES"
     build_workload
     write_snippets

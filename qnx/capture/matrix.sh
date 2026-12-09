@@ -1,4 +1,20 @@
 #!/usr/bin/env bash
+#
+# Copyright (c) 2026, Prabal Patra. All rights reserved.
+#
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+#     http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+#
+
 # Captures a repeat matrix on QEMU: every case in CASES runs RUNS times on
 # each CPU count in CPUS, split into boots of at most BATCH runs and spread over
 # LANES QEMU instances in parallel. Traces land in out/matrix/<case>-smp<N>/.
@@ -16,8 +32,32 @@ LANES=${LANES:-3}
 read -r -a CPUS <<<"${CPUS:-2 4}"
 read -r -a CASES <<<"${CASES:-bad fixed ipc-bad ipc-fixed sem}"
 RESULTS=${RESULTS:-$HERE/out/matrix}
+SDP=${QNX_SDP:-$HOME/qnx800}
 
 log() { printf '[%s] %s\n' "$(date +%H:%M:%S)" "$*"; }
+
+usage() {
+    cat <<EOF
+matrix.sh repeats capture.sh over a grid: each case in CASES, RUNS times, on each
+CPU count in CPUS. It splits the runs into boots of up to BATCH and keeps LANES
+QEMU instances busy at once. Each trace ends up as
+RESULTS/<case>-smp<N>/<case>-<run>.kev.
+
+  matrix.sh          run the grid
+  matrix.sh --help   show this text (-h works too)
+
+Settings read from the environment, with their defaults:
+  RUNS           runs per case and CPU count   (77)
+  BATCH          most runs one boot may hold   (39)
+  LANES          QEMU instances side by side   (3)
+  CPUS           CPU counts to try   (2 4)
+  CASES          capture.sh cases to repeat   (bad fixed ipc-bad ipc-fixed sem)
+  RESULTS        folder for the traces   (qnx/capture/out/matrix)
+  QNX_SDP        where the SDP lives on this machine, inside \$HOME   (\$HOME/qnx800)
+  QNX_CONTAINER  the SDP container that compiles the demo   (qnx-build)
+Anything else is passed on to capture.sh; capture.sh --help lists it.
+EOF
+}
 
 # One job per boot: "<case> <cpus> <first run index> <count>".
 jobs() {
@@ -60,10 +100,28 @@ lane() {
 }
 
 main() {
+    case "$#:${1:-}" in
+        0:) ;;
+        1:-h | 1:--help)
+            usage
+            return 0
+            ;;
+        *)
+            printf 'matrix: cannot use %s (see matrix.sh --help)\n' "'$*'" >&2
+            exit 1
+            ;;
+    esac
+    if [ ! -f "$SDP/qnxsdp-env.sh" ]; then
+        printf '%s\n' "ERROR: no qnxsdp-env.sh in $SDP, so there is no QNX SDP 8.0 to build with." \
+            "  Point QNX_SDP at your SDP folder (keep it inside \$HOME so the container sees it)," \
+            "  or get the SDP from https://www.qnx.com/getqnx." >&2
+        exit 1
+    fi
     mkdir -p "$RESULTS"
     # Build the demo once so the lanes' own make calls find it up to date.
     docker exec -i "${QNX_CONTAINER:-qnx-build}" bash -s <<EOF
-. ~/qnx800/qnxsdp-env.sh >/dev/null
+QNX_SDP='/home/$USER${SDP#"$HOME"}'
+source "\$QNX_SDP/qnxsdp-env.sh" >/dev/null
 make -C '/home/$USER${HERE#"$HOME"}/../workload'
 EOF
     log "$(jobs | wc -l | tr -d ' ') boots over $LANES lanes into $RESULTS"
