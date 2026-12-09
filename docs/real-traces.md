@@ -123,6 +123,6 @@ Worst sync waits
 ## Limits
 
 - QEMU emulates the CPUs in software, so the absolute times are not hardware latencies.
-- Each trace is about 2 s of an idle system. A system under load, or a longer capture, could contend more and could invert.
+- Each trace is about 2 s of an idle system. For stock QNX under network, disk and CPU load (107 captures of 8 s, no inversion found), see the README section "Measured: stock QNX under heavy load".
 - Only `wide.kev` can rule inversions out; `boot.kev` lacks the owners and priorities to judge most waits.
 - I checked a handful of findings against `traceprinter` by hand, not every number.

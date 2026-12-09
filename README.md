@@ -39,7 +39,7 @@ The playground runs in your browser; nothing is uploaded. The `ichnos` command r
 | Decoder check | Golden tests compare the decoder event by event with QNX's own `traceprinter` ([check it yourself](#check-the-decoder-yourself))                     |
 | Scale         | A 2 GiB, 61.6 million event trace in about 7.1 s (7.10 to 7.19 s over 5 runs) with 10.6 MB peak memory for `report` ([measured](#measured-speed)) |
 | Gate          | `ichnos gate` exits 1 on a regression or inversion and writes JUnit; the repository is also a [GitHub Action](docs/github-action.md) ([the CI gate](#the-ci-gate)) |
-| Tests         | 305 Rust tests and 10 playground tests, all passing; two fuzz targets for the reader and the analysis ([tests](#tests))                              |
+| Tests         | 310 Rust tests and 10 playground tests, all passing; two fuzz targets for the reader and the analysis ([tests](#tests))                              |
 
 ## For judges: 5-minute path
 
@@ -112,7 +112,7 @@ QNX SDP 8.0.0 (the traces report `TRACE_SYS_RELEASE 8.0.0`), a QEMU aarch64le `v
 | QNX SDP 8.0.5 | Not tested. It adds PMU and IPI trace events; the reader keeps any event kind it does not know as raw words, and the analysis skips it |
 | Target | QEMU aarch64le `virt`, 2 and 4 CPUs, software emulation (TCG). Real hardware not tested |
 | Capture mode | Wide mode (`tracelogger -w`) is needed to judge waits. A normal-mode trace still reads, but the gate fails (see below) |
-| Captures | One committed capture per case (mutex without and with inheritance, semaphore, message passing on a fixed-priority and a default channel), plus 770 repeat captures: 77 of each case on 2 and on 4 CPUs ([results](#measured-770-repeat-captures)) |
+| Captures | One committed capture per case (mutex without and with inheritance, semaphore, message passing on a fixed-priority and a default channel), plus 770 repeat captures: 77 of each case on 2 and on 4 CPUs ([results](#measured-770-repeat-captures)), and 107 captures of stock QNX under load with no demo ([results](#measured-stock-qnx-under-heavy-load)) |
 
 ### When ichnos refuses to judge
 
@@ -254,6 +254,30 @@ To check that ichnos is right every time and not only on the committed fixtures,
 | Binary semaphore | 154 | 154 caught | 25.05 / 25.05 ms |
 
 ichnos caught all 462 broken runs and raised no alarm on any of the 308 fixed runs. With zero misses in 462 and zero false alarms in 308, the miss rate is below 0.6% and the false-alarm rate below 1.0% at 95% confidence (the rule of three). The lock waits are the program's own measurement, not ichnos's, so the two agree independently. The three QEMU instances shared one laptop, so treat the waits as a comparison between cases and not as latencies.
+
+### Measured: stock QNX under heavy load
+
+A clean result on my own demo says nothing about false alarms on software I did not write. So I also recorded 107 traces of stock QNX 8.0 with no program of mine in the image, each 8 seconds of `tracelogger -w` while the image's own tools ran a load for about 5 seconds:
+
+| Load | What runs | Runs (2 + 4 CPUs) | Median events per trace | ichnos findings | Median worst mutex wait, 2 / 4 CPUs |
+| --- | --- | --- | --- | --- | --- |
+| Network | `iperf3` over loopback and `ping -f`, through `io-sock` | 26 | 0.67 million | 0 | 2.60 / 0.65 ms |
+| Disk | `head`, `cp`, `tar`, `sync` and `find`, through `devb-virtio` | 27 | 0.91 million | 0 | 24.3 / 30.4 ms |
+| CPU | four `gzip`, `sort` and `sha1sum` loops | 27 | 1.03 million | 0 | 8.39 / 6.53 ms |
+| Mixed | all three, the `iperf3` client at priority 30 | 27 | 0.82 million | 0 | 469.6 / 31.9 ms |
+
+On 107 traces of stock QNX under load, 92 million events in all, ichnos reported no priority inversion, no message-passing inversion and no semaphore stall. With no false alarm in 107 runs, the false-alarm rate on this kind of load is below 2.8% at 95% confidence (the rule of three). The worst waits above are ichnos's own measurement of the longest mutex wait in each trace; none of them was an inversion.
+
+That zero came only after fixes. The first pass over the same traces reported three false alarms, all on the mixed load at 4 CPUs, and I checked each against `traceprinter`:
+
+- A mutex inversion with `procnto` tid 31 at priority 30 waiting on an owner at priority 0. The lock call's owner word was `0x2013_0001`. ichnos read only the tid and looked it up in the waiter's own process, which made the owner `procnto`'s idle thread. Bits 16 to 27 of the word are the low 12 bits of the owner's pid, and `0x013` matched the `iperf3` client (pid `0x36a013`), which ran at priority 30. Fixed: ichnos now takes the owner's process from those bits when they name another live process.
+- Two message-passing inversions of 8 and 20 us. The `iperf3` client at priority 30 sent to the `random` server while that server sat Ready at priority 10, and an `io-sock` thread at 21 ran meanwhile. The kernel had raised the server at the send, but the trace logs a thread's priority only at its next state event, and the server's next run showed priority 30. The wait was the time to get a CPU, not missing inheritance. Fixed: a server whose every run during the wait is at the client's priority or above is no longer an inversion.
+
+A third fix came from the worst waits. Three mixed traces showed a mutex wait of 1.6 to 2.0 s "still open at end": `timeout` had killed the process while its thread sat in a kernel mutex, and the kernel logged `PROCDESTROY` with no `THDEAD` for the thread. ichnos now ends every wait of a destroyed process. All three fixes have regression tests. They change nothing on the committed fixtures, and the 770 repeat captures above still score 462 of 462 caught with no false alarm.
+
+What still fails: `ichnos gate --fail-on-inversion`, run on each trace against a baseline of all the runs of its load, passes the inversion checks on all 107 but fails `waits_resolved` on all 107. Each trace has 4 to 377 mutex waits ichnos cannot judge: lock calls whose owner word was 0 because the owner was releasing the mutex at that moment, and mutex waits the kernel entered with no lock call (condvar broadcasts, rwlocks). The gate's hint to record with `tracelogger -w` is wrong for these traces, which were recorded that way. Two traces still end with a mutex wait open at the end of the trace, whose process has no create or destroy event in the trace at all.
+
+These are QEMU captures in software emulation (TCG), not hardware timings, and up to seven QEMU instances ran in parallel on one laptop, so read the waits as a comparison between loads only. Some boots ran past the script's timeout; I decoded their complete traces from the console logs the same way the script does, which is why some loads have 13 runs on a CPU count and others 14. `qnx/capture/matrix.sh` with `CASES="stock-net stock-disk stock-cpu stock-mixed"` records them and `kev-score` grades them; codelab step 4 has the commands.
 
 ### Measured: speed
 
@@ -527,7 +551,7 @@ tools/kev-score/  grades the repeat captures from qnx/capture/matrix.sh
 fuzz/             libFuzzer targets for the reader and the analysis
 fixtures/         five real QNX 8.0.0 captures, a stock boot capture and traceprinter output
 qnx/workload/     the C++20 demo program for QNX (mutex, semaphore and message-passing modes)
-qnx/capture/      builds the demo and the QEMU image, records and checks the fixtures
+qnx/capture/      builds the demo and the QEMU image, records and checks the fixtures and the stock-load captures
 playground/       the static web page and its committed WebAssembly
 codelab/          the codelab source and its images
 docs/             install, terminal viewer, Perfetto, GitHub Action, MCP, real and large traces
@@ -540,7 +564,7 @@ action.yml        the GitHub Action
 cargo test
 ```
 
-`cargo test --workspace` runs 305 Rust tests, and my latest run (7 Dec 2026) passed all 305. They include the golden tests against `traceprinter`, tests on malformed and randomly corrupted traces, and a harness that feeds a few thousand pseudo-random and mutated inputs to the reader and analysis on every run. `node --test playground/protocol.test.js playground/loader.test.js` runs the 10 playground tests. Two libFuzzer targets, `kev_reader` and `analyze`, live in [`fuzz/`](fuzz/README.md) and need a nightly toolchain.
+`cargo test --workspace` runs 310 Rust tests, and my latest run (9 Dec 2026) passed all 310. They include the golden tests against `traceprinter`, tests on malformed and randomly corrupted traces, and a harness that feeds a few thousand pseudo-random and mutated inputs to the reader and analysis on every run. `node --test playground/protocol.test.js playground/loader.test.js` runs the 10 playground tests. Two libFuzzer targets, `kev_reader` and `analyze`, live in [`fuzz/`](fuzz/README.md) and need a nightly toolchain.
 
 CI runs on every push:
 
@@ -562,6 +586,7 @@ CI runs on every push:
 - On stock QNX traces, priority that QNX passes through messages to `procnto` and driver servers is not reported yet ([docs/real-traces.md](docs/real-traces.md)).
 - Memory grows with the number of findings, not with the trace size. I have not measured a large trace with few findings.
 - ichnos runs on one thread.
+- On stock software under load, `ichnos gate --fail-on-inversion` fails `waits_resolved` on mutex waits no trace can resolve, and its hint to record in wide mode does not apply ([results](#measured-stock-qnx-under-heavy-load)).
 - It does not yet act on the dropped-event records `tracelogger` writes when its buffers overflow, so a trace with lost events is analysed as if it were complete and can miss an inversion that fell in the gap.
 - The playground cannot cancel an analysis. A newer file replaces an older one, but the older analysis still finishes in the worker before its result is dropped.
 

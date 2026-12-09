@@ -289,6 +289,8 @@ tr -d '\r' <console.log \
     | sed '1d;$d' | base64 --decode >inversion-bad.kev
 ```
 
+The script also gzips each trace before `base64`, because a busy trace can be tens of megabytes and the serial console is the slowest step. If you do the same, add `| gunzip` after `base64 --decode`.
+
 
 ### Or let the script do steps 3 and 4
 
@@ -299,6 +301,28 @@ qnx/capture/capture.sh
 ```
 
 With `--runs 20` it records 20 runs of each mode in one boot into `qnx/capture/out/` and prints the spread of the summary numbers, without touching the fixtures.
+
+### Optional: record stock QNX under load
+
+A clean result on my own demo says little about false alarms on software I did not write. A case named `stock-<load>` leaves the demo out of the image and records only programs that ship in it, for about 5 seconds each, inside the same 8 second `tracelogger -w` capture:
+
+| Case | What runs |
+| --- | --- |
+| `stock-net` | `iperf3` client and server over loopback (2 streams) and `ping -f 127.0.0.1`, all through `io-sock` |
+| `stock-disk` | `head`, `cp`, `tar` and `sync` on 1 MB files in `/tmp`, and `find` over `/system`, `/data` and `/proc/boot`, all through `devb-virtio` |
+| `stock-cpu` | four loops at once that pipe 256 KB of `/dev/urandom` through `gzip -9`, `gunzip`, `sort` and `sha1sum` |
+| `stock-mixed` | all three at once, with the `iperf3` client at priority 30 (`on -p 30`) |
+
+These traces stay in `/dev/shmem` so the disk load does not fill or feed them. From the repository root:
+
+```sh
+cd qnx/capture
+CASES="stock-net stock-disk stock-cpu stock-mixed" RUNS=13 BATCH=13 \
+    RESULTS=$PWD/out/stock ./matrix.sh
+cargo run --release -p kev-score -- out/stock
+```
+
+`kev-score` analyses every process of each trace, because no trace has a run marker, and counts any inversion, message-passing inversion or semaphore stall as a false alarm. It writes one row per trace to `out/stock/results.csv`. On my 107 captures it printed `caught 0 of 0 broken runs; 0 false alarms in 107 fixed runs`: no inversion of any kind on stock QNX under these loads ("fixed runs" here means runs with nothing to catch). The README's results section has the numbers and the three ichnos bugs these captures exposed. The traces are large (about 30 to 100 MB each), so allow about two hours on a laptop.
 
 ---
 

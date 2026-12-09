@@ -116,13 +116,14 @@ unset MYQNX_PASSWORD
 </code></pre>
 <p>It writes <code>output/ifs.bin</code> and <code>output/disk-qemu.vmdk</code>. You will rebuild it in step 3 once the demo binary exists, so it can copy the binary into the image.</p>
 <h2 is-upgraded>Boot it</h2>
-<p>From the same directory, on the host, boot the image with QEMU. This is the command <code>qnx/capture/capture.sh</code> uses: an aarch64 <code>virt</code> machine with two Cortex-A710 cores and 1 GB of RAM.</p>
+<p>From the same directory, on the host, boot the image with QEMU. This is the command <code>qnx/capture/capture.sh</code> uses, with the disk format spelled out: an aarch64 <code>virt</code> machine with two Cortex-A710 cores and 1 GB of RAM.</p>
 <pre><code language="language-sh" class="language-sh">qemu-system-aarch64 -machine virt-8.2 -cpu cortex-a710 -smp 2 -m 1G \
-    -drive file=output/disk-qemu.vmdk,if=none,id=drv0 -device virtio-blk-device,drive=drv0 \
+    -drive file=output/disk-qemu.vmdk,format=vmdk,if=none,id=drv0 -device virtio-blk-device,drive=drv0 \
     -netdev user,id=net0 -device virtio-net-device,netdev=net0 \
     -object rng-random,filename=/dev/urandom,id=rng0 -device virtio-rng-device,rng=rng0 \
     -kernel output/ifs.bin -nographic
 </code></pre>
+<p><code>format=vmdk</code> stops QEMU from guessing the disk format and opening it as raw. Keep the disk device before the network device, and keep the rng device: other QNX users on Apple Silicon report that the image finds no disk when the order is swapped, and that <code>sshd</code> does not start without a random source.</p>
 <p>The QNX console appears in your terminal. Quit QEMU with <code>Ctrl+A</code>, then <code>X</code>.</p>
 
 
@@ -221,7 +222,7 @@ class mutex_s {
 <pre><code language="language-sh" class="language-sh">. ~/qnx800/qnxsdp-env.sh
 make -C qnx/workload
 </code></pre>
-<p>The Makefile calls <code>q++ -Vgcc_ntoaarch64le -std=c++20 -D_QNX_SOURCE -O2 -Wall -Wextra -Werror</code> and writes <code>qnx/workload/build/ichnos-demo</code>.</p>
+<p>The Makefile calls <code>q++ -Vgcc_ntoaarch64le -std=c++20 -D_QNX_SOURCE -D_FORTIFY_SOURCE=2 -O2 -Wall -Wextra -Wshadow -Werror</code> and writes <code>qnx/workload/build/ichnos-demo</code>.</p>
 <h2 is-upgraded>Put it on the target</h2>
 <p><code>mkqnximage</code> picks up extra files from <code>local/snippets/</code> in its working directory. Create <code>local/snippets/data_files.custom</code> there with one line that copies the binary to <code>/data</code> (use the path to your clone as the container sees it):</p>
 <pre><code language="language-text" class="language-text">[perms=0755] ichnos-demo=/home/&lt;you&gt;/path/to/ichnos/qnx/workload/build/ichnos-demo
@@ -261,11 +262,38 @@ echo ===ICHNOS-KEV-END-bad===
     | sed -n &#39;/^===ICHNOS-KEV-BEGIN-bad===$/,/^===ICHNOS-KEV-END-bad===$/p&#39; \
     | sed &#39;1d;$d&#39; | base64 --decode &gt;inversion-bad.kev
 </code></pre>
+<p>The script also gzips each trace before <code>base64</code>, because a busy trace can be tens of megabytes and the serial console is the slowest step. If you do the same, add <code>| gunzip</code> after <code>base64 --decode</code>.</p>
 <h2 is-upgraded>Or let the script do steps 3 and 4</h2>
 <p><code>qnx/capture/capture.sh</code> does all of this in one go: it builds the workload in the container, writes <code>data_files.custom</code> and a <code>post_start.custom</code> snippet that runs all five demo modes under <code>tracelogger -w -n 0 -s 8</code> at boot, builds the image, boots QEMU, decodes the traces into <code>fixtures/</code>, and checks each one with the host <code>traceprinter</code>. <code>-n 0</code> lifts the buffer cap and 8 s outlasts the run, so the run-end marker is always in the trace. The committed bad, fixed and semaphore fixtures come from an earlier version of the script that used <code>tracelogger -w -s 6</code>, the command shown above; the header of each <code>fixtures/*.traceprinter.txt</code> shows which one recorded it.</p>
 <pre><code language="language-sh" class="language-sh">qnx/capture/capture.sh
 </code></pre>
 <p>With <code>--runs 20</code> it records 20 runs of each mode in one boot into <code>qnx/capture/out/</code> and prints the spread of the summary numbers, without touching the fixtures.</p>
+<h2 is-upgraded>Optional: record stock QNX under load</h2>
+<p>A clean result on my own demo says little about false alarms on software I did not write. A case named <code>stock-<load></code> leaves the demo out of the image and records only programs that ship in it, for about 5 seconds each, inside the same 8 second <code>tracelogger -w</code> capture:</p>
+<table>
+<tr><td colspan="1" rowspan="1"><p>Case</p>
+</td><td colspan="1" rowspan="1"><p>What runs</p>
+</td></tr>
+<tr><td colspan="1" rowspan="1"><p><code>stock-net</code></p>
+</td><td colspan="1" rowspan="1"><p><code>iperf3</code> client and server over loopback (2 streams) and <code>ping -f 127.0.0.1</code>, all through <code>io-sock</code></p>
+</td></tr>
+<tr><td colspan="1" rowspan="1"><p><code>stock-disk</code></p>
+</td><td colspan="1" rowspan="1"><p><code>head</code>, <code>cp</code>, <code>tar</code> and <code>sync</code> on 1 MB files in <code>/tmp</code>, and <code>find</code> over <code>/system</code>, <code>/data</code> and <code>/proc/boot</code>, all through <code>devb-virtio</code></p>
+</td></tr>
+<tr><td colspan="1" rowspan="1"><p><code>stock-cpu</code></p>
+</td><td colspan="1" rowspan="1"><p>four loops at once that pipe 256 KB of <code>/dev/urandom</code> through <code>gzip -9</code>, <code>gunzip</code>, <code>sort</code> and <code>sha1sum</code></p>
+</td></tr>
+<tr><td colspan="1" rowspan="1"><p><code>stock-mixed</code></p>
+</td><td colspan="1" rowspan="1"><p>all three at once, with the <code>iperf3</code> client at priority 30 (<code>on -p 30</code>)</p>
+</td></tr>
+</table>
+<p>These traces stay in <code>/dev/shmem</code> so the disk load does not fill or feed them. From the repository root:</p>
+<pre><code language="language-sh" class="language-sh">cd qnx/capture
+CASES=&#34;stock-net stock-disk stock-cpu stock-mixed&#34; RUNS=13 BATCH=13 \
+    RESULTS=$PWD/out/stock ./matrix.sh
+cargo run --release -p kev-score -- out/stock
+</code></pre>
+<p><code>kev-score</code> analyses every process of each trace, because no trace has a run marker, and counts any inversion, message-passing inversion or semaphore stall as a false alarm. It writes one row per trace to <code>out/stock/results.csv</code>. On my 107 captures it printed <code>caught 0 of 0 broken runs; 0 false alarms in 107 fixed runs</code>: no inversion of any kind on stock QNX under these loads (&#34;fixed runs&#34; here means runs with nothing to catch). The README&#39;s results section has the numbers and the three ichnos bugs these captures exposed. The traces are large (about 30 to 100 MB each), so allow about two hours on a laptop.</p>
 
 
       </google-codelab-step>
@@ -739,6 +767,14 @@ jobs:
 <tr><td colspan="1" rowspan="1"><p><code>capture: inversion-bad.kev failed verification</code></p>
 </td><td colspan="1" rowspan="1"><p>The trace is too short, or is missing the run start or run end marker</p>
 </td><td colspan="1" rowspan="1"><p>Record with <code>-n 0</code> and an <code>-s</code> longer than the run (the script uses <code>-n 0 -s 8</code>)</p>
+</td></tr>
+<tr><td colspan="1" rowspan="1"><p>Mounts fail with <code>Invalid argument</code> when you boot by hand</p>
+</td><td colspan="1" rowspan="1"><p>QEMU opened <code>disk-qemu.vmdk</code> as raw</p>
+</td><td colspan="1" rowspan="1"><p>Pass <code>format=vmdk</code> in the <code>-drive</code> option, as in step 2</p>
+</td></tr>
+<tr><td colspan="1" rowspan="1"><p><code>make</code> or <code>q++</code> hangs with no output</p>
+</td><td colspan="1" rowspan="1"><p><code>~/.qnx/license</code> is read-only inside the container</p>
+</td><td colspan="1" rowspan="1"><p>Run <code>chmod -R u+w ~/.qnx</code> in the container</p>
 </td></tr>
 <tr><td colspan="1" rowspan="1"><p><code>traceprinter</code> is not found at the target shell</p>
 </td><td colspan="1" rowspan="1"><p>It is not in the default target image</p>
