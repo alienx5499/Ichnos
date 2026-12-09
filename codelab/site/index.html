@@ -87,7 +87,7 @@ cd docker-mac/docker-mac
 </ul>
 <p>Check that the container is up and the SDP tools are on the path:</p>
 <pre><code language="language-sh" class="language-sh">docker exec -it qnx-build bash
-. ~/qnx800/qnxsdp-env.sh
+source ~/qnx800/qnxsdp-env.sh
 </code></pre>
 <h2 is-upgraded>Add the QEMU target packages</h2>
 <p>The target image needs the QEMU virt board support and the virtio startup driver. Install these packages with the QNX Software Center:</p>
@@ -219,7 +219,7 @@ class mutex_s {
 </table>
 <h2 is-upgraded>Build it</h2>
 <p>Inside the container, from the repository root:</p>
-<pre><code language="language-sh" class="language-sh">. ~/qnx800/qnxsdp-env.sh
+<pre><code language="language-sh" class="language-sh">source ~/qnx800/qnxsdp-env.sh
 make -C qnx/workload
 </code></pre>
 <p>The build uses QNX recursive make: <code>qnx/workload/common.mk</code> adds <code>-std=c++20 -D_QNX_SOURCE -D_FORTIFY_SOURCE=2 -O2 -Wall -Wextra -Wshadow -Werror</code> to <code>qcc -Vgcc_ntoaarch64 -EL</code>, and the binary lands in <code>qnx/workload/nto/aarch64/le/ichnos-demo</code>.</p>

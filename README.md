@@ -23,10 +23,14 @@ Built for the QNX Global Hackathon 2026.
 
 - **Live playground:** https://ichnos.0xprabal.com
 - **Codelab:** https://ichnos.0xprabal.com/codelab/ (intermediate, 12 steps, about 87 min; steps 5 to 9 need no QNX install)
+- **Blog:** https://www.0xprabal.com/blogs/ichnos-finding-priority-inversions-in-qnx-traces
+<!-- VIDEO-PLACEHOLDER: fill VIDEO_URL, then delete this comment's first and last lines
 - **Video:** VIDEO_URL
-- **Blog:** BLOG_URL
+-->
 
+<!-- VIDEO-PLACEHOLDER: fill VIDEO_EMBED_URL, then delete this comment's first and last lines
 VIDEO_EMBED_URL
+-->
 
 The playground runs in your browser; nothing is uploaded. The `ichnos` command runs on macOS, Linux or Windows and needs no QNX installation.
 
@@ -43,7 +47,9 @@ The playground runs in your browser; nothing is uploaded. The `ichnos` command r
 
 ## For judges: 5-minute path
 
+<!-- VIDEO-PLACEHOLDER: fill each MM:SS and VIDEO_URL, then delete this comment's first and last lines
 Video: [MM:SS](VIDEO_URL) the inversion in the terminal viewer · [MM:SS](VIDEO_URL) bad against fixed · [MM:SS](VIDEO_URL) the gate fails the build · [MM:SS](VIDEO_URL) the same bug through message passing · [MM:SS](VIDEO_URL) the playground.
+-->
 
 The playground needs nothing installed. It runs the same reader and analysis as `ichnos report`, compiled to WebAssembly.
 
@@ -266,6 +272,13 @@ A clean result on my own demo says nothing about false alarms on software I did 
 | Disk | `head`, `cp`, `tar`, `sync` and `find`, through `devb-virtio` | 27 | 0.91 million | 0 | 24.3 / 30.4 ms |
 | CPU | four `gzip`, `sort` and `sha1sum` loops | 27 | 1.03 million | 0 | 8.39 / 6.53 ms |
 | Mixed | all three, the `iperf3` client at priority 30 | 27 | 0.82 million | 0 | 469.6 / 31.9 ms |
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/images/stock-captures-dark.png">
+    <img width="900" alt="Strip chart of 107 QEMU traces of stock QNX 8.0 under load, 92 million events, one dot per trace at the longest mutex wait ichnos measured, on 2 and 4 CPUs: network 26 traces, disk 27, CPU 27 and mixed 27, with medians from about 0.65 ms (network, 4 CPUs) to about 470 ms (mixed, 2 CPUs); 0 of 107 traces flagged, with 0 inversions, 0 message-passing inversions and 0 semaphore stalls" src="docs/images/stock-captures-light.png">
+  </picture>
+</p>
 
 On 107 traces of stock QNX under load, 92 million events in all, ichnos reported no priority inversion, no message-passing inversion and no semaphore stall. With no false alarm in 107 runs, the false-alarm rate on this kind of load is below 2.81% at 95% confidence (the rule of three). The worst waits above are ichnos's own measurement of the longest mutex wait in each trace; none of them was an inversion.
 
@@ -543,7 +556,7 @@ The steps below set up the container and QEMU and record all five fixtures in on
 4. Build the demo by hand (optional; the capture script also builds it), inside the container:
 
    ```sh
-   . ~/qnx800/qnxsdp-env.sh
+   source ~/qnx800/qnxsdp-env.sh
    make -C qnx/workload
    ```
 

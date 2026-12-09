@@ -79,7 +79,7 @@ Check that the container is up and the SDP tools are on the path:
 
 ```sh
 docker exec -it qnx-build bash
-. ~/qnx800/qnxsdp-env.sh
+source ~/qnx800/qnxsdp-env.sh
 ```
 
 ### Add the QEMU target packages
@@ -219,7 +219,7 @@ The program writes its own events into the trace with `TraceEvent()`, so the hos
 Inside the container, from the repository root:
 
 ```sh
-. ~/qnx800/qnxsdp-env.sh
+source ~/qnx800/qnxsdp-env.sh
 make -C qnx/workload
 ```
 
