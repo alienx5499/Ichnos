@@ -95,25 +95,39 @@ impl App {
 
     /// Keys while the filter input is open: text edits it, Enter keeps
     /// it, Esc clears it.
-    pub(super) fn search_key(mut self, code: KeyCode) -> Self {
+    pub(super) fn search_key(self, code: KeyCode) -> Self {
         match code {
-            KeyCode::Enter => self.overlay = Overlay::None,
-            KeyCode::Esc => return self.cleared(),
+            KeyCode::Enter => Self {
+                overlay: Overlay::None,
+                row: 0,
+                ..self
+            },
+            KeyCode::Esc => self.cleared(),
             KeyCode::Backspace => {
-                self.filter.pop();
-                self.filtered = if self.filter.is_empty() {
-                    Vec::new()
-                } else {
-                    self.compute_filtered()
-                };
+                let mut filter = self.filter;
+                filter.pop();
+                Self { filter, ..self }.refiltered()
             }
             KeyCode::Char(c) => {
-                self.filter.push(c);
-                self.filtered = self.compute_filtered();
+                let mut filter = self.filter;
+                filter.push(c);
+                Self { filter, ..self }.refiltered()
             }
-            _ => return self,
+            _ => self,
         }
-        Self { row: 0, ..self }
+    }
+
+    /// The rows matching the edited filter, from the first.
+    fn refiltered(self) -> Self {
+        let filtered = match self.filter.is_empty() {
+            true => Vec::new(),
+            false => self.compute_filtered(),
+        };
+        Self {
+            filtered,
+            row: 0,
+            ..self
+        }
     }
 
     /// No filter, the input closed and the same row still selected: with

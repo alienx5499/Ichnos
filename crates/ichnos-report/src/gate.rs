@@ -18,7 +18,9 @@ use crate::describe::{inversion_sentence, thread, SEM_NO_OWNER};
 use crate::doc::{self, Block};
 use crate::units::{hex_or, ns};
 use crate::unjudged::known_causes;
-use ichnos_core::{Check, Detail, IpcInversion, SemStall, Spread, Status, Unit, Verdict};
+use ichnos_core::{
+    Check, Detail, Inversion, IpcInversion, SemStall, Spread, Status, Unit, UnjudgedWaits, Verdict,
+};
 
 /// One check with its detail written out.
 pub struct Line {
@@ -61,38 +63,13 @@ fn message(detail: &Detail) -> String {
             runs,
             runs_with,
             worst: Some(i),
-        } => format!(
-            "{runs_with} of {runs} run(s) have priority inversions; worst {}: {}",
-            ns(i.duration_ns),
-            inversion_sentence(i)
-        ),
-        Detail::Waits {
-            runs,
-            unresolved: 0,
-            known,
-            ..
-        } if known.is_empty() => format!("every mutex wait judged in {runs} run(s)"),
-        Detail::Waits {
-            runs,
-            unresolved: 0,
-            known,
-            ..
-        } => format!(
-            "no mutex wait left unjudged for a fixable reason in {runs} run(s); {}",
-            known_causes(known)
-        ),
+        } => inversions(*runs, *runs_with, i),
         Detail::Waits {
             runs,
             runs_with,
             unresolved,
             known,
-        } => {
-            let fail = format!("{runs_with} of {runs} run(s) have {unresolved} mutex wait(s) with no thread priorities in the trace; record with tracelogger -w so waits carry the mutex, owner and priorities");
-            match known.is_empty() {
-                true => fail,
-                false => format!("{fail}; {}", known_causes(known)),
-            }
-        }
+        } => waits_message(*runs, *runs_with, *unresolved, known),
         Detail::SemStalls {
             runs, worst: None, ..
         } => format!("no semaphore stall in {runs} run(s)"),
@@ -124,6 +101,31 @@ fn compared(unit: Unit, candidate: &Spread, baseline_median: u64, limit: u64) ->
         show(baseline_median),
         show(limit)
     )
+}
+
+fn inversions(runs: usize, runs_with: usize, i: &Inversion) -> String {
+    format!(
+        "{runs_with} of {runs} run(s) have priority inversions; worst {}: {}",
+        ns(i.duration_ns),
+        inversion_sentence(i)
+    )
+}
+
+fn waits_message(runs: usize, runs_with: usize, unresolved: u64, known: &UnjudgedWaits) -> String {
+    let causes = (!known.is_empty()).then(|| known_causes(known));
+    match (unresolved, causes) {
+        (0, None) => format!("every mutex wait judged in {runs} run(s)"),
+        (0, Some(c)) => {
+            format!("no mutex wait left unjudged for a fixable reason in {runs} run(s); {c}")
+        }
+        (_, causes) => {
+            let fail = format!("{runs_with} of {runs} run(s) have {unresolved} mutex wait(s) with no thread priorities in the trace; record with tracelogger -w so waits carry the mutex, owner and priorities");
+            match causes {
+                None => fail,
+                Some(c) => format!("{fail}; {c}"),
+            }
+        }
+    }
 }
 
 fn sem_stalls(runs: usize, runs_with: usize, s: &SemStall) -> String {
@@ -213,76 +215,5 @@ pub fn text(lines: &[Line], runs: usize) -> String {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use ichnos_core::UnjudgedWaits;
-
-    #[test]
-    fn unjudged_waits_message() {
-        let detail = Detail::Waits {
-            runs: 3,
-            runs_with: 2,
-            unresolved: 3,
-            known: UnjudgedWaits::default(),
-        };
-        assert_eq!(
-            message(&detail),
-            "2 of 3 run(s) have 3 mutex wait(s) with no thread priorities in the trace; record with tracelogger -w so waits carry the mutex, owner and priorities"
-        );
-        let detail = Detail::Waits {
-            runs: 2,
-            runs_with: 0,
-            unresolved: 0,
-            known: UnjudgedWaits::default(),
-        };
-        assert_eq!(message(&detail), "every mutex wait judged in 2 run(s)");
-    }
-
-    #[test]
-    fn known_causes_pass_and_are_named() {
-        let known = UnjudgedWaits {
-            owner_releasing: 3,
-            kernel_moved: 2,
-            ..UnjudgedWaits::default()
-        };
-        let detail = Detail::Waits {
-            runs: 2,
-            runs_with: 0,
-            unresolved: 0,
-            known,
-        };
-        assert_eq!(
-            message(&detail),
-            "no mutex wait left unjudged for a fixable reason in 2 run(s); 5 could not be judged for a known reason: 3 owner releasing the mutex as the lock call read it, 2 moved onto the mutex by the kernel with no lock call"
-        );
-    }
-
-    #[test]
-    fn sem_stall_message_says_no_inheritance_applies() {
-        let prio = |tid, priority| ichnos_core::ThreadPrio {
-            pid: 1,
-            tid,
-            priority,
-        };
-        let stall = ichnos_core::SemStall {
-            sync_p: None,
-            waiter: prio(4, 30),
-            medium: prio(3, 20),
-            likely_holder: None,
-            start_ns: 0,
-            duration_ns: 2_000_000,
-            cpu: 0,
-        };
-        let detail = Detail::SemStalls {
-            runs: 1,
-            runs_with: 1,
-            worst: Some(stall),
-        };
-        let text = message(&detail);
-        assert!(text.contains("worst 2.00 ms: waiter tid 4 prio 30 on semaphore (unknown) while tid 3 prio 20 ran;"), "{text}");
-        assert!(
-            text.contains("no owner, so no priority inheritance applies; a mutex with PTHREAD_PRIO_INHERIT would bound the wait"),
-            "{text}"
-        );
-    }
-}
+#[path = "gate_tests.rs"]
+mod tests;

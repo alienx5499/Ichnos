@@ -97,7 +97,7 @@ fn write(
         Err(err) => {
             let err = crate::errors::with_hint(err);
             let warning = format!("{shown}: no inversions track: {err}");
-            eprintln!("ichnos: warning: {}", crate::doc::clean(&warning));
+            eprintln!("ichnos: warning: {}", crate::escape::clean(&warning));
             Findings::default()
         }
     };

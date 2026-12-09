@@ -15,7 +15,7 @@
 //! The logo drawn in at start and out at exit; any key or click skips it.
 
 use super::logo::{color, Logo, Scramble, Splash, FRAME_MS, INTRO, TEXT};
-use crate::doc::clean;
+use crate::escape::clean;
 use anyhow::Result;
 use ichnos_report::splash::title::Title;
 use ichnos_report::splash::{self as shared, compose, Cell};

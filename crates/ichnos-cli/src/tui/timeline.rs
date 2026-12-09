@@ -18,7 +18,7 @@
 use super::app::App;
 use super::scale::{Cell, Scale};
 use crate::describe::{chain_suffix, thread};
-use crate::doc::clean;
+use crate::escape::clean;
 use crate::units::ns;
 use ichnos_core::{Inversion, Lane, ThreadPrio, TraceFacts};
 use ichnos_kev::ThreadState;

@@ -14,7 +14,7 @@
 
 //! The Gate tab: one row per check, the selected message wrapped below.
 
-use crate::doc::clean;
+use crate::escape::clean;
 use crate::gate;
 use crate::tui::app::App;
 use crate::tui::layout::split_bottom;

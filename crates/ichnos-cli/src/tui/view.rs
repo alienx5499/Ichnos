@@ -12,12 +12,13 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-//! Draws an `App` into a frame. Every string goes through `doc::clean`, so
+//! Draws an `App` into a frame. Every string goes through `escape::clean`, so
 //! trace text (thread and process names) cannot move the cursor or recolour.
 
 use super::app::{App, Overlay, Pane, Tab};
 use super::{help, layout, tabs, timeline};
-use crate::doc::{clean, column_widths};
+use crate::doc::column_widths;
+use crate::escape::clean;
 use ichnos_core::Lane;
 use ratatui::layout::{Constraint, Margin, Rect};
 use ratatui::style::{Color, Modifier, Style};

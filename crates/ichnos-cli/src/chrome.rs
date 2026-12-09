@@ -78,7 +78,7 @@ impl ChromeMapper {
     }
 
     fn us(&self, ns: u64) -> f64 {
-        crate::units::us(ns.saturating_sub(self.origin.unwrap_or(ns)))
+        crate::units::ns_as_us(ns.saturating_sub(self.origin.unwrap_or(ns)))
     }
 
     /// Appends the records `event` completes; events must be in time order.
@@ -119,7 +119,9 @@ impl ChromeMapper {
             name: Cow::Borrowed(seg.state.name()),
             ph: "X",
             ts: self.us(seg.start_ns),
-            dur: Some(crate::units::us(seg.end_ns.saturating_sub(seg.start_ns))),
+            dur: Some(crate::units::ns_as_us(
+                seg.end_ns.saturating_sub(seg.start_ns),
+            )),
             pid: key.pid,
             tid: key.tid,
             s: None,

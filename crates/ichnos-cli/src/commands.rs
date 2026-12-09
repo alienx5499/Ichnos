@@ -15,7 +15,7 @@
 //! One function per subcommand: read the traces, print or write the result,
 //! return the exit code.
 
-use crate::{ci, doc, export, gate, inversion_lines, load, report, Format};
+use crate::{ci, doc, escape, export, gate, inversion_lines, load, report, Format};
 use anyhow::{Context, Result};
 use ichnos_core::{Baseline, Config, GateOptions};
 use std::path::{Path, PathBuf};
@@ -26,7 +26,7 @@ pub fn cmd_report(trace: &Path, format: Format, config: &Config) -> Result<ExitC
     let out = match format {
         Format::Text => doc::text(&report::report(trace, &summary)),
         Format::Md => doc::markdown(&report::report(trace, &summary)),
-        Format::Json => doc::json(&serde_json::to_string_pretty(&summary)?) + "\n",
+        Format::Json => escape::json(&serde_json::to_string_pretty(&summary)?) + "\n",
     };
     print!("{out}");
     Ok(ExitCode::SUCCESS)

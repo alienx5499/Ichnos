@@ -16,7 +16,7 @@
 //! mutex inversions, message-passing inversions and semaphore stalls.
 
 use super::{meta, Args, Record, INVERSIONS_PID};
-use crate::units::{hex, us};
+use crate::units::{hex, ns_as_us};
 use ichnos_core::{Inversion, IpcInversion, SemStall, ThreadPrio};
 use serde::Serialize;
 use std::borrow::Cow;
@@ -74,7 +74,7 @@ fn slice(name: &'static str, pid: u32, ts: f64, duration_ns: u64, args: Args) ->
         name: Cow::Borrowed(name),
         ph: "X",
         ts,
-        dur: Some(us(duration_ns)),
+        dur: Some(ns_as_us(duration_ns)),
         pid,
         tid: pid,
         s: None,
@@ -103,7 +103,7 @@ fn mutex(inv: &Inversion, ts: f64) -> Record {
     let args = Args::Mutex(MutexArgs {
         chain_end: inv.chain_end,
         cpu: inv.cpu,
-        duration_us: us(inv.duration_ns),
+        duration_us: ns_as_us(inv.duration_ns),
         medium: inv.medium,
         mutex: hex(inv.sync_p),
         owner: inv.owner,
@@ -124,7 +124,7 @@ fn ipc(inv: &IpcInversion, ts: f64) -> Record {
         client: inv.client,
         coid: inv.coid.map(hex),
         cpu: inv.cpu,
-        duration_us: us(inv.duration_ns),
+        duration_us: ns_as_us(inv.duration_ns),
         medium: inv.medium,
         server: inv.server,
     });
@@ -140,7 +140,7 @@ fn ipc(inv: &IpcInversion, ts: f64) -> Record {
 fn sem(stall: &SemStall, ts: f64) -> Record {
     let args = Args::Sem(SemArgs {
         cpu: stall.cpu,
-        duration_us: us(stall.duration_ns),
+        duration_us: ns_as_us(stall.duration_ns),
         likely_holder: stall.likely_holder,
         medium: stall.medium,
         semaphore: stall.sync_p.map(hex),

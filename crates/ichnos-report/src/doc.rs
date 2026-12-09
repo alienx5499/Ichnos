@@ -16,6 +16,9 @@
 //! Cells can hold text from the trace (process names, marker strings), so
 //! both renderers escape it: one record never spans or forges extra lines.
 
+use crate::escape::{clean, md};
+use std::fmt::Write;
+
 /// Serialised as `{"kind": "table", "value": {...}}` for the browser page,
 /// which inserts cells as text, never as markup.
 #[derive(serde::Serialize)]
@@ -28,62 +31,6 @@ pub enum Block {
         header: Vec<&'static str>,
         rows: Vec<Vec<String>>,
     },
-}
-
-/// Control characters (CR, LF, ESC, ...) as `\u{..}` escapes.
-pub fn clean(s: &str) -> String {
-    if !s.chars().any(char::is_control) {
-        return s.to_owned();
-    }
-    use std::fmt::Write;
-    let mut out = String::with_capacity(s.len());
-    for c in s.chars() {
-        if c.is_control() {
-            let _ = write!(out, "{}", c.escape_unicode());
-        } else {
-            out.push(c);
-        }
-    }
-    out
-}
-
-/// Every character Markdown treats as syntax.
-const MD_SPECIAL: &str = "\\`*_[]<>#|~!&";
-
-/// `clean`, then a backslash before every [`MD_SPECIAL`] character.
-fn md(s: &str) -> String {
-    let cleaned = clean(s);
-    if !cleaned.chars().any(|c| MD_SPECIAL.contains(c)) {
-        return cleaned;
-    }
-    let mut out = String::with_capacity(cleaned.len());
-    for c in cleaned.chars() {
-        if MD_SPECIAL.contains(c) {
-            out.push('\\');
-        }
-        out.push(c);
-    }
-    out
-}
-
-/// JSON for a terminal: serde_json escapes only C0 controls, so DEL and the
-/// C1 range (U+009B is a CSI escape) are escaped here. They occur only inside
-/// strings, so the JSON stays valid and decodes to the same text.
-pub fn json(s: &str) -> String {
-    if !s.chars().any(|c| matches!(c, '\u{7f}'..='\u{9f}')) {
-        return s.to_owned();
-    }
-    use std::fmt::Write;
-    let mut out = String::with_capacity(s.len());
-    for c in s.chars() {
-        match c {
-            '\u{7f}'..='\u{9f}' => {
-                let _ = write!(out, "\\u{:04x}", u32::from(c));
-            }
-            _ => out.push(c),
-        }
-    }
-    out
 }
 
 /// Widest cell character count per column across `rows`, at least `min_widths`.
@@ -99,13 +46,28 @@ pub fn column_widths(cols: usize, rows: &[Vec<String>], min_widths: &[usize]) ->
     widths
 }
 
+/// A first guess at the rendered size: most reports fit without regrowing.
+fn rendered_len(blocks: &[Block]) -> usize {
+    let rows = |b: &Block| match b {
+        Block::Table { rows, .. } => rows.len() + 2,
+        _ => 1,
+    };
+    blocks.iter().map(rows).sum::<usize>() * 80
+}
+
 pub fn text(blocks: &[Block]) -> String {
-    let mut out = String::new();
+    let mut out = String::with_capacity(rendered_len(blocks));
     for block in blocks {
         match block {
-            Block::Title(t) => out += &format!("{}\n", clean(t)),
-            Block::Heading(h) => out += &format!("\n{}\n", clean(h)),
-            Block::Line(l) => out += &format!("  {}\n", clean(l)),
+            Block::Title(t) => {
+                let _ = writeln!(out, "{}", clean(t));
+            }
+            Block::Heading(h) => {
+                let _ = writeln!(out, "\n{}", clean(h));
+            }
+            Block::Line(l) => {
+                let _ = writeln!(out, "  {}", clean(l));
+            }
             Block::Table { header, rows } => {
                 let head: Vec<String> = header.iter().map(|h| h.to_string()).collect();
                 let all: Vec<Vec<String>> = std::iter::once(&head)
@@ -114,12 +76,15 @@ pub fn text(blocks: &[Block]) -> String {
                     .collect();
                 let widths = column_widths(head.len(), &all, &[]);
                 for row in all {
-                    let cells: Vec<String> = row
-                        .iter()
-                        .zip(&widths)
-                        .map(|(cell, w)| format!("{cell:<w$}"))
-                        .collect();
-                    out += &format!("  {}\n", cells.join("  ").trim_end());
+                    out.push_str("  ");
+                    let start = out.len();
+                    for (i, (cell, w)) in row.iter().zip(&widths).enumerate() {
+                        let gap = if i == 0 { "" } else { "  " };
+                        let _ = write!(out, "{gap}{cell:<w$}");
+                    }
+                    let kept = out[start..].trim_end().len();
+                    out.truncate(start + kept);
+                    out.push('\n');
                 }
             }
         }
@@ -128,20 +93,32 @@ pub fn text(blocks: &[Block]) -> String {
 }
 
 pub fn markdown(blocks: &[Block]) -> String {
-    let mut out = String::new();
+    let mut out = String::with_capacity(rendered_len(blocks));
     for block in blocks {
         match block {
-            Block::Title(t) => out += &format!("### {}\n\n", md(t)),
-            Block::Heading(h) => out += &format!("\n#### {}\n\n", md(h)),
-            Block::Line(l) => out += &format!("- {}\n", md(l)),
+            Block::Title(t) => {
+                let _ = write!(out, "### {}\n\n", md(t));
+            }
+            Block::Heading(h) => {
+                let _ = write!(out, "\n#### {}\n\n", md(h));
+            }
+            Block::Line(l) => {
+                let _ = writeln!(out, "- {}", md(l));
+            }
             Block::Table { header, rows } => {
-                out += &format!("| {} |\n", header.join(" | "));
-                out += &format!("|{}\n", "---|".repeat(header.len()));
+                let _ = writeln!(out, "| {} |", header.join(" | "));
+                out.push('|');
+                (0..header.len()).for_each(|_| out.push_str("---|"));
+                out.push('\n');
                 for row in rows {
-                    let cells: Vec<String> = row.iter().map(|c| md(c)).collect();
-                    out += &format!("| {} |\n", cells.join(" | "));
+                    out.push_str("| ");
+                    for (i, cell) in row.iter().enumerate() {
+                        out.push_str(if i == 0 { "" } else { " | " });
+                        out.push_str(&md(cell));
+                    }
+                    out.push_str(" |\n");
                 }
-                out += "\n";
+                out.push('\n');
             }
         }
     }
@@ -190,17 +167,6 @@ mod tests {
         assert_eq!(out.lines().count(), 3);
         assert!(out.contains(r"x\u{d}\u{a}::error::pwned"));
         assert!(!out.lines().any(|l| l.trim_start().starts_with("::")));
-    }
-
-    #[test]
-    fn json_escapes_c1_controls() {
-        let raw = serde_json::to_string("a\u{1b}\u{7f}\u{9b}b").unwrap();
-        let out = json(&raw);
-        assert_eq!(out, r#""a\u001b\u007f\u009bb""#);
-        assert_eq!(
-            serde_json::from_str::<String>(&out).unwrap(),
-            "a\u{1b}\u{7f}\u{9b}b"
-        );
     }
 
     #[test]

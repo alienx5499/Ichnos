@@ -12,7 +12,8 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-//! Parsing and printing of durations and percentages.
+//! Parsing and printing of durations, percentages and addresses, and
+//! nanoseconds converted to other units.
 
 /// `100us`, `2ms`, `1.5s`, `250ns`; a bare number is nanoseconds.
 pub fn parse_duration(text: &str) -> Result<u64, String> {
@@ -70,12 +71,12 @@ pub fn hex_or_dash(v: Option<impl std::fmt::LowerHex>) -> String {
 }
 
 /// Nanoseconds as fractional milliseconds.
-pub fn ms(ns: u64) -> f64 {
+pub fn ns_as_ms(ns: u64) -> f64 {
     ns as f64 / 1e6
 }
 
 /// Trace nanoseconds as the microseconds a Chrome trace counts in.
-pub fn us(ns: u64) -> f64 {
+pub fn ns_as_us(ns: u64) -> f64 {
     ns as f64 / 1000.0
 }
 

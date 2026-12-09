@@ -21,6 +21,7 @@
 pub mod cards;
 pub mod describe;
 pub mod doc;
+pub mod escape;
 pub mod gate;
 pub mod report;
 pub mod report_ipc;

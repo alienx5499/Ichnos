@@ -28,7 +28,7 @@ mod tui;
 use ichnos_cli::{errors, load};
 #[cfg(test)]
 use ichnos_report::test_summary;
-use ichnos_report::{describe, doc, gate, report, units};
+use ichnos_report::{describe, doc, escape, gate, report, units};
 
 use anyhow::Result;
 use clap::{Args, Parser, Subcommand, ValueEnum};
@@ -174,7 +174,7 @@ fn main() -> ExitCode {
         Ok(code) => code,
         Err(err) => {
             // paths and trace text in the message may hold terminal control characters
-            eprintln!("ichnos: error: {}", doc::clean(&errors::message(&err)));
+            eprintln!("ichnos: error: {}", escape::clean(&errors::message(&err)));
             ExitCode::from(2)
         }
     }
