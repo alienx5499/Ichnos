@@ -31,7 +31,7 @@ use crate::summary::{
 };
 use crate::sync::SyncModel;
 use crate::timeline::{ThreadKey, Timeline};
-use ichnos_kev::{Event, EventKind, ThreadState, TraceHeader, UserData};
+use ichnos_kev::{Event, EventKind, ProcessEvent, ThreadEvent, ThreadState, TraceHeader, UserData};
 use thiserror::Error;
 
 #[derive(Debug, Clone, PartialEq, Eq, Error)]
@@ -116,36 +116,56 @@ impl Analyzer {
                 self.latency
                     .on_marker(writer, event.code, data, event.time.ns);
             }
-            _ => {
-                let Some(t) = self.timeline.apply(event) else {
-                    return;
-                };
-                let change = self.sync.on_transition(&t);
-                if let Some((wait, end_ns)) = change.ended {
-                    let mut record = WaitRecord::new(&wait, end_ns);
-                    record.open_at_start = self.blocked_when_seen.remove(&wait.waiter);
-                    self.waits.entry(wait.waiter.pid).or_default().add(record);
+            EventKind::Process(ProcessEvent::Destroy { pid, .. }) => {
+                // a thread killed while blocked can go with no THDEAD of its
+                // own, so the process's end is every thread's end
+                for key in self.timeline.live_threads(*pid) {
+                    let dead = ThreadEvent {
+                        state: ThreadState::Dead,
+                        pid: key.pid,
+                        tid: key.tid,
+                        sched: None,
+                    };
+                    self.on_state(&Event {
+                        kind: EventKind::Thread(dead),
+                        ..event.clone()
+                    });
                 }
-                // blocked when first seen, or straight after creation (a new
-                // thread runs before it can wait): the wait began before the trace
-                if let Some(wait) = change
-                    .began
-                    .filter(|_| matches!(t.from, None | Some(ThreadState::Create)))
-                {
-                    self.blocked_when_seen.insert(wait.waiter);
-                }
-                if let Some(wait) = change.began.filter(|b| b.is_unresolved_mutex()) {
-                    *self.unresolved.entry(wait.waiter.pid).or_default() += 1;
-                }
-                if let Some(wait) = change.began.filter(|b| b.requeued) {
-                    *self.requeues.entry(wait.waiter.pid).or_default() += 1;
-                }
-                self.finder.on_transition(&t, &change, &self.timeline);
-                self.stalls.on_transition(&t, &change);
-                self.ipc.on_transition(&t);
-                self.latency.on_transition(&t);
             }
+            _ => self.on_state(event),
         }
+    }
+
+    /// Feeds a thread or process event to the timeline and, for a thread
+    /// state change, to every model and finder.
+    fn on_state(&mut self, event: &Event) {
+        let Some(t) = self.timeline.apply(event) else {
+            return;
+        };
+        let change = self.sync.on_transition(&t);
+        if let Some((wait, end_ns)) = change.ended {
+            let mut record = WaitRecord::new(&wait, end_ns);
+            record.open_at_start = self.blocked_when_seen.remove(&wait.waiter);
+            self.waits.entry(wait.waiter.pid).or_default().add(record);
+        }
+        // blocked when first seen, or straight after creation (a new
+        // thread runs before it can wait): the wait began before the trace
+        if let Some(wait) = change
+            .began
+            .filter(|_| matches!(t.from, None | Some(ThreadState::Create)))
+        {
+            self.blocked_when_seen.insert(wait.waiter);
+        }
+        if let Some(wait) = change.began.filter(|b| b.is_unresolved_mutex()) {
+            *self.unresolved.entry(wait.waiter.pid).or_default() += 1;
+        }
+        if let Some(wait) = change.began.filter(|b| b.requeued) {
+            *self.requeues.entry(wait.waiter.pid).or_default() += 1;
+        }
+        self.finder.on_transition(&t, &change, &self.timeline);
+        self.stalls.on_transition(&t, &change);
+        self.ipc.on_transition(&t);
+        self.latency.on_transition(&t);
     }
 
     pub fn finish(self, header: &TraceHeader) -> Result<Summary, AnalysisError> {

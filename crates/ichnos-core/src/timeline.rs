@@ -69,6 +69,13 @@ pub struct ThreadInfo {
     pub name: Option<String>,
 }
 
+impl ThreadInfo {
+    /// False once the trace showed the thread dead or destroyed.
+    fn is_live(&self) -> bool {
+        !matches!(self.state, ThreadState::Dead | ThreadState::Destroy)
+    }
+}
+
 /// One thread state event, after it was applied.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Transition {
@@ -192,6 +199,26 @@ impl Timeline {
 
     pub fn threads(&self) -> impl Iterator<Item = (&ThreadKey, &ThreadInfo)> {
         self.threads.iter()
+    }
+
+    /// The threads of `pid` the trace has not yet shown dead or destroyed, in tid order.
+    pub fn live_threads(&self, pid: u32) -> Vec<ThreadKey> {
+        let mut keys: Vec<ThreadKey> = self
+            .threads
+            .iter()
+            .filter(|(k, t)| k.pid == pid && t.is_live())
+            .map(|(k, _)| *k)
+            .collect();
+        keys.sort();
+        keys
+    }
+
+    /// A pid whose low 12 bits are `index` and that has a live thread.
+    pub fn live_pid_with_index(&self, index: u32) -> Option<u32> {
+        self.threads
+            .iter()
+            .find(|(k, t)| k.pid & 0xfff == index && t.is_live())
+            .map(|(k, _)| k.pid)
     }
 
     pub fn process_name(&self, pid: u32) -> Option<&str> {

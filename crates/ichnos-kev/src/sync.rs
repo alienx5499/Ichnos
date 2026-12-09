@@ -51,6 +51,11 @@ impl MutexArgs {
         let tid = self.owner & 0xffff;
         (self.owner | 0x8000_0000 < 0xffff_ff00 && tid != 0).then_some(tid)
     }
+
+    /// Bits 16 to 27 of `__owner`: the low 12 bits of the owner's pid.
+    pub fn owner_pid_index(&self) -> u32 {
+        (self.owner >> 16) & 0xfff
+    }
 }
 
 impl KernelCall {
@@ -138,5 +143,11 @@ mod tests {
         assert_eq!(tid(u32::MAX), None);
         assert_eq!(tid(-5i32 as u32), None);
         assert_eq!(tid(0), None);
+        let args = MutexArgs {
+            sync_p: 0,
+            count: 0,
+            owner: 0x2013_0001,
+        };
+        assert_eq!((args.owner_tid(), args.owner_pid_index()), (Some(1), 0x013));
     }
 }

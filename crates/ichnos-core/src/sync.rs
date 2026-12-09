@@ -117,11 +117,14 @@ impl SyncModel {
         // caller) ends the CPU's pending call
         let pending = match call.sync_call() {
             Some(SyncCall::MutexLock(args)) => caller.zip(args).map(|(caller, args)| {
-                let owner = args.owner_tid().map(|tid| ThreadKey {
-                    // shortcut: assumes a process-private mutex; owner words carry no pid
-                    pid: caller.pid,
-                    tid,
-                });
+                // the owner word keeps only the pid's low 12 bits: a live
+                // process other than the caller's with them owns the mutex
+                let index = args.owner_pid_index();
+                let pid = match caller.pid & 0xfff == index {
+                    true => caller.pid,
+                    false => timeline.live_pid_with_index(index).unwrap_or(caller.pid),
+                };
+                let owner = args.owner_tid().map(|tid| ThreadKey { pid, tid });
                 Pending {
                     caller,
                     kind: SyncKind::Mutex,

@@ -73,6 +73,13 @@ pub fn lock_on(us: u64, cpu: u8, sync_p: u64, owner_tid: u32) -> Event {
     at(us, cpu, Class::KernelCall, 80, EventKind::KernelCall(call))
 }
 
+/// [`lock`] with the whole owner word as recorded.
+pub fn lock_word(us: u64, cpu: u8, sync_p: u64, owner: u32) -> Event {
+    let words = vec![sync_p as u32, (sync_p >> 32) as u32, 0, owner];
+    let call = KernelCall::from_code(0x200 | 80, words).unwrap();
+    at(us, cpu, Class::KernelCall, 80, EventKind::KernelCall(call))
+}
+
 /// `SYNC_MUTEX_LOCK` exit: the call returned without (or after) blocking.
 pub fn lock_exit(us: u64, cpu: u8) -> Event {
     let call = KernelCall::from_code(0x200 | 0x80 | 80, vec![0, 0]).unwrap();

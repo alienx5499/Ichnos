@@ -17,7 +17,7 @@
 
 mod common;
 
-use common::{lock, lock_on, prio, run, thread, MUTEX, PID};
+use common::{lock, lock_on, lock_word, prio, run, thread, MUTEX, PID};
 use ichnos_kev::{Event, ThreadState};
 use ThreadState::{Mutex, NanoSleep, Ready, Running};
 
@@ -129,4 +129,27 @@ fn owner_in_another_process_is_unresolved() {
     let s = run(ev, 0);
     assert!(s.inversions.is_empty(), "{:?}", s.inversions);
     assert_eq!(s.unresolved_mutex_waits, 1);
+}
+
+/// Seen on QEMU: procnto (pid 1) tid 31 at 30 blocked on a kernel mutex
+/// whose owner word 0x2013_0001 names tid 1 of the process whose pid ends
+/// in 0x013, not procnto's own tid 1 (its idle thread at priority 0).
+#[test]
+fn owner_word_names_the_owners_process() {
+    let client = 0x36_a013;
+    let ev = vec![
+        thread(0, 1, 1, 1, Ready, 0),
+        thread(0, 0, client, 1, Running, 30),
+        thread(10, 0, client, 1, Ready, 30),
+        thread(10, 0, 1, 31, Running, 30),
+        lock_word(11, 0, 0xffff_ff80_83b7_3050, 0x2013_0001),
+        thread(12, 0, 1, 31, Mutex, 30),
+        thread(12, 0, 9, 1, Running, 10),
+        thread(5000, 0, 9, 1, NanoSleep, 10),
+    ];
+    let config = ichnos_core::Config::new(ichnos_core::Scope::All, 0);
+    let s = ichnos_core::analyze(&common::header(), ev, &config).unwrap();
+    assert!(s.inversions.is_empty(), "{:?}", s.inversions);
+    let worst = s.waits.mutex.worst.unwrap();
+    assert_eq!(worst.owner.map(|o| o.pid), Some(client));
 }
