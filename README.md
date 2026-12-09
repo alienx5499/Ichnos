@@ -32,7 +32,7 @@ The playground runs in your browser; nothing is uploaded. The `ichnos` command r
 
 | At a glance   |                                                                                                                                                      |
 | ------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Built for     | QNX SDP 8.0.0 on a QEMU aarch64le `virt` target; the demo is built with `q++ -Vgcc_ntoaarch64le` (GCC 12.2.0) ([build and run on QNX](#build-and-run-on-qnx)) |
+| Built for     | QNX SDP 8.0.0 on a QEMU aarch64le `virt` target; the demo is built with QNX recursive make and the SDP's aarch64le `qcc` (GCC 12.2.0) ([build and run on QNX](#build-and-run-on-qnx)) |
 | Finds         | Mutex priority inversions, semaphore stalls and message-passing inversions, each with the waiter, the owner and the medium thread that ran ([what it does](#what-it-does)) |
 | Proof         | 5 real QNX 8.0.0 captures in `fixtures/`; every number in [Measured](#measured-on-real-captures) is printed by `ichnos report` on them               |
 | Bad vs fixed  | 16 inversions and 16 of 300 deadline misses without priority inheritance; 0 and 0 with it ([measured](#measured-on-real-captures))                 |
@@ -95,14 +95,14 @@ The gate prints `gate: FAIL, 9 of 10 checks failed` and exits 1 (full output in 
 <tr><td width="230"><code>SCHED_FIFO</code> and <code>ThreadCtl(_NTO_TCTL_RUNMASK)</code></td><td>The low, medium and high threads at priorities 10, 20 and 30 (main at 40), all pinned to CPU 0 so they really compete for one CPU.</td><td><a href="qnx/workload/src/qnx.hpp"><code>qnx.hpp</code></a>, <code>start_fifo_thread</code> and <code>pin_to_cpu0</code>; called from <a href="qnx/workload/src/main.cpp"><code>main.cpp</code></a></td></tr>
 <tr><td width="230">Timer pulses</td><td><code>TimerCreate</code> and <code>TimerSettime(TIMER_ABSTIME)</code> with a <code>SIGEV_PULSE_INIT</code> pulse, <code>ChannelCreate(_NTO_CHF_PRIVATE)</code>, <code>ConnectAttach</code> and <code>MsgReceivePulse</code>. The 10 ms control loop is pulse driven with an absolute first expiry, so every ideal release time is known.</td><td><a href="qnx/workload/src/qnx.hpp"><code>qnx.hpp</code></a>, <code>periodic_timer_s</code> and <code>channel_s::wait_pulse</code>; used in <a href="qnx/workload/src/main.cpp"><code>main.cpp</code></a>, <code>high_thread</code></td></tr>
 <tr><td width="230">QEMU images and boot customization with <code>mkqnximage</code></td><td><code>mkqnximage --type=qemu --arch=aarch64le</code> builds the target image. A <code>data_files.custom</code> snippet copies the demo to <code>/data</code>, and a <code>post_start.custom</code> snippet makes the image start <code>tracelogger</code> around each demo mode at boot and print each trace to the serial console.</td><td><a href="qnx/capture/capture.sh"><code>capture.sh</code></a>, <code>write_snippets</code></td></tr>
-<tr><td width="230">QNX SDP 8.0</td><td><code>q++ -Vgcc_ntoaarch64le -std=c++20</code> builds the demo. Every fixture reports <code>TRACE_SYS_RELEASE 8.0.0</code>.</td><td><a href="qnx/workload/Makefile"><code>qnx/workload/Makefile</code></a></td></tr>
+<tr><td width="230">QNX SDP 8.0</td><td>QNX recursive make (<code>common.mk</code> with <code>PINFO</code>, an <code>ichnos-demo.use</code> usage file and <code>nto/aarch64/le</code>) builds the demo with <code>qcc -Vgcc_ntoaarch64 -EL -std=c++20</code>. Every fixture reports <code>TRACE_SYS_RELEASE 8.0.0</code>.</td><td><a href="qnx/workload/common.mk"><code>qnx/workload/common.mk</code></a></td></tr>
 </table>
 
 The low and medium demo threads busy-wait on purpose (`spin_for_us` in `qnx.hpp`): they stand in for CPU work, and the scenario needs real CPU contention. The control loop spins only for its 200 us of work. Between periods it blocks in `MsgReceivePulse` until the timer pulse arrives.
 
 ### What I used
 
-QNX SDP 8.0.0 (the traces report `TRACE_SYS_RELEASE 8.0.0`), a QEMU aarch64le `virt` target and the `q++ -Vgcc_ntoaarch64le` toolchain (GCC 12.2.0). The versions and every build step are in [Build and run on QNX](#build-and-run-on-qnx). The host tool needs stable Rust 1.88 or newer (I last built and tested it with 1.100.0) on macOS, Linux or Windows.
+QNX SDP 8.0.0 (the traces report `TRACE_SYS_RELEASE 8.0.0`), a QEMU aarch64le `virt` target and the SDP's aarch64le `qcc` toolchain (GCC 12.2.0). The versions and every build step are in [Build and run on QNX](#build-and-run-on-qnx). The host tool needs stable Rust 1.88 or newer (I last built and tested it with 1.100.0) on macOS, Linux or Windows.
 
 ### What is tested and what is not
 
@@ -495,11 +495,34 @@ The image runs ichnos as a non-root user, and any other subcommand such as `inve
 
 The host tool needs no QNX. This section is for building the demo program for QNX 8.0, booting it in QEMU and recording new traces. The [codelab](https://ichnos.0xprabal.com/codelab/) walks through the same steps with screenshots and a troubleshooting table.
 
+Get QNX SDP 8.0 free for non-commercial use at https://www.qnx.com/getqnx.
+
+**Build**, in a shell with the SDP installed, from the repository root:
+
+```sh
+source ~/qnx800/qnxsdp-env.sh
+make -C qnx/workload   # writes qnx/workload/nto/aarch64/le/ichnos-demo
+```
+
+**Run on target**, on any QNX 8.0 aarch64le board or VM you can copy files to. The three target lines are what `qnx/capture/capture.sh` writes into the QEMU image's start-up script, which runs them as root; I have not tried the copy steps over the network.
+
+```sh
+# host: copy the demo over (replace <target> with its address)
+scp qnx/workload/nto/aarch64/le/ichnos-demo root@<target>:/tmp/ichnos-demo
+# target, as root: record 8 s around one bad run
+tracelogger -w -n 0 -s 8 -f /tmp/bad.kev &
+sleep 1; /tmp/ichnos-demo --mode bad; wait
+# host: fetch the trace and read it
+scp root@<target>:/tmp/bad.kev . && ichnos report bad.kev
+```
+
+The steps below set up the container and QEMU and record all five fixtures in one go.
+
 | | What I used |
 | --- | --- |
 | QNX version | QNX SDP 8.0.0 with a free non-commercial licence from myQNX |
 | Target | QEMU aarch64le `virt` board, 2 CPUs, 1 GB (`qemu-system-aarch64 -machine virt-8.2 -cpu cortex-a710 -smp 2 -m 1G`, QEMU 11.1.3), image built with `mkqnximage --type=qemu --arch=aarch64le` |
-| Toolchain | `q++ -Vgcc_ntoaarch64le -std=c++20` (the SDP's qcc driver, GCC 12.2.0) |
+| Toolchain | QNX recursive make calling `qcc -Vgcc_ntoaarch64 -EL -std=c++20` (the SDP's qcc driver, GCC 12.2.0) |
 | Host | A Mac running the SDP inside QNX's [docker-mac](https://gitlab.com/qnx/projects/docker-mac) container (Ubuntu 22.04 base). The SDP host tools support Linux and Windows, not macOS |
 
 1. Install QNX SDP 8.0 with the QNX Software Center using your myQNX licence. On a Mac, build and create QNX's docker-mac container (I changed its base image to Ubuntu 22.04, because the 20.04 base failed to build for me):
@@ -524,7 +547,7 @@ The host tool needs no QNX. This section is for building the demo program for QN
    make -C qnx/workload
    ```
 
-   This writes `qnx/workload/build/ichnos-demo` for aarch64le. `make -C qnx/workload lint` needs no SDP and runs the same warnings and `clang-tidy` checks as CI. It needs Linux with `clang` and `clang-tidy`, as in CI. On macOS the SDK marks `sem_init` deprecated, so the build stops with `-Werror`; run it in a Linux container instead:
+   This writes `qnx/workload/nto/aarch64/le/ichnos-demo` for aarch64le with QNX recursive make: `common.mk` holds the flags and the `PINFO` description, `ichnos-demo.use` the usage text, and there is one Makefile per OS, CPU and variant level. `make -C qnx/workload lint` needs no SDP and runs the same warnings and `clang-tidy` checks as CI. It needs Linux with `clang` and `clang-tidy`, as in CI. On macOS the SDK marks `sem_init` deprecated, so the build stops with `-Werror`; run it in a Linux container instead:
 
    ```sh
    docker run --rm -v "$PWD":/src -w /src ubuntu:24.04 sh -c \

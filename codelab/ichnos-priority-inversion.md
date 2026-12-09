@@ -223,14 +223,14 @@ Inside the container, from the repository root:
 make -C qnx/workload
 ```
 
-The Makefile calls `q++ -Vgcc_ntoaarch64le -std=c++20 -D_QNX_SOURCE -D_FORTIFY_SOURCE=2 -O2 -Wall -Wextra -Wshadow -Werror` and writes `qnx/workload/build/ichnos-demo`.
+The build uses QNX recursive make: `qnx/workload/common.mk` adds `-std=c++20 -D_QNX_SOURCE -D_FORTIFY_SOURCE=2 -O2 -Wall -Wextra -Wshadow -Werror` to `qcc -Vgcc_ntoaarch64 -EL`, and the binary lands in `qnx/workload/nto/aarch64/le/ichnos-demo`.
 
 ### Put it on the target
 
 `mkqnximage` picks up extra files from `local/snippets/` in its working directory. Create `local/snippets/data_files.custom` there with one line that copies the binary to `/data` (use the path to your clone as the container sees it):
 
 ```text
-[perms=0755] ichnos-demo=/home/<you>/path/to/ichnos/qnx/workload/build/ichnos-demo
+[perms=0755] ichnos-demo=/home/<you>/path/to/ichnos/qnx/workload/nto/aarch64/le/ichnos-demo
 ```
 
 Rebuild the image with the same `mkqnximage` command as in step 2 and boot it again.

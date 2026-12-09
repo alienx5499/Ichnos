@@ -1,0 +1,13 @@
+Priority inversion demo for ichnos
+
+%C --mode bad|fixed [--lock mutex|ipc]
+%C --lock sem
+
+Flags:
+ --mode bad    mutex with PTHREAD_PRIO_NONE, or a fixed-priority channel with --lock ipc
+ --mode fixed  mutex with PTHREAD_PRIO_INHERIT, or a default channel with --lock ipc
+ --lock mutex  share a mutex between the low and high threads (default)
+ --lock ipc    the low thread is a message-passing server for the high thread
+ --lock sem    share a binary semaphore (no owner, so no inheritance)
+
+Run it under tracelogger -w, then read the .kev with ichnos.

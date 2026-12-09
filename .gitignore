@@ -1,5 +1,6 @@
 /target
-/qnx/workload/build/
+/qnx/workload/nto/aarch64/le/*
+!/qnx/workload/nto/aarch64/le/Makefile
 /qnx/capture/vm/
 /qnx/capture/out/
 *.kev.tmp

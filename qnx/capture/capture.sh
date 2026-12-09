@@ -165,7 +165,7 @@ write_snippets() {
     log "writing image snippets"
     mkdir -p "$VM/local/snippets"
     : >"$VM/local/snippets/data_files.custom"
-    all_stock || printf '[perms=0755] ichnos-demo=%s\n' "$(container_path "$WORKLOAD/build/ichnos-demo")" \
+    all_stock || printf '[perms=0755] ichnos-demo=%s\n' "$(container_path "$WORKLOAD/nto/aarch64/le/ichnos-demo")" \
         >"$VM/local/snippets/data_files.custom"
     {
         echo 'echo "---> ichnos capture"'

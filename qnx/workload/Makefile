@@ -14,32 +14,27 @@
 # limitations under the License.
 #
 
-# Build inside the qnx-build container after sourcing qnxsdp-env.sh.
-# A plain Makefile, not QNX recursive make with a .use file: it builds one demo binary.
-CXX      := q++
-WARNINGS := -Wall -Wextra -Wshadow -Werror
-CXXFLAGS := -Vgcc_ntoaarch64le -std=c++20 -D_QNX_SOURCE -D_FORTIFY_SOURCE=2 -O2 $(WARNINGS)
-OUT      := build/ichnos-demo
-SRCS     := src/main.cpp
-HDRS     := $(wildcard src/*.hpp)
+# Entry point of the build. recurse.mk walks nto/, then aarch64/, then le/, whose
+# Makefile pulls in common.mk (the flags) and leaves nto/aarch64/le/ichnos-demo.
+LIST=OS
 
 # `make lint` runs on a host without the SDP: host/ stands in for the QNX-only headers,
 # so it checks names, warnings and clang-tidy rules, not the real QNX declarations.
+ifeq ($(MAKECMDGOALS),lint)
 HOST_CXX   := clang++
 CLANG_TIDY := clang-tidy
 HOST_FLAGS := -std=c++20 -isystem host
-
-all: $(OUT)
-
-$(OUT): $(SRCS) $(HDRS)
-	@mkdir -p $(dir $@)
-	$(CXX) $(CXXFLAGS) -o $@ $(SRCS)
+WARNINGS   := -Wall -Wextra -Wshadow -Werror
+SRCS       := src/main.cpp
 
 lint:
 	$(HOST_CXX) $(HOST_FLAGS) $(WARNINGS) -fsyntax-only $(SRCS)
 	$(CLANG_TIDY) --quiet --header-filter='src/.*' $(SRCS) -- $(HOST_FLAGS)
 
-clean:
-	rm -rf build
-
-.PHONY: all lint clean
+.PHONY: lint
+else
+ifndef QNX_TARGET
+$(error No QNX_TARGET in this shell: run source ~/qnx800/qnxsdp-env.sh (or your own SDP copy of it), then make again)
+endif
+include recurse.mk
+endif
