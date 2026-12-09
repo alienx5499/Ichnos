@@ -16,7 +16,7 @@
 //! `dir`, writes one row per trace to `dir/results.csv` and prints the totals.
 #![forbid(unsafe_code)]
 
-use kev_score::{read_score, zero_failure_bound, Group, Score, Tally};
+use kev_score::{read_score, zero_failure_bound_percent, Group, Score, Tally};
 use std::collections::BTreeMap;
 use std::fmt::Write as _;
 use std::fs;
@@ -137,7 +137,7 @@ fn table(tallies: &BTreeMap<Group, Tally>) -> String {
     // A bound only exists for a side with runs and no failures.
     let bound = |runs, right, what| {
         (runs > 0 && right == runs)
-            .then(|| format!("{what} rate under {:.1}%", 100.0 * zero_failure_bound(runs)))
+            .then(|| format!("{what} rate under {:.2}%", zero_failure_bound_percent(runs)))
     };
     let bounds: Vec<_> = [
         bound(broken, caught, "miss"),
@@ -150,4 +150,35 @@ fn table(tallies: &BTreeMap<Group, Tally>) -> String {
         let _ = writeln!(out, "95% upper bound: {}", bounds.join(", "));
     }
     out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn table_prints_the_bounds_the_readme_quotes() {
+        let mut tallies = BTreeMap::new();
+        for (name, runs, found) in [("bad-smp2", 462, 1), ("fixed-smp2", 308, 0)] {
+            let group = Group::parse(name).unwrap();
+            let mut tally = Tally::default();
+            let score = Score {
+                inversions: found,
+                ipc_inversions: 0,
+                sem_stalls: 0,
+                boosts: 0,
+                misses: None,
+                max_lock_wait_us: None,
+                events: 0,
+                worst_mutex_wait_us: None,
+                unresolved_mutex_waits: 0,
+            };
+            for _ in 0..runs {
+                tally.add(&group, &score);
+            }
+            tallies.insert(group, tally);
+        }
+        assert!(table(&tallies)
+            .ends_with("95% upper bound: miss rate under 0.65%, false-alarm rate under 0.98%\n"));
+    }
 }

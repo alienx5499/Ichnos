@@ -135,6 +135,11 @@ pub fn zero_failure_bound(runs: usize) -> f64 {
     3.0 / runs as f64
 }
 
+/// The bound as a percentage rounded up to two decimals, so "under" stays true (0.65 for 462 runs).
+pub fn zero_failure_bound_percent(runs: usize) -> f64 {
+    (10_000.0 * zero_failure_bound(runs)).ceil() / 100.0
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -154,6 +159,14 @@ mod tests {
         assert_eq!(field(line, "misses"), Some(16));
         assert_eq!(field(line, "max_lock_wait_us"), Some(25057));
         assert_eq!(field(line, "lock_wait_us"), None);
+    }
+
+    #[test]
+    fn bound_percent_rounds_up_to_two_decimals() {
+        assert_eq!(zero_failure_bound_percent(462), 0.65);
+        assert_eq!(zero_failure_bound_percent(308), 0.98);
+        assert_eq!(zero_failure_bound_percent(107), 2.81);
+        assert_eq!(zero_failure_bound_percent(300), 1.0);
     }
 
     #[test]

@@ -39,7 +39,7 @@ The playground runs in your browser; nothing is uploaded. The `ichnos` command r
 | Decoder check | Golden tests compare the decoder event by event with QNX's own `traceprinter` ([check it yourself](#check-the-decoder-yourself))                     |
 | Scale         | A 2 GiB, 61.6 million event trace in about 7.1 s (7.10 to 7.19 s over 5 runs) with 10.6 MB peak memory for `report` ([measured](#measured-speed)) |
 | Gate          | `ichnos gate` exits 1 on a regression or inversion and writes JUnit; the repository is also a [GitHub Action](docs/github-action.md) ([the CI gate](#the-ci-gate)) |
-| Tests         | 321 Rust tests and 12 playground tests, all passing; two fuzz targets for the reader and the analysis ([tests](#tests))                              |
+| Tests         | 323 Rust tests and 12 playground tests, all passing; two fuzz targets for the reader and the analysis ([tests](#tests))                              |
 
 ## For judges: 5-minute path
 
@@ -254,7 +254,7 @@ To check that ichnos is right every time and not only on the committed fixtures,
 | Message passing, default channel | 154 | 0 false alarms | 2.11 / 2.11 ms |
 | Binary semaphore | 154 | 154 caught | 25.05 / 25.05 ms |
 
-ichnos caught all 462 broken runs and raised no alarm on any of the 308 fixed runs. With zero misses in 462 and zero false alarms in 308, the miss rate is below 0.65% and the false-alarm rate below 1.0% at 95% confidence (the rule of three). The lock waits are the program's own measurement, not ichnos's, so the two agree independently. The three QEMU instances shared one laptop, so treat the waits as a comparison between cases and not as latencies.
+ichnos caught all 462 broken runs and raised no alarm on any of the 308 fixed runs. With zero misses in 462 and zero false alarms in 308, the miss rate is below 0.65% and the false-alarm rate below 0.98% at 95% confidence (the rule of three). The lock waits are the program's own measurement, not ichnos's, so the two agree independently. The three QEMU instances shared one laptop, so treat the waits as a comparison between cases and not as latencies.
 
 ### Measured: stock QNX under heavy load
 
@@ -267,7 +267,7 @@ A clean result on my own demo says nothing about false alarms on software I did 
 | CPU | four `gzip`, `sort` and `sha1sum` loops | 27 | 1.03 million | 0 | 8.39 / 6.53 ms |
 | Mixed | all three, the `iperf3` client at priority 30 | 27 | 0.82 million | 0 | 469.6 / 31.9 ms |
 
-On 107 traces of stock QNX under load, 92 million events in all, ichnos reported no priority inversion, no message-passing inversion and no semaphore stall. With no false alarm in 107 runs, the false-alarm rate on this kind of load is below 2.9% at 95% confidence (the rule of three). The worst waits above are ichnos's own measurement of the longest mutex wait in each trace; none of them was an inversion.
+On 107 traces of stock QNX under load, 92 million events in all, ichnos reported no priority inversion, no message-passing inversion and no semaphore stall. With no false alarm in 107 runs, the false-alarm rate on this kind of load is below 2.81% at 95% confidence (the rule of three). The worst waits above are ichnos's own measurement of the longest mutex wait in each trace; none of them was an inversion.
 
 That zero came only after fixes. The first pass over the same traces reported three false alarms, all on the mixed load at 4 CPUs, and I checked each against `traceprinter`:
 
@@ -598,7 +598,7 @@ action.yml        the GitHub Action
 cargo test
 ```
 
-`cargo test --workspace` runs 321 Rust tests, and my latest run (9 Dec 2026) passed all 321. They include the golden tests against `traceprinter`, tests on malformed and randomly corrupted traces, and a harness that feeds a few thousand pseudo-random and mutated inputs to the reader and analysis on every run. `node --test playground/protocol.test.js playground/loader.test.js` runs the 12 playground tests. Two libFuzzer targets, `kev_reader` and `analyze`, live in [`fuzz/`](fuzz/README.md) and need a nightly toolchain.
+`cargo test --workspace` runs 323 Rust tests, and my latest run (9 Dec 2026) passed all 323. They include the golden tests against `traceprinter`, tests on malformed and randomly corrupted traces, and a harness that feeds a few thousand pseudo-random and mutated inputs to the reader and analysis on every run. `node --test playground/protocol.test.js playground/loader.test.js` runs the 12 playground tests. Two libFuzzer targets, `kev_reader` and `analyze`, live in [`fuzz/`](fuzz/README.md) and need a nightly toolchain.
 
 CI runs on every push:
 
