@@ -15,7 +15,8 @@
 //! Scoring for repeat captures. A group folder is named `<case>-smp<N>`; a
 //! broken case (`bad`, `ipc-bad`, `sem`) is caught when ichnos reports at least
 //! one inversion, message-passing inversion or semaphore stall, and a fixed case
-//! is a false alarm when it reports any.
+//! is a false alarm when it reports any. Any other case, such as a `stock-<load>`
+//! capture of stock QNX tools, counts as fixed.
 #![forbid(unsafe_code)]
 
 use ichnos_core::Summary;
@@ -54,6 +55,10 @@ pub struct Score {
     pub boosts: usize,
     pub misses: Option<u64>,
     pub max_lock_wait_us: Option<u64>,
+    pub events: u64,
+    /// ichnos's own worst mutex wait, whole microseconds.
+    pub worst_mutex_wait_us: Option<u64>,
+    pub unresolved_mutex_waits: u64,
 }
 
 impl Score {
@@ -66,6 +71,14 @@ impl Score {
             boosts: summary.boosts.len() + summary.ipc_boosts.len(),
             misses: field(line, "misses"),
             max_lock_wait_us: field(line, "max_lock_wait_us"),
+            events: summary.trace.events,
+            worst_mutex_wait_us: summary
+                .waits
+                .mutex
+                .worst
+                .as_ref()
+                .map(|w| w.duration_ns / 1000),
+            unresolved_mutex_waits: summary.unresolved_mutex_waits,
         }
     }
 
@@ -79,12 +92,12 @@ impl Score {
     }
 }
 
-/// Reads and scores one trace with the default analysis (the process that wrote the run marker).
+/// Reads and scores one trace: the process that wrote the run marker, or every process when there is none.
 pub fn read_score(path: &std::path::Path) -> Result<Score, String> {
     let shown = path.display();
     let reader = ichnos_kev::SortedReader::from_path(path).map_err(|e| format!("{shown}: {e}"))?;
     let header = reader.header().clone();
-    let config = ichnos_core::Config::new(ichnos_core::Scope::from_flags(None, false), 0);
+    let config = ichnos_core::Config::new(ichnos_core::Scope::RunMarkerOrAll, 0);
     let summary =
         ichnos_core::summarize(&header, reader, &config).map_err(|e| format!("{shown}: {e}"))?;
     Ok(Score::of(&summary))
@@ -155,6 +168,9 @@ mod tests {
                 boosts: 0,
                 misses: Some(1),
                 max_lock_wait_us: Some(wait),
+                events: 0,
+                worst_mutex_wait_us: None,
+                unresolved_mutex_waits: 0,
             };
             tally.add(&group, &score);
         }

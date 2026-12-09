@@ -39,3 +39,12 @@ fn every_committed_capture_is_scored_right() {
         assert!(score.max_lock_wait_us.is_some(), "{file}");
     }
 }
+
+#[test]
+fn a_stock_capture_without_a_run_marker_is_scored_over_all_processes() {
+    let score = read_score(&fixture("boot.kev")).unwrap();
+    assert_eq!(score.found(), 0);
+    assert!(score.correct(&Group::parse("stock-idle-smp2").unwrap()));
+    assert_eq!((score.events, score.unresolved_mutex_waits), (44430, 29));
+    assert_eq!(score.worst_mutex_wait_us, Some(108));
+}

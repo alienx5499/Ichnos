@@ -42,7 +42,7 @@ fn main() -> ExitCode {
 }
 
 fn run(dir: &Path) -> Result<String, String> {
-    let mut csv = String::from("group,case,cpus,run,broken,inversions,ipc_inversions,sem_stalls,boosts,found,misses,max_lock_wait_us,correct\n");
+    let mut csv = String::from("group,case,cpus,run,broken,inversions,ipc_inversions,sem_stalls,boosts,found,misses,max_lock_wait_us,correct,events,worst_mutex_wait_us,unresolved_mutex_waits\n");
     let mut tallies: BTreeMap<Group, Tally> = BTreeMap::new();
     for (group, path) in groups(dir)? {
         for (run, trace) in traces(&path)? {
@@ -92,7 +92,7 @@ fn push_row(csv: &mut String, group: &Group, run: u32, s: &Score) {
     let opt = |v: Option<u64>| v.map_or(String::new(), |v| v.to_string());
     let _ = writeln!(
         csv,
-        "{}-smp{},{},{},{run},{},{},{},{},{},{},{},{},{}",
+        "{}-smp{},{},{},{run},{},{},{},{},{},{},{},{},{},{},{},{}",
         group.case,
         group.cpus,
         group.case,
@@ -106,6 +106,9 @@ fn push_row(csv: &mut String, group: &Group, run: u32, s: &Score) {
         opt(s.misses),
         opt(s.max_lock_wait_us),
         s.correct(group),
+        s.events,
+        opt(s.worst_mutex_wait_us),
+        s.unresolved_mutex_waits,
     );
 }
 
@@ -131,13 +134,20 @@ fn table(tallies: &BTreeMap<Group, Tally>) -> String {
         "\ncaught {caught} of {broken} broken runs; {} false alarms in {fixed} fixed runs",
         fixed - quiet
     );
-    if caught == broken && quiet == fixed && broken > 0 && fixed > 0 {
-        let _ = writeln!(
-            out,
-            "95% upper bound: miss rate under {:.1}%, false-alarm rate under {:.1}%",
-            100.0 * zero_failure_bound(broken),
-            100.0 * zero_failure_bound(fixed),
-        );
+    // A bound only exists for a side with runs and no failures.
+    let bound = |runs, right, what| {
+        (runs > 0 && right == runs)
+            .then(|| format!("{what} rate under {:.1}%", 100.0 * zero_failure_bound(runs)))
+    };
+    let bounds: Vec<_> = [
+        bound(broken, caught, "miss"),
+        bound(fixed, quiet, "false-alarm"),
+    ]
+    .into_iter()
+    .flatten()
+    .collect();
+    if !bounds.is_empty() {
+        let _ = writeln!(out, "95% upper bound: {}", bounds.join(", "));
     }
     out
 }
