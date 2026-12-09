@@ -836,7 +836,7 @@ gate: PASS
 ### What the checks and exit codes mean
 
 * `no_inversions` (with `--fail-on-inversion`) fails if any candidate trace has a priority inversion.
-* `waits_resolved` fails if some mutex wait could not be judged either way, so a gap in the trace cannot hide an inversion.
+* `waits_resolved` fails if a mutex wait has no thread priorities (a trace recorded without `-w`), so a gap in the trace cannot hide an inversion. Waits that no capture mode could settle, such as a lock call that read no owner because the owner was releasing the mutex, are counted by cause in the same line and do not fail it.
 * `no_ipc_inversions` (with `--fail-on-inversion`, for runs with message waits) fails if a client waited on a server running below its priority while another thread ran, as in step 8.
 * Each metric check passes while the median over the candidate traces stays within `--max-regress` (default 20%) of the baseline median. That is where the limits above come from, for example 1.58 ms times 1.2 is about 1.90 ms.
 

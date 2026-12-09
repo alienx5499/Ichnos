@@ -39,7 +39,7 @@ The playground runs in your browser; nothing is uploaded. The `ichnos` command r
 | Decoder check | Golden tests compare the decoder event by event with QNX's own `traceprinter` ([check it yourself](#check-the-decoder-yourself))                     |
 | Scale         | A 2 GiB, 61.6 million event trace in about 7.1 s (7.10 to 7.19 s over 5 runs) with 10.6 MB peak memory for `report` ([measured](#measured-speed)) |
 | Gate          | `ichnos gate` exits 1 on a regression or inversion and writes JUnit; the repository is also a [GitHub Action](docs/github-action.md) ([the CI gate](#the-ci-gate)) |
-| Tests         | 310 Rust tests and 10 playground tests, all passing; two fuzz targets for the reader and the analysis ([tests](#tests))                              |
+| Tests         | 315 Rust tests and 10 playground tests, all passing; two fuzz targets for the reader and the analysis ([tests](#tests))                              |
 
 ## For judges: 5-minute path
 
@@ -118,8 +118,9 @@ QNX SDP 8.0.0 (the traces report `TRACE_SYS_RELEASE 8.0.0`), a QEMU aarch64le `v
 
 When the trace is not enough, ichnos says so instead of guessing:
 
-- **Normal-mode trace.** Mutex waits carry no owner or priority, so ichnos cannot rule an inversion out. With `--fail-on-inversion`, `ichnos gate` fails `waits_resolved` and says what to do. On the stock normal-mode capture, `ichnos gate fixtures/boot.kev --all --baseline baseline.json --fail-on-inversion` reports `29 mutex wait(s) ichnos could not judge for inversion; record with tracelogger -w so waits carry the mutex, owner and priorities`.
+- **Normal-mode trace.** Mutex waits carry no owner or priority, so ichnos cannot rule an inversion out. With `--fail-on-inversion`, `ichnos gate` fails `waits_resolved` and says what to do. On the stock normal-mode capture, `ichnos gate fixtures/boot.kev --all --baseline baseline.json --fail-on-inversion` reports `29 mutex wait(s) with no thread priorities in the trace; record with tracelogger -w so waits carry the mutex, owner and priorities`.
 - **Kernel-internal mutex waits** (`MUON_MUTEX`, entered inside calls such as `MsgReceive`). No capture mode records their address or owner, so ichnos counts them as mutex waits and leaves them out of the verdict instead of failing every trace that has one.
+- **Waits no capture mode can settle.** A lock call that read no owner because the owner was releasing the mutex, a wait the kernel entered with no lock call, a wait begun before the trace, or an owner the trace never shows. ichnos counts each by cause and names them in the gate's `waits_resolved` line, without failing it ([results](#measured-stock-qnx-under-heavy-load)).
 - **Semaphores.** A semaphore has no owner, so ichnos reports a stall and the likely holder, not a proven one.
 
 ## The problem
@@ -275,7 +276,17 @@ That zero came only after fixes. The first pass over the same traces reported th
 
 A third fix came from the worst waits. Three mixed traces showed a mutex wait of 1.6 to 2.0 s "still open at end": `timeout` had killed the process while its thread sat in a kernel mutex, and the kernel logged `PROCDESTROY` with no `THDEAD` for the thread. ichnos now ends every wait of a destroyed process. All three fixes have regression tests. They change nothing on the committed fixtures, and the 770 repeat captures above still score 462 of 462 caught with no false alarm.
 
-What still fails: `ichnos gate --fail-on-inversion`, run on each trace against a baseline of all the runs of its load, passes the inversion checks on all 107 but fails `waits_resolved` on all 107. Each trace has 4 to 377 mutex waits ichnos cannot judge: lock calls whose owner word was 0 because the owner was releasing the mutex at that moment, and mutex waits the kernel entered with no lock call (condvar broadcasts, rwlocks). The gate's hint to record with `tracelogger -w` is wrong for these traces, which were recorded that way. Two traces still end with a mutex wait open at the end of the trace, whose process has no create or destroy event in the trace at all.
+The gate needed a fix too. At first `ichnos gate --fail-on-inversion` failed `waits_resolved` on all 107 traces and told me to record with `tracelogger -w`, which I had. Each trace had 4 to 377 mutex waits ichnos could not judge, and none of them lacked anything `-w` would add. ichnos now sorts such waits by cause and fails the gate only when the trace has no thread priorities, the one cause a new capture fixes. Over the 107 traces the causes were:
+
+| Cause | Waits | Why ichnos cannot judge it |
+| --- | --- | --- |
+| Owner releasing | 8,946 | the lock call read owner word 0: the owner was releasing the mutex at that moment |
+| No lock call for a running waiter | 1,912 | a running thread blocked with no lock call logged on its CPU; in the case I checked, a condvar signal on another CPU was logged before the waiter's own state |
+| Moved by the kernel | 287 | a thread that was not running was put on the mutex with no lock call of its own (condvar broadcasts, rwlocks) |
+| Begun before the trace | 1 | the thread was already blocked when the trace started |
+| No thread priorities | 0 | a normal-mode trace; the gate fails and says to record with `tracelogger -w` |
+
+The gate prints each count with its reason, so these waits stay visible; they are counted as waits, as the kernel-internal ones already were. With that, `ichnos gate --fail-on-inversion` passes all its inversion checks, `waits_resolved` included, on all 107 traces. Against a baseline of all the runs of the same load, 39 of the 107 still fail the separate `mutex_wait_max_ns` check, because a mutex wait on QEMU varies a lot from run to run; that check compares wait times, not inversions. Two traces still end with a mutex wait open at the end of the trace, whose process has no create or destroy event in the trace at all.
 
 These are QEMU captures in software emulation (TCG), not hardware timings, and up to seven QEMU instances ran in parallel on one laptop, so read the waits as a comparison between loads only. Some boots ran past the script's timeout; I decoded their complete traces from the console logs the same way the script does, which is why some loads have 13 runs on a CPU count and others 14. `qnx/capture/matrix.sh` with `CASES="stock-net stock-disk stock-cpu stock-mixed"` records them and `kev-score` grades them; codelab step 4 has the commands.
 
@@ -564,7 +575,7 @@ action.yml        the GitHub Action
 cargo test
 ```
 
-`cargo test --workspace` runs 310 Rust tests, and my latest run (9 Dec 2026) passed all 310. They include the golden tests against `traceprinter`, tests on malformed and randomly corrupted traces, and a harness that feeds a few thousand pseudo-random and mutated inputs to the reader and analysis on every run. `node --test playground/protocol.test.js playground/loader.test.js` runs the 10 playground tests. Two libFuzzer targets, `kev_reader` and `analyze`, live in [`fuzz/`](fuzz/README.md) and need a nightly toolchain.
+`cargo test --workspace` runs 315 Rust tests, and my latest run (9 Dec 2026) passed all 315. They include the golden tests against `traceprinter`, tests on malformed and randomly corrupted traces, and a harness that feeds a few thousand pseudo-random and mutated inputs to the reader and analysis on every run. `node --test playground/protocol.test.js playground/loader.test.js` runs the 10 playground tests. Two libFuzzer targets, `kev_reader` and `analyze`, live in [`fuzz/`](fuzz/README.md) and need a nightly toolchain.
 
 CI runs on every push:
 
@@ -586,7 +597,7 @@ CI runs on every push:
 - On stock QNX traces, priority that QNX passes through messages to `procnto` and driver servers is not reported yet ([docs/real-traces.md](docs/real-traces.md)).
 - Memory grows with the number of findings, not with the trace size. I have not measured a large trace with few findings.
 - ichnos runs on one thread.
-- On stock software under load, `ichnos gate --fail-on-inversion` fails `waits_resolved` on mutex waits no trace can resolve, and its hint to record in wide mode does not apply ([results](#measured-stock-qnx-under-heavy-load)).
+- On QEMU, mutex wait times vary enough between runs that the gate's `mutex_wait_max_ns` check can fail on a stock load against a baseline of the same load ([results](#measured-stock-qnx-under-heavy-load)).
 - It does not yet act on the dropped-event records `tracelogger` writes when its buffers overflow, so a trace with lost events is analysed as if it were complete and can miss an inversion that fell in the gap.
 - The playground cannot cancel an analysis. A newer file replaces an older one, but the older analysis still finishes in the worker before its result is dropped.
 
