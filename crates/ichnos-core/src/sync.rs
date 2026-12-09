@@ -22,6 +22,7 @@
 
 use crate::fast_map::FastMap;
 use crate::timeline::{ThreadKey, Timeline, Transition};
+use crate::unjudged::Unjudged;
 use ichnos_kev::{KernelCall, SyncCall, ThreadState};
 use serde::{Deserialize, Serialize};
 use std::collections::hash_map::Entry;
@@ -62,18 +63,15 @@ pub struct Wait {
     /// A kernel-internal mutex (MUON_MUTEX), entered inside calls such as
     /// MsgReceive: no capture mode records its address or owner.
     pub kernel: bool,
+    /// Why a mutex wait cannot be judged, if it cannot.
+    pub unjudged: Option<Unjudged>,
 }
 
 impl Wait {
-    /// A mutex wait the trace does not say enough about to judge for
-    /// inversion: no address, no owner, or an unknown priority. A condvar
-    /// requeue and a kernel-internal mutex are not: no lock call exists for them.
+    /// A mutex wait that recording again with `tracelogger -w` would let
+    /// ichnos judge: the trace has no thread priorities.
     pub fn is_unresolved_mutex(&self) -> bool {
-        let known = self.sync_p.is_some()
-            && self.owner.is_some()
-            && self.owner_priority.is_some()
-            && self.waiter_priority.is_some();
-        self.kind == SyncKind::Mutex && !known && !self.requeued && !self.kernel
+        self.unjudged == Some(Unjudged::NoPriorities)
     }
 }
 
@@ -180,6 +178,13 @@ impl SyncModel {
                 && kind == SyncKind::Mutex
                 && t.from == Some(ThreadState::Condvar),
             kernel: t.to == ThreadState::MuonMutex,
+            unjudged: None,
+        };
+        let judgeable = kind == SyncKind::Mutex && !wait.requeued && !wait.kernel;
+        let lock_facts = lock.map(|p| (p.owner.map(|o| o.tid), p.owner_priority));
+        let wait = Wait {
+            unjudged: Unjudged::of(t.priority, lock_facts, t.from).filter(|_| judgeable),
+            ..wait
         };
         let ended = match self.waits.entry(t.key) {
             Entry::Occupied(mut e) if e.get().kind == kind => {

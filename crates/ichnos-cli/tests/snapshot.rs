@@ -171,7 +171,7 @@ inversion-ipc-fixed gate 7e0a5ac56a69d58d\n\
 inversion-ipc-fixed mcp-explain bddfef3adee82196\n\
 inversion-sem report b5fd5da63d35b32e\n\
 inversion-sem report-md 309b51920c8e9b64\n\
-inversion-sem json-all ff116d7646f50654\n\
+inversion-sem json-all ae861764530ed439\n\
 inversion-sem inversions-all 38beb5f8e594b561\n\
 inversion-sem export-all 521b755e69d1d8ce\n\
 inversion-sem gate 1f11a21237796254\n\

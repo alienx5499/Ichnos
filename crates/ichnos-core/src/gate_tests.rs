@@ -99,15 +99,21 @@ fn worst_inversion_fails_the_gate() {
 
 #[test]
 fn unjudged_waits_fail_the_gate() {
-    assert_eq!(waits_resolved(&[0, 0]).status, Status::Pass);
-    let c = waits_resolved(&[0, 2, 1]);
+    let known = UnjudgedWaits {
+        kernel_moved: 4,
+        ..UnjudgedWaits::default()
+    };
+    // waits no capture mode would resolve are reported, not failed
+    assert_eq!(waits_resolved(&[0, 0], known).status, Status::Pass);
+    let c = waits_resolved(&[0, 2, 1], UnjudgedWaits::default());
     assert!(c.failed());
     assert_eq!(
         c.detail,
         Detail::Waits {
             runs: 3,
             runs_with: 2,
-            unresolved: 3
+            unresolved: 3,
+            known: UnjudgedWaits::default(),
         }
     );
 }

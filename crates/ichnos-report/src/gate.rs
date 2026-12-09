@@ -17,6 +17,7 @@
 use crate::describe::{inversion_sentence, thread, SEM_NO_OWNER};
 use crate::doc::{self, Block};
 use crate::units::{hex_or, ns};
+use crate::unjudged::known_causes;
 use ichnos_core::{Check, Detail, IpcInversion, SemStall, Spread, Status, Unit, Verdict};
 
 /// One check with its detail written out.
@@ -68,15 +69,30 @@ fn message(detail: &Detail) -> String {
         Detail::Waits {
             runs,
             unresolved: 0,
+            known,
             ..
-        } => format!("every mutex wait judged in {runs} run(s)"),
+        } if known.is_empty() => format!("every mutex wait judged in {runs} run(s)"),
+        Detail::Waits {
+            runs,
+            unresolved: 0,
+            known,
+            ..
+        } => format!(
+            "no mutex wait left unjudged for a fixable reason in {runs} run(s); {}",
+            known_causes(known)
+        ),
         Detail::Waits {
             runs,
             runs_with,
             unresolved,
-        } => format!(
-            "{runs_with} of {runs} run(s) have {unresolved} mutex wait(s) ichnos could not judge for inversion; record with tracelogger -w so waits carry the mutex, owner and priorities"
-        ),
+            known,
+        } => {
+            let fail = format!("{runs_with} of {runs} run(s) have {unresolved} mutex wait(s) with no thread priorities in the trace; record with tracelogger -w so waits carry the mutex, owner and priorities");
+            match known.is_empty() {
+                true => fail,
+                false => format!("{fail}; {}", known_causes(known)),
+            }
+        }
         Detail::SemStalls {
             runs, worst: None, ..
         } => format!("no semaphore stall in {runs} run(s)"),
@@ -199,6 +215,7 @@ pub fn text(lines: &[Line], runs: usize) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use ichnos_core::UnjudgedWaits;
 
     #[test]
     fn unjudged_waits_message() {
@@ -206,14 +223,38 @@ mod tests {
             runs: 3,
             runs_with: 2,
             unresolved: 3,
+            known: UnjudgedWaits::default(),
         };
-        assert!(message(&detail).starts_with("2 of 3 run(s) have 3 mutex wait(s)"));
+        assert_eq!(
+            message(&detail),
+            "2 of 3 run(s) have 3 mutex wait(s) with no thread priorities in the trace; record with tracelogger -w so waits carry the mutex, owner and priorities"
+        );
         let detail = Detail::Waits {
             runs: 2,
             runs_with: 0,
             unresolved: 0,
+            known: UnjudgedWaits::default(),
         };
         assert_eq!(message(&detail), "every mutex wait judged in 2 run(s)");
+    }
+
+    #[test]
+    fn known_causes_pass_and_are_named() {
+        let known = UnjudgedWaits {
+            owner_releasing: 3,
+            kernel_moved: 2,
+            ..UnjudgedWaits::default()
+        };
+        let detail = Detail::Waits {
+            runs: 2,
+            runs_with: 0,
+            unresolved: 0,
+            known,
+        };
+        assert_eq!(
+            message(&detail),
+            "no mutex wait left unjudged for a fixable reason in 2 run(s); 5 could not be judged for a known reason: 3 owner releasing the mutex as the lock call read it, 2 moved onto the mutex by the kernel with no lock call"
+        );
     }
 
     #[test]

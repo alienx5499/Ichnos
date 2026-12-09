@@ -114,9 +114,9 @@ fn deadlocked_owners_are_not_an_inversion() {
 
 /// The owner word names a tid only, so the owner is looked up in the
 /// waiter's process: a mutex shared with another process whose owner has
-/// no namesake there stays unresolved rather than blaming a stranger.
+/// no namesake there stays unjudged rather than blaming a stranger.
 #[test]
-fn owner_in_another_process_is_unresolved() {
+fn owner_in_another_process_is_unjudged() {
     let ev = vec![
         thread(0, 0, 99, 2, Running, 10),
         thread(100, 0, 99, 2, Ready, 10),
@@ -128,7 +128,8 @@ fn owner_in_another_process_is_unresolved() {
     ];
     let s = run(ev, 0);
     assert!(s.inversions.is_empty(), "{:?}", s.inversions);
-    assert_eq!(s.unresolved_mutex_waits, 1);
+    assert_eq!(s.unresolved_mutex_waits, 0);
+    assert_eq!(s.unjudged_mutex_waits.owner_unseen, 1);
 }
 
 /// Seen on QEMU: procnto (pid 1) tid 31 at 30 blocked on a kernel mutex

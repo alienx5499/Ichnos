@@ -31,6 +31,7 @@ use crate::summary::{
 };
 use crate::sync::SyncModel;
 use crate::timeline::{ThreadKey, Timeline};
+use crate::unjudged::UnjudgedWaits;
 use ichnos_kev::{Event, EventKind, ProcessEvent, ThreadEvent, ThreadState, TraceHeader, UserData};
 use thiserror::Error;
 
@@ -66,6 +67,7 @@ pub struct Analyzer {
     waits: FastMap<u32, WaitTotals>,
     unresolved: FastMap<u32, u64>,
     requeues: FastMap<u32, u64>,
+    unjudged: FastMap<u32, UnjudgedWaits>,
     /// Threads whose open wait began before their first event.
     blocked_when_seen: FastSet<ThreadKey>,
     run_pid: Option<u32>,
@@ -87,6 +89,7 @@ impl Analyzer {
             waits: FastMap::default(),
             unresolved: FastMap::default(),
             requeues: FastMap::default(),
+            unjudged: FastMap::default(),
             blocked_when_seen: FastSet::default(),
             run_pid: None,
             events: 0,
@@ -159,6 +162,9 @@ impl Analyzer {
         if let Some(wait) = change.began.filter(|b| b.is_unresolved_mutex()) {
             *self.unresolved.entry(wait.waiter.pid).or_default() += 1;
         }
+        if let Some((wait, cause)) = change.began.and_then(|b| Some((b, b.unjudged?))) {
+            self.unjudged.entry(wait.waiter.pid).or_default().add(cause);
+        }
         if let Some(wait) = change.began.filter(|b| b.requeued) {
             *self.requeues.entry(wait.waiter.pid).or_default() += 1;
         }
@@ -179,6 +185,7 @@ impl Analyzer {
         };
         let in_scope = |p: u32| pid.is_none_or(|want| want == p);
         let (threads, processes) = self.threads_and_processes(pid, in_scope);
+        let unjudged = self.unjudged_in(in_scope);
         let process = pid.map(|p| self.process_facts(p));
         let (inversions, boosts, sem_stalls, ipc) =
             scope::findings(self.finder, self.stalls, self.ipc, self.end_ns, in_scope);
@@ -195,6 +202,7 @@ impl Analyzer {
             schema_version: SCHEMA_VERSION,
             unresolved_mutex_waits: scope::sum(&self.unresolved, in_scope),
             condvar_requeues: scope::sum(&self.requeues, in_scope),
+            unjudged_mutex_waits: unjudged,
             ipc_waits: scope::sum(&ipc.waits, in_scope),
             trace: trace_facts(header, self.events, self.start_ns, self.end_ns),
             process,
@@ -211,6 +219,14 @@ impl Analyzer {
             threads,
             processes,
         })
+    }
+
+    /// The unjudged mutex waits of the processes `in_scope` admits.
+    fn unjudged_in(&self, in_scope: impl Fn(u32) -> bool) -> UnjudgedWaits {
+        let mut all = UnjudgedWaits::default();
+        let kept = self.unjudged.iter().filter(|(p, _)| in_scope(**p));
+        kept.for_each(|(_, w)| all.merge(w));
+        all
     }
 
     /// Threads in scope by (pid, tid), and their processes when no single

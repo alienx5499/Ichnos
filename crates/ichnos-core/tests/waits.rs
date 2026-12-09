@@ -12,14 +12,15 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-//! Mutex waits the trace cannot tie to a lock call stay unresolved: counted,
-//! never guessed into an inversion.
+//! Mutex waits ichnos cannot judge are counted by cause, never guessed into
+//! an inversion. Only a cause the user can fix (no priorities: a normal-mode
+//! trace) leaves a wait unresolved for the gate.
 
 mod common;
 
-use common::{lock, lock_exit, run, thread, PID};
+use common::{at, lock, lock_exit, lock_word, run, thread, MUTEX, PID};
 use ichnos_core::{Summary, SCHEMA_VERSION};
-use ichnos_kev::{Event, ThreadState};
+use ichnos_kev::{Class, Event, EventKind, ThreadEvent, ThreadState};
 use ThreadState::{Condvar, MuonMutex, Mutex, NanoSleep, Ready, Running};
 
 /// High tid 4 blocks at 5000 with no lock call of its own; `between` runs
@@ -42,7 +43,8 @@ fn late_block(between: &[Event]) -> Summary {
 
 fn assert_unresolved(s: &Summary) {
     assert!(s.inversions.is_empty(), "{:?}", s.inversions);
-    assert_eq!(s.unresolved_mutex_waits, 1);
+    assert_eq!(s.unresolved_mutex_waits, 0);
+    assert_eq!(s.unjudged_mutex_waits.no_lock_call, 1);
     assert_eq!(s.waits.mutex.count, 1);
     assert_eq!(s.waits.mutex.worst.as_ref().unwrap().sync_p, None);
 }
@@ -87,7 +89,7 @@ fn another_threads_event_keeps_the_lock_call() {
 }
 
 #[test]
-fn mutex_wait_without_lock_call_is_unresolved() {
+fn mutex_wait_without_lock_call_is_unjudged() {
     let ev = vec![
         thread(0, 0, PID, 2, Running, 10),
         thread(100, 0, PID, 2, Ready, 10),
@@ -100,7 +102,7 @@ fn mutex_wait_without_lock_call_is_unresolved() {
 }
 
 #[test]
-fn owner_never_seen_is_unresolved() {
+fn owner_never_seen_is_unjudged_not_unresolved() {
     let ev = vec![
         thread(100, 0, PID, 4, Running, 30),
         lock(110, 0, 8),
@@ -110,7 +112,8 @@ fn owner_never_seen_is_unresolved() {
     ];
     let s = run(ev, 0);
     assert!(s.inversions.is_empty(), "{:?}", s.inversions);
-    assert_eq!(s.unresolved_mutex_waits, 1);
+    assert_eq!(s.unresolved_mutex_waits, 0);
+    assert_eq!(s.unjudged_mutex_waits.owner_unseen, 1);
 }
 
 /// Signalled while the mutex is held, the kernel moves the condvar waiter
@@ -163,4 +166,69 @@ fn kernel_internal_mutex_wait_is_not_unresolved() {
     );
     assert_eq!(s.waits.mutex.count, 1);
     assert_eq!(s.unresolved_mutex_waits, 0);
+}
+
+/// A thread event as a normal-mode (`tracelogger` without `-w`) trace logs it.
+fn narrow(us: u64, tid: u32, state: ThreadState) -> Event {
+    let kind = EventKind::Thread(ThreadEvent {
+        state,
+        pid: PID,
+        tid,
+        sched: None,
+    });
+    at(us, 0, Class::ProcessThread, 0, kind)
+}
+
+#[test]
+fn normal_mode_wait_is_unresolved() {
+    let s = run(
+        vec![
+            narrow(0, 4, Running),
+            narrow(10, 4, Mutex),
+            narrow(90, 4, Ready),
+        ],
+        0,
+    );
+    assert_eq!(s.unresolved_mutex_waits, 1);
+    assert_eq!(s.unjudged_mutex_waits.total(), 0);
+}
+
+#[test]
+fn lock_call_with_no_owner_is_a_release_race() {
+    // owner word 0: the owner was releasing the mutex as the call read it
+    let ev = vec![
+        thread(0, 0, PID, 4, Running, 30),
+        lock_word(10, 0, MUTEX, 0),
+        thread(11, 0, PID, 4, Mutex, 30),
+        thread(20, 0, PID, 4, Ready, 30),
+    ];
+    let s = run(ev, 0);
+    assert_eq!(s.unresolved_mutex_waits, 0);
+    assert_eq!(s.unjudged_mutex_waits.owner_releasing, 1);
+}
+
+#[test]
+fn wait_moved_by_the_kernel_is_unjudged() {
+    // a Ready thread put on a mutex with no lock call: a broadcast or rwlock
+    let ev = vec![
+        thread(0, 0, PID, 4, Ready, 30),
+        thread(10, 0, PID, 4, Mutex, 30),
+        thread(20, 0, PID, 4, Ready, 30),
+    ];
+    let s = run(ev, 0);
+    assert_eq!(s.unresolved_mutex_waits, 0);
+    assert_eq!(s.unjudged_mutex_waits.kernel_moved, 1);
+}
+
+#[test]
+fn wait_in_progress_at_trace_start_is_unjudged() {
+    let s = run(
+        vec![
+            thread(0, 0, PID, 4, Mutex, 30),
+            thread(20, 0, PID, 4, Ready, 30),
+        ],
+        0,
+    );
+    assert_eq!(s.unresolved_mutex_waits, 0);
+    assert_eq!(s.unjudged_mutex_waits.open_at_start, 1);
 }

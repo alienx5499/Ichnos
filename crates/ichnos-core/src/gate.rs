@@ -20,6 +20,7 @@ use crate::ipc::IpcInversion;
 use crate::metrics::{Baseline, Spread, Unit, METRICS};
 use crate::sem::SemStall;
 use crate::summary::Summary;
+use crate::unjudged::{waits_resolved, UnjudgedWaits};
 
 /// Names of the inversion checks; metric checks are named after their metric.
 pub const NO_INVERSIONS: &str = "no_inversions";
@@ -71,6 +72,7 @@ pub enum Detail {
         runs: usize,
         runs_with: usize,
         unresolved: u64,
+        known: UnjudgedWaits,
     },
     SemStalls {
         runs: usize,
@@ -131,9 +133,12 @@ pub fn gate(base: &Baseline, runs: &[Summary], options: &GateOptions) -> Vec<Che
 /// The inversion checks; they need no baseline.
 pub fn inversion_checks(runs: &[Summary]) -> Vec<Check> {
     let unresolved: Vec<_> = runs.iter().map(|s| s.unresolved_mutex_waits).collect();
+    let mut known = UnjudgedWaits::default();
+    runs.iter()
+        .for_each(|s| known.merge(&s.unjudged_mutex_waits));
     let mut out = vec![
         no_inversions(&per_run(runs, |s| &s.inversions)),
-        waits_resolved(&unresolved),
+        waits_resolved(&unresolved, known),
     ];
     // only runs that wait on semaphores at all get this row
     if runs.iter().any(|s| s.waits.semaphore.count > 0) {
@@ -201,7 +206,7 @@ fn compare(
 }
 
 /// `Fail` when the check found something, else `Pass`.
-fn fail_if(found: bool) -> Status {
+pub(crate) fn fail_if(found: bool) -> Status {
     if found {
         Status::Fail
     } else {
@@ -247,21 +252,6 @@ fn no_inversions(runs: &[&[Inversion]]) -> Check {
             worst,
         },
     )
-}
-
-/// A mutex wait ichnos could not judge may hide an inversion, so
-/// "no inversion" only holds when every wait was resolved.
-fn waits_resolved(unresolved: &[u64]) -> Check {
-    let total: u64 = unresolved.iter().sum();
-    Check {
-        name: WAITS_RESOLVED,
-        status: fail_if(total > 0),
-        detail: Detail::Waits {
-            runs: unresolved.len(),
-            runs_with: unresolved.iter().filter(|&&n| n > 0).count(),
-            unresolved: total,
-        },
-    }
 }
 
 /// `runs` holds each run's semaphore stalls. A semaphore has no owner, so

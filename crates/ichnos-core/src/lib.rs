@@ -51,6 +51,7 @@ mod summarize;
 mod summary;
 mod sync;
 mod timeline;
+mod unjudged;
 
 pub use analyze::{analyze, AnalysisError, Analyzer};
 pub use config::{Config, Scope};
@@ -72,3 +73,4 @@ pub use summary::{
 };
 pub use sync::SyncKind;
 pub use timeline::{ThreadInfo, ThreadKey, Timeline, Transition};
+pub use unjudged::{Unjudged, UnjudgedWaits};

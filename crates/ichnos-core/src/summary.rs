@@ -20,6 +20,7 @@ use crate::latency::Stats;
 use crate::sem::SemStall;
 use crate::sync::{SyncKind, Wait};
 use crate::timeline::ThreadKey;
+use crate::unjudged::UnjudgedWaits;
 use serde::{Deserialize, Serialize};
 
 /// Bumped when a field changes meaning; added fields keep the version.
@@ -64,6 +65,9 @@ pub struct Summary {
     /// was held; no lock call names the mutex, so they are not judged.
     #[serde(default)]
     pub condvar_requeues: u64,
+    /// Mutex waits not judged for a cause no other capture mode would fix.
+    #[serde(default, skip_serializing_if = "UnjudgedWaits::is_empty")]
+    pub unjudged_mutex_waits: UnjudgedWaits,
     pub threads: Vec<ThreadSummary>,
     /// The processes in scope, with names, when all processes were analysed.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
