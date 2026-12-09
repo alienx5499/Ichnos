@@ -21,8 +21,8 @@ Built for the QNX Global Hackathon 2026.
 
 <p align="center"><img src="docs/images/built-with.png" alt="Built with QNX, Rust, WebAssembly, Perfetto and GitHub Actions" width="860"></p>
 
-- **Live playground:** https://tryichnos.vercel.app
-- **Codelab:** https://tryichnos.vercel.app/codelab/ (intermediate, 12 steps, about 87 min; steps 5 to 9 need no QNX install)
+- **Live playground:** https://ichnos.0xprabal.com
+- **Codelab:** https://ichnos.0xprabal.com/codelab/ (intermediate, 12 steps, about 87 min; steps 5 to 9 need no QNX install)
 - **Video:** VIDEO_URL
 - **Blog:** BLOG_URL
 
@@ -47,7 +47,7 @@ Video: [MM:SS](VIDEO_URL) the inversion in the terminal viewer · [MM:SS](VIDEO_
 
 The playground needs nothing installed. It runs the same reader and analysis as `ichnos report`, compiled to WebAssembly.
 
-1. Open https://tryichnos.vercel.app.
+1. Open https://ichnos.0xprabal.com.
 2. Under "Or try a real QNX capture", click `inversion-bad.kev` (mutex, no inheritance). The verdict says the gate fails, the cards show 16 priority inversions and 16 of 300 deadline misses, and the table lists every inversion with its mutex, owner, waiter, medium thread, start and duration.
 
    <p align="center"><img width="720" alt="The ichnos playground on inversion-bad.kev: the inversion gate fails, 16 priority inversions, 16 of 300 deadline misses, and the table of every inversion with mutex, owner, waiter, medium, start and duration" src="docs/images/playground.png" /></p>
@@ -60,7 +60,7 @@ The playground needs nothing installed. It runs the same reader and analysis as 
 7. Press "Download every field as JSON" to get the full summary, the same fields `ichnos report --format json` prints.
 8. To try your own capture, drop a `.kev` file recorded with `tracelogger -w` on the page.
 
-For the full walk-through, open the [codelab](https://tryichnos.vercel.app/codelab/). Steps 5 to 9 use the committed fixtures, so they work without QNX: step 6 runs ichnos on the bad trace, step 7 fixes it with priority inheritance, step 8 repeats it through message passing and step 9 adds the CI gate.
+For the full walk-through, open the [codelab](https://ichnos.0xprabal.com/codelab/). Steps 5 to 9 use the committed fixtures, so they work without QNX: step 6 runs ichnos on the bad trace, step 7 fixes it with priority inheritance, step 8 repeats it through message passing and step 9 adds the CI gate.
 
 Or run it locally. You need a stable Rust toolchain:
 
@@ -77,7 +77,7 @@ The gate prints `gate: FAIL, 9 of 10 checks failed` and exits 1 (full output in 
 ## Prize categories
 
 - **Developer Tooling & Host Tools:** ichnos is a host tool for macOS, Linux and Windows that reads traces recorded on QNX 8.0 and gates QNX software in CI. It ships as a CLI ([install](docs/install.md)), a terminal viewer ([docs/tui.md](docs/tui.md)), a browser playground, a [GitHub Action](docs/github-action.md) and an [MCP server](docs/mcp.md).
-- **Best Codelab / Tutorial:** [Find a priority inversion on QNX with tracelogger and ichnos](https://tryichnos.vercel.app/codelab/) takes a reader from SDP setup and a QEMU image through `tracelogger`, `traceprinter`, the fix and the CI gate. It is intermediate level, 12 timed steps, about 87 minutes, and steps 5 to 9 need no QNX install (source in [`codelab/ichnos-priority-inversion.md`](codelab/ichnos-priority-inversion.md)). None of the 20 codelabs in [qnx/codelabs](https://github.com/qnx/codelabs) covers tracing yet (checked 1 Dec 2026).
+- **Best Codelab / Tutorial:** [Find a priority inversion on QNX with tracelogger and ichnos](https://ichnos.0xprabal.com/codelab/) takes a reader from SDP setup and a QEMU image through `tracelogger`, `traceprinter`, the fix and the CI gate. It is intermediate level, 12 timed steps, about 87 minutes, and steps 5 to 9 need no QNX install (source in [`codelab/ichnos-priority-inversion.md`](codelab/ichnos-priority-inversion.md)). None of the 20 codelabs in [qnx/codelabs](https://github.com/qnx/codelabs) covers tracing yet (checked 1 Dec 2026).
 - **Best use of QNX-specific Technologies:** the rules name native message passing, startup and boot customization, and real-time services among QNX-specific technologies. The demo uses all three on purpose (pulses, channels, runmask, mutex protocols, fixed-priority channels, and an image that starts `tracelogger` at boot), and the host tool decodes the QNX kernel's own trace events. The table below gives the file for each.
 
 ## QNX technologies and where they are used
@@ -274,7 +274,7 @@ Throughput was steady at 8.6 to 8.7 million events per second (299 to 302 MB/s) 
 
 ### The playground
 
-https://tryichnos.vercel.app (screenshot in the [judges' path](#for-judges-5-minute-path)) runs the same reader and analysis as `ichnos report`, compiled to WebAssembly, in a Web Worker. Drop a `.kev` file on the page or click one of the five fixtures. It shows the summary, the inversion, semaphore and message-passing tables, latency, and the inversion checks of `ichnos gate --fail-on-inversion`. It runs entirely in your browser, and the trace is never uploaded. A trace without the demo's run-start marker is analysed across all processes, as `--all` would.
+https://ichnos.0xprabal.com (screenshot in the [judges' path](#for-judges-5-minute-path)) runs the same reader and analysis as `ichnos report`, compiled to WebAssembly, in a Web Worker. Drop a `.kev` file on the page or click one of the five fixtures. It shows the summary, the inversion, semaphore and message-passing tables, latency, and the inversion checks of `ichnos gate --fail-on-inversion`. It runs entirely in your browser, and the trace is never uploaded. A trace without the demo's run-start marker is analysed across all processes, as `--all` would.
 
 ### The Perfetto export
 
@@ -458,7 +458,7 @@ The image runs ichnos as a non-root user, and any other subcommand such as `inve
 
 ## Build and run on QNX
 
-The host tool needs no QNX. This section is for building the demo program for QNX 8.0, booting it in QEMU and recording new traces. The [codelab](https://tryichnos.vercel.app/codelab/) walks through the same steps with screenshots and a troubleshooting table.
+The host tool needs no QNX. This section is for building the demo program for QNX 8.0, booting it in QEMU and recording new traces. The [codelab](https://ichnos.0xprabal.com/codelab/) walks through the same steps with screenshots and a troubleshooting table.
 
 | | What I used |
 | --- | --- |
@@ -507,7 +507,7 @@ The host tool needs no QNX. This section is for building the demo program for QN
 
    The script builds the demo in the container, builds a QEMU image with `mkqnximage` whose boot script runs `tracelogger -w -n 0 -s 8` around each demo mode, boots it, pulls each `.kev` off the serial console as base64 and checks it with the SDP host `traceprinter`. `CAPTURE_TAGS=sem qnx/capture/capture.sh` records only the semaphore trace.
 
-   To boot the image by hand on Apple Silicon, start from the command in the script's `boot_and_wait`, and pass the disk as `-drive file=output/disk-qemu.vmdk,format=vmdk,if=none,id=drv0` so QEMU does not open it as raw. Keep the disk device before the network device, and keep the `virtio-rng-device` line. The [codelab](https://tryichnos.vercel.app/codelab/) step 2 has the full command.
+   To boot the image by hand on Apple Silicon, start from the command in the script's `boot_and_wait`, and pass the disk as `-drive file=output/disk-qemu.vmdk,format=vmdk,if=none,id=drv0` so QEMU does not open it as raw. Keep the disk device before the network device, and keep the `virtio-rng-device` line. The [codelab](https://ichnos.0xprabal.com/codelab/) step 2 has the full command.
 
 6. Analyse a new trace on any host: `ichnos report fixtures/inversion-bad.kev`, or any `.kev` you recorded with `tracelogger -w`.
 
