@@ -39,6 +39,7 @@ mod gate;
 mod inversion;
 mod ipc;
 mod ipc_link;
+mod ipc_wait;
 mod lanes;
 mod latency;
 mod markers;

@@ -190,3 +190,22 @@ fn a_receive_exit_naming_a_raised_server_is_a_boost_at_that_call() {
     assert_eq!((boost.server, boost.from_priority), (prio(SERVER, 30), 10));
     assert_eq!((boost.client, boost.time_ns), (prio(CLIENT, 30), 9));
 }
+
+/// Seen on QEMU with 4 CPUs: the client sends while the server is Ready at
+/// 10; the kernel raises the server at once, but the trace shows the raise
+/// only when the server next runs, so a medium that ran while the server
+/// waited for a CPU is dispatch delay, not missing inheritance.
+#[test]
+fn server_that_first_runs_at_the_client_priority_is_not_an_inversion() {
+    let mut f = IpcFinder::new(0);
+    exchange(&mut f, 0, 30);
+    at(&mut f, SERVER, 12_000, Ready, 10);
+    at(&mut f, CLIENT, 12_001, Running, 30);
+    call(&mut f, 12_002, 11, vec![5, 1, 0, 0], CLIENT);
+    at(&mut f, CLIENT, 12_003, Send, 30);
+    at(&mut f, MEDIUM, 12_003, Running, 20);
+    at(&mut f, MEDIUM, 12_011, Ready, 20);
+    at(&mut f, SERVER, 12_011, Running, 30);
+    let out = f.finish(21_000);
+    assert!(out.inversions.is_empty(), "{:?}", out.inversions);
+}

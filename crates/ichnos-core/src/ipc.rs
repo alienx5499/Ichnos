@@ -27,16 +27,18 @@
 //! Slices are judged as in the mutex rule: every open run is cut at each
 //! thread state event and judged against the state that held during it.
 //! A server seen at or above its blocked client's priority after waiting
-//! below it is a boost: inheritance at work.
+//! below it is a boost: inheritance at work. A server that ran during the
+//! wait but never below its client was raised at the send, so the slices it
+//! spent Ready before that showed are no inversion.
 
 use crate::fast_map::FastMap;
 use crate::inversion::ThreadPrio;
 use crate::ipc_link::{Link, MsgLinks};
-use crate::runs::{is_medium, OpenRuns, Slice};
+use crate::ipc_wait::Judged;
+use crate::runs::OpenRuns;
 use crate::timeline::{ThreadKey, Transition};
 use ichnos_kev::{KernelCall, MsgCall, ThreadState};
 use serde::{Deserialize, Serialize};
-use std::collections::BTreeMap;
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct IpcInversion {
@@ -79,18 +81,6 @@ pub struct IpcFindings {
     pub inversions: Vec<IpcInversion>,
     pub boosts: Vec<IpcBoost>,
     pub waits: FastMap<u32, u64>,
-}
-
-/// One message wait as judged so far.
-#[derive(Debug)]
-struct Judged {
-    client: ThreadPrio,
-    client_now: u32,
-    server_first: Option<u32>,
-    span: Option<(u64, u64)>,
-    /// Medium run time, priority and first CPU.
-    mediums: BTreeMap<ThreadKey, (u64, u32, u8)>,
-    boosted: bool,
 }
 
 #[derive(Debug, Default)]
@@ -139,6 +129,15 @@ impl IpcFinder {
         if let Some((client, link)) = self.links.on_transition(t) {
             self.close(client, link);
         }
+        if let (ThreadState::Running, Some(p)) = (t.to, t.priority) {
+            for client in self.links.clients_of(t.key) {
+                let j = self.judged.get_mut(client);
+                j.into_iter().for_each(|j| {
+                    j.first_run.get_or_insert(p);
+                    j.ran_low |= p < j.client_now;
+                });
+            }
+        }
         let blocked = self.links.link(t.key).is_some();
         match (self.judged.get_mut(&t.key), t.priority) {
             (Some(j), _) => j.client_now = t.priority.unwrap_or(j.client_now),
@@ -148,14 +147,7 @@ impl IpcFinder {
                     tid: t.key.tid,
                     priority,
                 };
-                let judged = Judged {
-                    client,
-                    client_now: priority,
-                    server_first: None,
-                    span: None,
-                    mediums: BTreeMap::new(),
-                    boosted: false,
-                };
+                let judged = Judged::new(client);
                 self.judged.insert(t.key, judged);
             }
             _ => {}
@@ -186,6 +178,11 @@ impl IpcFinder {
         };
         if link.server_from.is_some_and(|p| p < j.client.priority) {
             *self.out.waits.entry(client.pid).or_default() += 1;
+        }
+        // a server that never ran below the client was raised at the send:
+        // the trace logs a priority only at the next state event
+        if j.first_run.is_some() && !j.ran_low {
+            return;
         }
         let longest = j.mediums.iter().max_by_key(|(k, m)| (m.0, **k));
         let (Some((key, &(_, priority, cpu))), Some((first_ns, last_ns)), Some(server_priority)) =
@@ -272,22 +269,10 @@ impl IpcFinder {
                 let Some(j) = self.judged.get_mut(client) else {
                     continue;
                 };
-                credit_wait(j, *client, server, server_now, p);
+                j.credit(*client, server, server_now, p);
             }
         }
     }
-}
-
-/// Credits slice `p` to `client`'s wait on `server` if it inverts it.
-fn credit_wait(j: &mut Judged, client: ThreadKey, server: ThreadKey, server_now: u32, p: &Slice) {
-    if p.key == client || p.key == server || !is_medium(server_now, p.priority, j.client_now) {
-        return;
-    }
-    j.server_first.get_or_insert(server_now);
-    let span = j.span.get_or_insert((p.start_ns, p.end_ns));
-    *span = (span.0.min(p.start_ns), span.1.max(p.end_ns));
-    let m = j.mediums.entry(p.key).or_insert((0, p.priority, p.cpu));
-    m.0 += p.end_ns - p.start_ns;
 }
 
 #[cfg(test)]
