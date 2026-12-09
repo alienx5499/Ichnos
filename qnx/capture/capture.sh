@@ -2,11 +2,13 @@
 # Captures fixtures/inversion-{bad,fixed,sem,ipc-bad,ipc-fixed}.kev:
 # builds ichnos-demo in the QNX container, builds a QEMU image that runs it
 # under tracelogger at boot, boots it on the host and pulls each trace off the
-# serial console as base64. Safe to re-run; everything generated goes in vm/.
+# serial console, gzipped and base64 encoded. Safe to re-run; everything
+# generated goes in vm/.
 #
 # With --runs N it instead runs bad and fixed N times each in one boot, writes
 # the traces to out/ (not committed) and prints the spread of the workload's
-# own summary numbers.
+# own summary numbers. A RUN_KINDS case named stock-<load> (net, disk, cpu or
+# mixed) leaves the demo out and records stock QNX tools under that load instead.
 set -euo pipefail
 
 HERE=$(cd "$(dirname "$0")" && pwd)
@@ -68,7 +70,38 @@ run_label() {
     esac
 }
 
+# True when every case is a stock load, so the image needs no demo.
+all_stock() {
+    local mode
+    for mode in "${MODES[@]}"; do [[ "$mode" == stock-* ]] || return 1; done
+    [ "$RUNS" -gt 0 ]
+}
+
+# Boot-script lines for tag $1's stock load: about 5 s of tools that ship in the
+# image, in the background so the caller's `wait` also covers them.
+stock_load() {
+    local load=${1%-[0-9]*}
+    load=${load#stock-}
+    local net='timeout 8 iperf3 -s -1 >/dev/null 2>&1 &
+sleep 1
+NET_PRIO timeout 6 iperf3 -c 127.0.0.1 -t 4 -P 2 >/dev/null 2>&1 &
+timeout 4 ping -f 127.0.0.1 >/dev/null 2>&1 &'
+    local disk='mkdir -p /tmp/stock
+timeout 5 sh -c "while :; do head -c 1048576 /dev/zero >/tmp/stock/a; cp /tmp/stock/a /tmp/stock/b; tar cf /tmp/stock/t.tar -C /tmp/stock a b; sync; rm -f /tmp/stock/*; done" &
+timeout 5 sh -c "while :; do find /system /data /proc/boot -type f >/dev/null 2>&1; done" &'
+    local cpu='for i in 1 2 3 4; do timeout 5 sh -c "while :; do head -c 262144 /dev/urandom | gzip -9 | gunzip | sort | sha1sum >/dev/null; done" & done'
+    case "$load" in
+        net) echo "${net//NET_PRIO /}" ;;
+        disk) echo "$disk" ;;
+        cpu) echo "$cpu" ;;
+        # Mixed runs the network client at priority 30, above every other load.
+        mixed) printf '%s\n%s\n%s\n' "${net//NET_PRIO/on -p 30}" "$disk" "$cpu" ;;
+        *) fail "unknown stock load $load" ;;
+    esac
+}
+
 build_workload() {
+    all_stock && return 0
     log "building ichnos-demo"
     in_qnx <<EOF
 set -e
@@ -79,24 +112,35 @@ EOF
 write_snippets() {
     log "writing image snippets"
     mkdir -p "$VM/local/snippets"
-    printf '[perms=0755] ichnos-demo=%s\n' "$(container_path "$WORKLOAD/build/ichnos-demo")" \
+    : >"$VM/local/snippets/data_files.custom"
+    all_stock || printf '[perms=0755] ichnos-demo=%s\n' "$(container_path "$WORKLOAD/build/ichnos-demo")" \
         >"$VM/local/snippets/data_files.custom"
     {
         echo 'echo "---> ichnos capture"'
         # Let boot-time services settle so both modes run on a quiet system.
         echo "sleep 10"
         for tag in $(tags); do
+            # A stock trace stays in RAM so the disk load neither fills nor feeds it.
+            kev=/tmp/$tag.kev
+            [[ "$tag" != stock-* ]] || kev=/dev/shmem/$tag.kev
             # Wide mode (-w) keeps event arguments such as thread priorities. -n 0
             # lifts the buffer cap and -s 8 outlasts the run, so the end marker is in.
             # The committed bad, fixed and sem fixtures predate -n 0 (tracelogger -w -s 6).
-            echo "tracelogger -w -n 0 -s 8 -f /tmp/$tag.kev &"
+            echo "tracelogger -w -n 0 -s 8 -f $kev &"
             echo "sleep 1"
-            echo "/data/ichnos-demo $(demo_args "$tag")"
-            echo "wait"
+            if [[ "$tag" == stock-* ]]; then
+                stock_load "$tag"
+                echo "wait"
+                echo "rm -rf /tmp/stock"
+            else
+                echo "/data/ichnos-demo $(demo_args "$tag")"
+                echo "wait"
+            fi
             echo "echo ===ICHNOS-KEV-BEGIN-$tag==="
-            echo "base64 /tmp/$tag.kev"
+            # gzip cuts the serial transfer, the slowest step on busy traces.
+            echo "gzip -c $kev | base64"
             echo "echo ===ICHNOS-KEV-END-$tag==="
-            echo "rm /tmp/$tag.kev"
+            echo "rm $kev"
         done
         echo 'echo ===ICHNOS-DONE==='
     } >"$VM/local/snippets/post_start.custom"
@@ -140,7 +184,7 @@ extract_trace() {
     local tag=$1 dest=$2
     tr -d '\r' <"$CONSOLE" \
         | sed -n "/^===ICHNOS-KEV-BEGIN-$tag===\$/,/^===ICHNOS-KEV-END-$tag===\$/p" \
-        | sed '1d;$d' | base64 --decode >"$dest.tmp"
+        | sed '1d;$d' | base64 --decode | gunzip >"$dest.tmp"
     [ -s "$dest.tmp" ] || fail "no trace for $tag in $CONSOLE"
     mv "$dest.tmp" "$dest"
 }
@@ -154,6 +198,10 @@ verify_trace() {
 set -e
 out=\$(traceprinter -f '$kev')
 lines=\$(printf '%s\n' "\$out" | wc -l)
+case '$2' in stock-*)
+    echo "    $(basename "$1"): \$lines traceprinter lines"
+    [ "\$lines" -gt 100 ]; exit ;;
+esac
 starts=\$(printf '%s\n' "\$out" | grep -c 'ichnos-demo $label period_us' || true)
 ends=\$(printf '%s\n' "\$out" | grep -c 'ichnos-demo $label loops=' || true)
 echo "    $(basename "$1"): \$lines traceprinter lines, run start markers=\$starts, run end markers=\$ends"
@@ -198,8 +246,11 @@ main() {
         "") ;;
         *) fail "usage: capture.sh [--runs N]" ;;
     esac
-    # Each bad + fixed pair takes about 10 s of workload plus the serial transfer.
-    BOOT_TIMEOUT=${BOOT_TIMEOUT:-$((600 + RUNS * 120))}
+    # Each bad + fixed pair takes about 10 s of workload plus the serial transfer;
+    # a stock run pulls tens of MB over the console and took about 3 min on QEMU.
+    local per_run=120
+    ! all_stock || per_run=300
+    BOOT_TIMEOUT=${BOOT_TIMEOUT:-$((600 + RUNS * per_run))}
     command -v qemu-system-aarch64 >/dev/null || fail "qemu-system-aarch64 not found on the host"
     docker exec "$CONTAINER" true 2>/dev/null || fail "container $CONTAINER is not running"
     mkdir -p "$VM" "$FIXTURES"

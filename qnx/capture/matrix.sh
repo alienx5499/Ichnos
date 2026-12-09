@@ -5,6 +5,8 @@
 #
 #   ./matrix.sh                      # 77 runs x 5 cases x 2 CPU counts = 770
 #   RUNS=2 CPUS=2 ./matrix.sh        # smoke test
+#   CASES="stock-net stock-disk stock-cpu stock-mixed" RUNS=13 BATCH=13 \
+#     RESULTS=out/stock ./matrix.sh  # stock QNX tools under load, no demo
 set -euo pipefail
 
 HERE=$(cd "$(dirname "$0")" && pwd)
