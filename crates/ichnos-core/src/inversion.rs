@@ -43,6 +43,7 @@ pub use crate::timeline::ThreadPrio;
 use crate::timeline::{ThreadKey, Timeline, Transition};
 use ichnos_kev::ThreadState;
 use serde::{Deserialize, Serialize};
+use std::hash::Hash;
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Inversion {
@@ -95,6 +96,8 @@ pub struct InversionFinder {
     episodes: FastMap<ThreadKey, Episode>,
     /// The waiters of the open episodes, by owner.
     by_owner: FastMap<ThreadKey, Vec<ThreadKey>>,
+    /// The waiters of the open episodes, by waiter pid and mutex.
+    by_mutex: FastMap<(u32, u64), Vec<ThreadKey>>,
     /// The CPUs each thread has run on so far.
     cpus: FastMap<ThreadKey, CpuSet>,
     /// Reused per event: the priority running on each CPU, and what each
@@ -125,11 +128,14 @@ impl InversionFinder {
             // that timed out looks the same, needs the lock call's exit value
             let woke = matches!(t.to, ThreadState::Ready | ThreadState::Running);
             if let Some(sync_p) = wait.sync_p.filter(|_| woke) {
-                let same = |e: &Episode| e.sync_p == sync_p && e.waiter.pid == t.key.pid;
-                for e in self.episodes.values_mut().filter(|e| same(e)) {
-                    unindex(&mut self.by_owner, e.owner, e.waiter.key());
+                let same = self.by_mutex.get(&(t.key.pid, sync_p));
+                for waiter in same.into_iter().flatten() {
+                    let Some(e) = self.episodes.get_mut(waiter) else {
+                        continue;
+                    };
+                    unindex(&mut self.by_owner, e.owner, *waiter);
                     e.hand_off(t.key, timeline);
-                    self.by_owner.entry(t.key).or_default().push(e.waiter.key());
+                    self.by_owner.entry(t.key).or_default().push(*waiter);
                 }
             }
         }
@@ -144,6 +150,10 @@ impl InversionFinder {
                 self.remove_episode(wait.waiter);
                 self.by_owner
                     .entry(episode.owner)
+                    .or_default()
+                    .push(wait.waiter);
+                self.by_mutex
+                    .entry((wait.waiter.pid, episode.sync_p))
                     .or_default()
                     .push(wait.waiter);
                 self.episodes.insert(wait.waiter, episode);
@@ -187,6 +197,7 @@ impl InversionFinder {
     fn remove_episode(&mut self, waiter: ThreadKey) -> Option<Episode> {
         let episode = self.episodes.remove(&waiter)?;
         unindex(&mut self.by_owner, episode.owner, waiter);
+        unindex(&mut self.by_mutex, (waiter.pid, episode.sync_p), waiter);
         Some(episode)
     }
 
@@ -217,10 +228,12 @@ impl InversionFinder {
             self.runs.cut(now_ns);
             return;
         }
-        for p in self.runs.cut(now_ns) {
-            // `episodes` is unchanged since `owners` was built, so its
-            // iteration order still pairs each episode with its owner
-            for (e, owner) in self.episodes.values_mut().zip(&self.owners) {
+        let slices = self.runs.cut(now_ns);
+        // `episodes` is unchanged since `owners` was built, so its order still pairs
+        // each episode with its owner; only a kept-off owner lets a slice invert
+        let pairs = self.episodes.values_mut().zip(&self.owners);
+        for (e, owner) in pairs.filter(|(_, o)| o.is_kept_off()) {
+            for p in slices {
                 if e.inverted_by(p.key, p.priority, owner) {
                     e.credit(p.key, p.priority, p.cpu, (p.start_ns, p.end_ns), owner);
                 }
@@ -255,12 +268,12 @@ impl InversionFinder {
     }
 }
 
-/// Drops `waiter` from `owner`'s waiters.
-fn unindex(by_owner: &mut FastMap<ThreadKey, Vec<ThreadKey>>, owner: ThreadKey, waiter: ThreadKey) {
-    if let Some(waiters) = by_owner.get_mut(&owner) {
+/// Drops `waiter` from the waiters under `key`.
+fn unindex<K: Hash + Eq>(index: &mut FastMap<K, Vec<ThreadKey>>, key: K, waiter: ThreadKey) {
+    if let Some(waiters) = index.get_mut(&key) {
         waiters.retain(|w| *w != waiter);
         if waiters.is_empty() {
-            by_owner.remove(&owner);
+            index.remove(&key);
         }
     }
 }
@@ -281,3 +294,7 @@ fn chain_end<'a>(episodes: &'a FastMap<ThreadKey, Episode>, mut e: &'a Episode) 
     }
     e
 }
+
+#[cfg(test)]
+#[path = "inversion_tests.rs"]
+mod tests;

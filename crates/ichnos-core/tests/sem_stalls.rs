@@ -183,3 +183,17 @@ fn single_holder_priority_update_keeps_holder_and_higher_ready_threads_are_ignor
     assert_eq!(found.len(), 1, "{found:?}");
     assert_eq!(found[0].likely_holder, Some(prio(2, 12)));
 }
+
+#[test]
+fn runner_stalls_only_the_waiters_above_it() {
+    // tid 5 (prio 40) also waits on the semaphore; the runner at 30 ties tid 4
+    let mut ev = waiting_high();
+    ev.extend([
+        thread(110, 1, PID, 5, Running, 40),
+        thread(115, 1, PID, 5, Sem, 40),
+    ]);
+    ev.extend(with_runner(PID, 3, 30, 0).split_off(5));
+    let found = stalls(ev, 0);
+    let waiters: Vec<_> = found.iter().map(|s| (s.waiter, s.medium)).collect();
+    assert_eq!(waiters, [(prio(5, 40), prio(3, 30))], "{found:?}");
+}

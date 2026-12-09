@@ -72,8 +72,12 @@ pub struct ThreadInfo {
 impl ThreadInfo {
     /// False once the trace showed the thread dead or destroyed.
     fn is_live(&self) -> bool {
-        !matches!(self.state, ThreadState::Dead | ThreadState::Destroy)
+        is_live(self.state)
     }
+}
+
+fn is_live(state: ThreadState) -> bool {
+    !matches!(state, ThreadState::Dead | ThreadState::Destroy)
 }
 
 /// One thread state event, after it was applied.
@@ -91,6 +95,12 @@ pub struct Transition {
 #[derive(Debug, Default, Clone)]
 pub struct Timeline {
     threads: FastMap<ThreadKey, ThreadInfo>,
+    /// Every thread seen, by pid, in tid order.
+    by_pid: FastMap<u32, Vec<ThreadKey>>,
+    /// How many live threads each pid has, for the pids with any.
+    live: FastMap<u32, u32>,
+    /// A live pid for each pid index (the low 12 bits) with one.
+    pid_index: FastMap<u32, u32>,
     running: Vec<Option<ThreadKey>>,
     process_names: HashMap<u32, String>,
 }
@@ -138,6 +148,9 @@ impl Timeline {
             info.cpu = Some(event.cpu);
         }
         self.set_running(key, t.state, event.cpu);
+        if from.is_some_and(is_live) != is_live(t.state) {
+            self.count_live(t.pid, is_live(t.state));
+        }
         Transition {
             key,
             cpu: event.cpu,
@@ -157,16 +170,21 @@ impl Timeline {
     ) -> (Option<ThreadState>, &mut ThreadInfo) {
         match self.threads.entry(key) {
             Entry::Occupied(e) => (Some(e.get().state), e.into_mut()),
-            Entry::Vacant(e) => (
-                None,
-                e.insert(ThreadInfo {
-                    state,
-                    priority: None,
-                    policy: None,
-                    cpu: None,
-                    name: None,
-                }),
-            ),
+            Entry::Vacant(e) => {
+                let tids = self.by_pid.entry(key.pid).or_default();
+                let at = tids.partition_point(|k| *k < key);
+                tids.insert(at, key);
+                (
+                    None,
+                    e.insert(ThreadInfo {
+                        state,
+                        priority: None,
+                        policy: None,
+                        cpu: None,
+                        name: None,
+                    }),
+                )
+            }
         }
     }
 
@@ -181,6 +199,32 @@ impl Timeline {
                 self.running.resize(cpu + 1, None);
             }
             self.running[cpu] = Some(key);
+        }
+    }
+
+    /// Counts a thread of `pid` coming alive or dying, and keeps the pid
+    /// index naming a live pid while one has the index.
+    fn count_live(&mut self, pid: u32, alive: bool) {
+        let index = pid & 0xfff;
+        if alive {
+            *self.live.entry(pid).or_default() += 1;
+            self.pid_index.entry(index).or_insert(pid);
+            return;
+        }
+        let Entry::Occupied(mut count) = self.live.entry(pid) else {
+            return;
+        };
+        *count.get_mut() -= 1;
+        if *count.get() > 0 {
+            return;
+        }
+        count.remove();
+        if self.pid_index.get(&index) == Some(&pid) {
+            // another live pid may share the index; scanned once per process end
+            match self.live.keys().find(|p| *p & 0xfff == index) {
+                Some(&other) => self.pid_index.insert(index, other),
+                None => self.pid_index.remove(&index),
+            };
         }
     }
 
@@ -203,22 +247,15 @@ impl Timeline {
 
     /// The threads of `pid` the trace has not yet shown dead or destroyed, in tid order.
     pub fn live_threads(&self, pid: u32) -> Vec<ThreadKey> {
-        let mut keys: Vec<ThreadKey> = self
-            .threads
-            .iter()
-            .filter(|(k, t)| k.pid == pid && t.is_live())
-            .map(|(k, _)| *k)
-            .collect();
-        keys.sort();
-        keys
+        let tids = self.by_pid.get(&pid).into_iter().flatten();
+        tids.filter(|k| self.threads.get(k).is_some_and(ThreadInfo::is_live))
+            .copied()
+            .collect()
     }
 
     /// A pid whose low 12 bits are `index` and that has a live thread.
     pub fn live_pid_with_index(&self, index: u32) -> Option<u32> {
-        self.threads
-            .iter()
-            .find(|(k, t)| k.pid & 0xfff == index && t.is_live())
-            .map(|(k, _)| k.pid)
+        self.pid_index.get(&index).copied()
     }
 
     pub fn process_name(&self, pid: u32) -> Option<&str> {
@@ -232,21 +269,5 @@ impl Timeline {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn key_and_priority_round_trip() {
-        let key = ThreadKey { pid: 7, tid: 3 };
-        let t = key.at(20);
-        assert_eq!(
-            t,
-            ThreadPrio {
-                pid: 7,
-                tid: 3,
-                priority: 20
-            }
-        );
-        assert_eq!(t.key(), key);
-    }
-}
+#[path = "timeline_tests.rs"]
+mod tests;

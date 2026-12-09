@@ -34,6 +34,8 @@ use crate::timeline::{ThreadKey, ThreadPrio, Transition};
 use ichnos_kev::ThreadState;
 use ready::{Holders, ReadySet};
 use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
+use std::ops::Bound;
 
 #[path = "sem_ready.rs"]
 mod ready;
@@ -70,9 +72,42 @@ struct SemWait {
 /// One process's open semaphore waits.
 #[derive(Debug, Default)]
 struct ProcessWaits {
-    by_waiter: FastMap<ThreadKey, SemWait>,
-    /// The highest waiter priority among them: no slice at or above it stalls.
-    max_priority: u32,
+    /// By waiter priority, then waiter: a slice stalls the waits above it.
+    by_priority: BTreeMap<(u32, ThreadKey), SemWait>,
+    /// Each waiter's priority, the first half of its key.
+    priority: FastMap<ThreadKey, u32>,
+}
+
+impl ProcessWaits {
+    /// The highest waiter priority: no slice at or above it stalls.
+    fn max_priority(&self) -> u32 {
+        self.by_priority
+            .last_key_value()
+            .map_or(0, |((p, _), _)| *p)
+    }
+
+    fn insert(&mut self, open: SemWait) {
+        let waiter = open.wait.waiter;
+        self.remove(waiter);
+        self.priority.insert(waiter, open.waiter_priority);
+        self.by_priority
+            .insert((open.waiter_priority, waiter), open);
+    }
+
+    fn remove(&mut self, waiter: ThreadKey) -> Option<SemWait> {
+        let priority = self.priority.remove(&waiter)?;
+        self.by_priority.remove(&(priority, waiter))
+    }
+
+    /// The waits whose waiter is above `priority`.
+    fn above(&mut self, priority: u32) -> impl Iterator<Item = &mut SemWait> {
+        let last = ThreadKey {
+            pid: u32::MAX,
+            tid: u32::MAX,
+        };
+        let from = (Bound::Excluded((priority, last)), Bound::Unbounded);
+        self.by_priority.range_mut(from).map(|(_, w)| w)
+    }
 }
 
 /// A lower thread's stalling run time within one wait.
@@ -129,9 +164,7 @@ impl SemStallFinder {
                 span: None,
                 mediums: FastMap::default(),
             };
-            let waits = self.open.entry(wait.waiter.pid).or_default();
-            waits.max_priority = waits.max_priority.max(priority);
-            waits.by_waiter.insert(wait.waiter, open);
+            self.open.entry(wait.waiter.pid).or_default().insert(open);
         }
     }
 
@@ -141,7 +174,7 @@ impl SemStallFinder {
         let mut waiters: Vec<ThreadKey> = self
             .open
             .values()
-            .flat_map(|w| w.by_waiter.keys().copied())
+            .flat_map(|w| w.priority.keys().copied())
             .collect();
         waiters.sort();
         for waiter in waiters {
@@ -156,13 +189,9 @@ impl SemStallFinder {
         let Some(waits) = self.open.get_mut(&waiter.pid) else {
             return;
         };
-        let Some(open) = waits.by_waiter.remove(&waiter) else {
+        let Some(open) = waits.remove(waiter) else {
             return;
         };
-        if open.waiter_priority == waits.max_priority {
-            let rest = waits.by_waiter.values().map(|w| w.waiter_priority);
-            waits.max_priority = rest.max().unwrap_or(0);
-        }
         let Some((first_ns, last_ns)) = open.span else {
             return;
         };
@@ -197,21 +226,19 @@ impl SemStallFinder {
             let Some(min_ready) = ready.min_priority() else {
                 continue;
             };
+            let max_priority = waits.max_priority();
             // the slices on this process's CPUs with a lower Ready thread of it
             let stalling = slices
                 .iter()
                 .filter(|s| cpus & cpu_bit(s.cpu) != 0 && s.priority > min_ready)
-                .filter(|s| s.priority < waits.max_priority);
+                .filter(|s| s.priority < max_priority);
             // each wait sees the slices in CPU order; waits are independent
             for s in stalling {
                 // who is Ready below `s` is the same for every wait it stalls
                 let mut holders = None;
-                for open in waits.by_waiter.values_mut() {
-                    if s.priority < open.waiter_priority {
-                        let seen =
-                            *holders.get_or_insert_with(|| Holders::below(ready, s.priority));
-                        open.stall(s, seen, now_ns);
-                    }
+                for open in waits.above(s.priority) {
+                    let seen = *holders.get_or_insert_with(|| Holders::below(ready, s.priority));
+                    open.stall(s, seen, now_ns);
                 }
             }
         }
