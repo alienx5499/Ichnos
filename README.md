@@ -24,13 +24,9 @@ Built for the QNX Global Hackathon 2026.
 - **Live playground:** https://ichnos.0xprabal.com
 - **Codelab:** https://ichnos.0xprabal.com/codelab/ (intermediate, 12 steps, about 87 min; steps 5 to 9 need no QNX install)
 - **Blog:** https://www.0xprabal.com/blogs/ichnos-finding-priority-inversions-in-qnx-traces
-<!-- VIDEO-PLACEHOLDER: fill VIDEO_URL, then delete this comment's first and last lines
-- **Video:** VIDEO_URL
--->
+- **Video:** https://youtu.be/jRoj8En-2Fs
 
-<!-- VIDEO-PLACEHOLDER: fill VIDEO_EMBED_URL, then delete this comment's first and last lines
-VIDEO_EMBED_URL
--->
+https://github.com/user-attachments/assets/2826b623-727f-4c41-9c31-8c580e79a229
 
 The playground runs in your browser; nothing is uploaded. The `ichnos` command runs on macOS, Linux or Windows and needs no QNX installation.
 
@@ -47,9 +43,7 @@ The playground runs in your browser; nothing is uploaded. The `ichnos` command r
 
 ## For judges: 5-minute path
 
-<!-- VIDEO-PLACEHOLDER: fill each MM:SS and VIDEO_URL, then delete this comment's first and last lines
-Video: [MM:SS](VIDEO_URL) the inversion in the terminal viewer · [MM:SS](VIDEO_URL) bad against fixed · [MM:SS](VIDEO_URL) the gate fails the build · [MM:SS](VIDEO_URL) the same bug through message passing · [MM:SS](VIDEO_URL) the playground.
--->
+Video: [0:49](https://youtu.be/jRoj8En-2Fs?t=49) the inversion in the terminal viewer · [1:05](https://youtu.be/jRoj8En-2Fs?t=65) the same bug through message passing · [1:19](https://youtu.be/jRoj8En-2Fs?t=79) bad against fixed · [2:10](https://youtu.be/jRoj8En-2Fs?t=130) the gate fails the build · [2:24](https://youtu.be/jRoj8En-2Fs?t=144) Perfetto and the playground.
 
 The playground needs nothing installed. It runs the same reader and analysis as `ichnos report`, compiled to WebAssembly.
 
