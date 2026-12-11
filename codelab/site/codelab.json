@@ -3,7 +3,7 @@
   "format": "html",
   "prefix": "https://storage.googleapis.com",
   "mainga": "UA-49880327-14",
-  "updated": "2026-12-09T23:59:17+05:30",
+  "updated": "2026-12-11T19:51:40+05:30",
   "id": "ichnos-priority-inversion",
   "duration": 87,
   "title": "Find a priority inversion on QNX with tracelogger and ichnos",

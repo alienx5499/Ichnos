@@ -40,7 +40,8 @@
                   feedback-link="https://github.com/alienx5499/Ichnos/issues">
     
       <google-codelab-step label="Welcome" duration="3">
-        <p>In this codelab you run a small QNX program that causes a priority inversion on purpose and record it with <code>tracelogger</code>. You then find the inversion twice. First you read the raw trace with <code>traceprinter</code>. Then you run <code>ichnos</code>, a host tool I wrote, which names the mutex, the owner, the waiter and the medium-priority thread that ran.</p>
+        <p>I tested <code>ichnos</code> on 877 real QNX 8.0 captures in QEMU: 770 demo runs (462 of 462 broken caught, 0 false alarms in 308 fixed) plus 107 stock QNX traces under network, disk and CPU load (0 flagged). Testing on stock software also found and fixed 3 real bugs in <code>ichnos</code>.</p>
+<p>In this codelab you run a small QNX program that causes a priority inversion on purpose and record it with <code>tracelogger</code>. You then find the inversion twice. First you read the raw trace with <code>traceprinter</code>. Then you run <code>ichnos</code>, a host tool I wrote, which names the mutex, the owner, the waiter and the medium-priority thread that ran.</p>
 <p>After that you fix the program with priority inheritance and check the fix in a second trace. Two optional steps go further: step 8 repeats the exercise for an inversion through QNX message passing, and step 9 adds a CI gate that fails the build if an inversion comes back.</p>
 <p>The whole codelab takes about 87 minutes. Steps 8 and 9 take 20 of those, so without them it is about 67 minutes.</p>
 <h2 is-upgraded>What priority inversion is</h2>
@@ -48,20 +49,19 @@
 <p>Three threads share one CPU. A low-priority thread takes a mutex. A high-priority thread wakes up and needs the same mutex, so it blocks and waits for the low thread to release it. Before the low thread can finish, a medium-priority thread becomes ready. It does not need the mutex, but it outranks the low thread, so it runs. Now the high thread is waiting on the medium thread, which it should always beat. That is a priority inversion, and it lasts as long as the medium thread keeps the CPU.</p>
 <h2 class="checklist" is-upgraded>What you&#39;ll learn</h2>
 <ul class="checklist">
-<li>How the demo program sets up the inversion with native QNX calls.</li>
-<li>How to record a wide-mode trace with <code>tracelogger -w</code> on a QEMU target.</li>
-<li>How to spot the inversion in <code>traceprinter</code> output.</li>
-<li>How to let <code>ichnos</code> find and measure every inversion in the trace.</li>
-<li>How <code>PTHREAD_PRIO_INHERIT</code> fixes it, and what the boost looks like in the trace.</li>
-<li>Optional: how the same inversion happens through QNX message passing, and how a channel without <code>_NTO_CHF_FIXED_PRIORITY</code> fixes it.</li>
-<li>Optional: how to gate CI with <code>ichnos baseline</code> and <code>ichnos gate</code>.</li>
+<li>How the demo program sets up a priority inversion and how to record it with <code>tracelogger -w</code> on QEMU.</li>
+<li>How to spot the inversion by hand in <code>traceprinter</code> output.</li>
+<li>How to let <code>ichnos</code> find, measure and list every inversion in a <code>.kev</code> trace.</li>
+<li>How <code>PTHREAD_PRIO_INHERIT</code> fixes mutex inversion, and what the priority boost looks like in the trace.</li>
+<li>Optional: how message passing on a <code>_NTO_CHF_FIXED_PRIORITY</code> channel causes the same inversion, and how to gate CI with <code>ichnos baseline</code> and <code>ichnos gate</code>.</li>
 </ul>
 <h2 is-upgraded>What you&#39;ll need</h2>
 <ul>
-<li>A stable Rust toolchain and a clone of the ichnos repository. Steps 5 to 9 use the five demo traces committed in <code>fixtures/</code>, so you can do them without any QNX installation.</li>
-<li>For steps 2 to 4 only: QNX SDP 8.0, Docker, and <code>qemu-system-aarch64</code> on your host. A free non-commercial licence is available from myQNX, and QNX&#39;s codelab <a href="https://qnx.github.io/codelabs/get-non-commercial-qnx-license/" target="_blank">How to get a Free Non-commercial QNX License</a> walks you through it.</li>
+<li><strong>No-install path (steps 5 to 9 in your browser):</strong> open the <a href="https://ichnos.0xprabal.com" target="_blank">ichnos playground</a>. It runs the same reader and analysis compiled to WebAssembly in your browser, with the five demo captures ready to click.</li>
+<li><strong>Local CLI path (steps 5 to 9):</strong> a stable Rust toolchain (or a prebuilt binary from <a href="https://github.com/alienx5499/Ichnos/releases" target="_blank">Releases</a>) and a clone of the repository. Steps 5 to 9 use the five captures committed in <code>fixtures/</code>, so they need no QNX installation.</li>
+<li><strong>Full capture path (steps 2 to 4):</strong> QNX SDP 8.0 (a free non-commercial licence is available from myQNX; see <a href="https://qnx.github.io/codelabs/get-non-commercial-qnx-license/" target="_blank">How to get a Free Non-commercial QNX License</a>), Docker, and <code>qemu-system-aarch64</code> on your host.</li>
 </ul>
-<aside class="special"><p>If you only want to see the analysis, skip to step 5. The committed fixtures are real captures from the setup in steps 2 to 4.</p>
+<aside class="special"><p>If you only want to see the analysis, skip to step 5 or open the <a href="https://ichnos.0xprabal.com" target="_blank">playground</a>. The committed fixtures are real captures from the setup in steps 2 to 4.</p>
 </aside>
 
 
@@ -311,7 +311,14 @@ TRACE_TRACELOGGER_ARGS:: tracelogger -w -s 6 -f /tmp/bad.kev
 <p>The file has about 40,000 lines. To find inversions by hand, look for the high thread entering the <code>THMUTEX</code> state (blocked on a mutex). The demo runs as pid 569362 in this trace, and the high thread is tid 4:</p>
 <pre><code language="language-sh" class="language-sh">grep -n &#39;THMUTEX.*pid:569362 tid:4&#39; fixtures/inversion-bad.traceprinter.txt
 </code></pre>
-<p>Here is the first hit with the events just before and after it:</p>
+<p>You should see output similar to the following (trimmed to the first five hits):</p>
+<pre><code language="language-text" class="language-text">15353:t:0x300780ed CPU:00 THREAD          :THMUTEX            pid:569362 tid:4 priority:30 policy:1
+16504:t:0x30aa0b47 CPU:00 THREAD          :THMUTEX            pid:569362 tid:4 priority:30 policy:1
+16968:t:0x30e2ca22 CPU:00 THREAD          :THMUTEX            pid:569362 tid:4 priority:30 policy:1
+17186:t:0x30f5c34f CPU:00 THREAD          :THMUTEX            pid:569362 tid:4 priority:30 policy:1
+17474:t:0x31113c83 CPU:00 THREAD          :THMUTEX            pid:569362 tid:4 priority:30 policy:1
+</code></pre>
+<p>Here is the first hit (line 15353) with the events just before and after it:</p>
 <pre><code language="language-text" class="language-text">t:0x30077729 CPU:00 THREAD          :THRUNNING          pid:569362 tid:4 priority:30 policy:1
 t:0x3007795b CPU:00 COMM            :REC_PULSE          scoid:0x00010001 pid:569362
 ...
@@ -807,20 +814,20 @@ rm -rf qnx/capture/vm qnx/capture/out
       </google-codelab-step>
     
       <google-codelab-step label="Summary and next steps" duration="1">
-        <h2 class="checklist" is-upgraded>What we&#39;ve covered</h2>
-<ul class="checklist">
-<li>You built a QNX program that causes a priority inversion with a <code>PTHREAD_PRIO_NONE</code> mutex.</li>
-<li>You recorded it on a QEMU aarch64 target with <code>tracelogger -w</code>.</li>
+        <h2 is-upgraded>What you achieved</h2>
+<ul>
+<li>You built and ran a QNX program that triggers a priority inversion with a <code>PTHREAD_PRIO_NONE</code> mutex and recorded it on a QEMU aarch64 target with <code>tracelogger -w</code>.</li>
 <li>You found the high thread blocked in <code>THMUTEX</code> while the medium thread ran, first in <code>traceprinter</code> output and then with <code>ichnos report</code> and <code>ichnos inversions</code>.</li>
-<li>You fixed it with <code>PTHREAD_PRIO_INHERIT</code> and saw 0 inversions and 40 owner boosts from priority 10 to 30.</li>
-<li>If you did step 8, you found 74 message-passing inversions caused by a <code>_NTO_CHF_FIXED_PRIORITY</code> channel and saw them disappear with a default channel.</li>
-<li>If you did step 9, you gated CI with <code>ichnos baseline</code> and <code>ichnos gate --fail-on-inversion --junit</code>.</li>
+<li>You reproduced 16 mutex priority inversions (worst 25.01 ms) and 16 deadline misses in <code>fixtures/inversion-bad.kev</code>, then verified the <code>PTHREAD_PRIO_INHERIT</code> fix in <code>fixtures/inversion-fixed.kev</code>: 0 inversions, 40 owner boosts from priority 10 to 30, and 0 deadline misses.</li>
+<li>If you did step 8, you reproduced 74 message-passing inversions (worst 25.05 ms) and 72 deadline misses on a <code>_NTO_CHF_FIXED_PRIORITY</code> channel, and saw them drop to 0 inversions, 1 boost and 0 misses on a default channel.</li>
+<li>If you did step 9, you gated CI with <code>ichnos baseline</code> and <code>ichnos gate --fail-on-inversion --junit</code>, seeing the bad trace fail 9 of 10 checks and the fixed trace pass.</li>
 </ul>
 <h2 is-upgraded>Next steps</h2>
 <ul>
-<li>Record your own application with <code>tracelogger -w</code> and run <code>ichnos report --all</code> on it.</li>
-<li>Add <code>TraceEvent()</code> markers around your control loop so ichnos can report wake latency, response time and deadline misses for it.</li>
-<li>Record several runs with <code>qnx/capture/capture.sh --runs 20</code> and pass them all to <code>ichnos baseline</code> for a steadier baseline.</li>
+<li><strong>Try your own traces in the playground:</strong> open <a href="https://ichnos.0xprabal.com" target="_blank">ichnos.0xprabal.com</a> and drop any <code>tracelogger -w</code> <code>.kev</code> file on the page. Everything runs locally in WebAssembly with nothing uploaded.</li>
+<li><strong>Gate your CI pipeline:</strong> commit a <code>baseline.json</code> built from known-good runs (<code>qnx/capture/capture.sh --runs 20</code>) and run <code>ichnos gate --fail-on-inversion --junit</code> or use the repository&#39;s GitHub Action (<code>docs/github-action.md</code>).</li>
+<li><strong>Query traces over MCP:</strong> connect your AI assistant to <code>ichnos mcp</code> (<code>docs/mcp.md</code>) to inspect inversions, boosts and loop latencies directly from <code>.kev</code> files.</li>
+<li><strong>Instrument your own control loop:</strong> add <code>TraceEvent()</code> markers around your periodic loop so <code>ichnos</code> reports wake latency, response time and deadline misses alongside inversions.</li>
 </ul>
 <h2 is-upgraded>Further reading</h2>
 <p>From the QNX SDP 8.0 documentation:</p>
