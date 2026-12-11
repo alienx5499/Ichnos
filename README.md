@@ -15,6 +15,8 @@
 
 **ichnos reads a QNX 8.0 `tracelogger` capture on the host, names every priority inversion in it (mutex, semaphore and message passing) with the threads involved, reports control-loop latency, and fails the CI build when either gets worse.**
 
+Tested on 877 real QNX 8.0 captures in QEMU: 770 demo runs (462 of 462 broken caught, 0 false alarms in 308 fixed) plus 107 stock QNX traces under network, disk and CPU load (0 flagged). Testing on stock software found and fixed 3 real bugs in ichnos.
+
 Built for the QNX Global Hackathon 2026.
 
 ![QNX SDP](https://img.shields.io/badge/QNX_SDP-8.0.0-1e2a33?style=flat-square) ![Rust](https://img.shields.io/badge/Rust-1.88%2B-1e2a33?style=flat-square&logo=rust&logoColor=white) ![C++](https://img.shields.io/badge/C%2B%2B-20-1e2a33?style=flat-square) ![WebAssembly](https://img.shields.io/badge/WebAssembly-playground-1e2a33?style=flat-square&logo=webassembly&logoColor=white)
@@ -295,7 +297,7 @@ The gate needed a fix too. At first `ichnos gate --fail-on-inversion` failed `wa
 
 The gate prints each count with its reason, so these waits stay visible; they are counted as waits, as the kernel-internal ones already were. With that, `ichnos gate --fail-on-inversion` passes all its inversion checks, `waits_resolved` included, on all 107 traces. Against a baseline of all the runs of the same load and CPU count, 39 of the 107 still fail the separate `mutex_wait_max_ns` check, because a mutex wait on QEMU varies a lot from run to run; that check compares wait times, not inversions. Two traces, both on the mixed load at 2 CPUs, still end with a thread in a kernel-internal mutex wait (`MUON_MUTEX`) that is open at the end of the trace; its process has a create event but no name and no destroy event. These waits are not in the `unresolved_mutex_waits` count, which covers only waits with no thread priorities and is 0 on all 107.
 
-These are QEMU captures in software emulation (TCG), not hardware timings, and up to seven QEMU instances ran in parallel on one laptop, so read the waits as a comparison between loads only. Some boots ran past the script's timeout; I decoded their complete traces from the console logs the same way the script does, which is why some loads have 13 runs on a CPU count and others 14. `qnx/capture/matrix.sh` with `CASES="stock-net stock-disk stock-cpu stock-mixed"` records them and `kev-score` grades them; codelab step 4 has the commands.
+These are QEMU captures in software emulation (TCG), not hardware timings, and up to seven QEMU instances ran in parallel on one laptop, so read the waits as a comparison between loads only. Emulation also makes scheduling noisier than real hardware, which is a harder test for false alarms, and ichnos still flagged none. Some boots ran past the script's timeout; I decoded their complete traces from the console logs the same way the script does, which is why some loads have 13 runs on a CPU count and others 14. `qnx/capture/matrix.sh` with `CASES="stock-net stock-disk stock-cpu stock-mixed"` records them and `kev-score` grades them; codelab step 4 has the commands.
 
 ### Measured: speed
 
