@@ -1,0 +1,497 @@
+{
+  "schema_version": 2,
+  "trace": {
+    "cpu_num": 2,
+    "cycles_per_sec": 62500000,
+    "sysname": "QNX",
+    "release": "8.0.0",
+    "machine": "QEMU_virt",
+    "nodename": "noname",
+    "events": 21628,
+    "start_ns": 11813834000,
+    "end_ns": 17815156992
+  },
+  "process": {
+    "pid": 569362,
+    "name": "data/ichnos-demo"
+  },
+  "run_start": "ichnos-demo mode=bad period_us=10000 deadline_us=5000",
+  "run_summary": "ichnos-demo mode=bad loops=300 misses=16 max_wake_us=16708 max_lock_wait_us=25057 max_response_us=25271",
+  "inversions": [
+    {
+      "sync_p": 132266298096,
+      "owner": {
+        "pid": 569362,
+        "tid": 2,
+        "priority": 10
+      },
+      "waiter": {
+        "pid": 569362,
+        "tid": 4,
+        "priority": 30
+      },
+      "medium": {
+        "pid": 569362,
+        "tid": 3,
+        "priority": 20
+      },
+      "start_ns": 12892770000,
+      "duration_ns": 20422000,
+      "cpu": 0,
+      "medium_ns": 20776992
+    },
+    {
+      "sync_p": 132266298096,
+      "owner": {
+        "pid": 569362,
+        "tid": 2,
+        "priority": 10
+      },
+      "waiter": {
+        "pid": 569362,
+        "tid": 4,
+        "priority": 30
+      },
+      "medium": {
+        "pid": 569362,
+        "tid": 3,
+        "priority": 20
+      },
+      "start_ns": 13063206992,
+      "duration_ns": 15256000,
+      "cpu": 0,
+      "medium_ns": 15228000
+    },
+    {
+      "sync_p": 132266298096,
+      "owner": {
+        "pid": 569362,
+        "tid": 2,
+        "priority": 10
+      },
+      "waiter": {
+        "pid": 569362,
+        "tid": 4,
+        "priority": 30
+      },
+      "medium": {
+        "pid": 569362,
+        "tid": 3,
+        "priority": 20
+      },
+      "start_ns": 13142602992,
+      "duration_ns": 20422000,
+      "cpu": 0,
+      "medium_ns": 20399008
+    },
+    {
+      "sync_p": 132266298096,
+      "owner": {
+        "pid": 569362,
+        "tid": 2,
+        "priority": 10
+      },
+      "waiter": {
+        "pid": 569362,
+        "tid": 4,
+        "priority": 30
+      },
+      "medium": {
+        "pid": 569362,
+        "tid": 3,
+        "priority": 20
+      },
+      "start_ns": 13181304992,
+      "duration_ns": 23458000,
+      "cpu": 0,
+      "medium_ns": 23412000
+    },
+    {
+      "sync_p": 132266298096,
+      "owner": {
+        "pid": 569362,
+        "tid": 2,
+        "priority": 10
+      },
+      "waiter": {
+        "pid": 569362,
+        "tid": 4,
+        "priority": 30
+      },
+      "medium": {
+        "pid": 569362,
+        "tid": 3,
+        "priority": 20
+      },
+      "start_ns": 13430994992,
+      "duration_ns": 23450000,
+      "cpu": 0,
+      "medium_ns": 23374000
+    },
+    {
+      "sync_p": 132266298096,
+      "owner": {
+        "pid": 569362,
+        "tid": 2,
+        "priority": 10
+      },
+      "waiter": {
+        "pid": 569362,
+        "tid": 4,
+        "priority": 30
+      },
+      "medium": {
+        "pid": 569362,
+        "tid": 3,
+        "priority": 20
+      },
+      "start_ns": 13640524000,
+      "duration_ns": 23416992,
+      "cpu": 0,
+      "medium_ns": 24706976
+    },
+    {
+      "sync_p": 132266298096,
+      "owner": {
+        "pid": 569362,
+        "tid": 2,
+        "priority": 10
+      },
+      "waiter": {
+        "pid": 569362,
+        "tid": 4,
+        "priority": 30
+      },
+      "medium": {
+        "pid": 569362,
+        "tid": 3,
+        "priority": 20
+      },
+      "start_ns": 13850732000,
+      "duration_ns": 25006992,
+      "cpu": 0,
+      "medium_ns": 25278992
+    },
+    {
+      "sync_p": 132266298096,
+      "owner": {
+        "pid": 569362,
+        "tid": 2,
+        "priority": 10
+      },
+      "waiter": {
+        "pid": 569362,
+        "tid": 4,
+        "priority": 30
+      },
+      "medium": {
+        "pid": 569362,
+        "tid": 3,
+        "priority": 20
+      },
+      "start_ns": 14061870992,
+      "duration_ns": 23472000,
+      "cpu": 0,
+      "medium_ns": 23714992
+    },
+    {
+      "sync_p": 132266298096,
+      "owner": {
+        "pid": 569362,
+        "tid": 2,
+        "priority": 10
+      },
+      "waiter": {
+        "pid": 569362,
+        "tid": 4,
+        "priority": 30
+      },
+      "medium": {
+        "pid": 569362,
+        "tid": 3,
+        "priority": 20
+      },
+      "start_ns": 14402964992,
+      "duration_ns": 18913008,
+      "cpu": 0,
+      "medium_ns": 18885008
+    },
+    {
+      "sync_p": 132266298096,
+      "owner": {
+        "pid": 569362,
+        "tid": 2,
+        "priority": 10
+      },
+      "waiter": {
+        "pid": 569362,
+        "tid": 4,
+        "priority": 30
+      },
+      "medium": {
+        "pid": 569362,
+        "tid": 3,
+        "priority": 20
+      },
+      "start_ns": 14690570000,
+      "duration_ns": 25008992,
+      "cpu": 0,
+      "medium_ns": 25251984
+    },
+    {
+      "sync_p": 132266298096,
+      "owner": {
+        "pid": 569362,
+        "tid": 2,
+        "priority": 10
+      },
+      "waiter": {
+        "pid": 569362,
+        "tid": 4,
+        "priority": 30
+      },
+      "medium": {
+        "pid": 569362,
+        "tid": 3,
+        "priority": 20
+      },
+      "start_ns": 14745812000,
+      "duration_ns": 11434992,
+      "cpu": 0,
+      "medium_ns": 11418000
+    },
+    {
+      "sync_p": 132266298096,
+      "owner": {
+        "pid": 569362,
+        "tid": 2,
+        "priority": 10
+      },
+      "waiter": {
+        "pid": 569362,
+        "tid": 4,
+        "priority": 30
+      },
+      "medium": {
+        "pid": 569362,
+        "tid": 3,
+        "priority": 20
+      },
+      "start_ns": 15204206000,
+      "duration_ns": 13130000,
+      "cpu": 0,
+      "medium_ns": 13098000
+    },
+    {
+      "sync_p": 132266298096,
+      "owner": {
+        "pid": 569362,
+        "tid": 2,
+        "priority": 10
+      },
+      "waiter": {
+        "pid": 569362,
+        "tid": 4,
+        "priority": 30
+      },
+      "medium": {
+        "pid": 569362,
+        "tid": 3,
+        "priority": 20
+      },
+      "start_ns": 15242748000,
+      "duration_ns": 15920992,
+      "cpu": 0,
+      "medium_ns": 16196992
+    },
+    {
+      "sync_p": 132266298096,
+      "owner": {
+        "pid": 569362,
+        "tid": 2,
+        "priority": 10
+      },
+      "waiter": {
+        "pid": 569362,
+        "tid": 4,
+        "priority": 30
+      },
+      "medium": {
+        "pid": 569362,
+        "tid": 3,
+        "priority": 20
+      },
+      "start_ns": 15453574992,
+      "duration_ns": 17384000,
+      "cpu": 0,
+      "medium_ns": 17621024
+    },
+    {
+      "sync_p": 132266298096,
+      "owner": {
+        "pid": 569362,
+        "tid": 2,
+        "priority": 10
+      },
+      "waiter": {
+        "pid": 569362,
+        "tid": 4,
+        "priority": 30
+      },
+      "medium": {
+        "pid": 569362,
+        "tid": 3,
+        "priority": 20
+      },
+      "start_ns": 15780860000,
+      "duration_ns": 25014000,
+      "cpu": 0,
+      "medium_ns": 25103984
+    },
+    {
+      "sync_p": 132266298096,
+      "owner": {
+        "pid": 569362,
+        "tid": 2,
+        "priority": 10
+      },
+      "waiter": {
+        "pid": 569362,
+        "tid": 4,
+        "priority": 30
+      },
+      "medium": {
+        "pid": 569362,
+        "tid": 3,
+        "priority": 20
+      },
+      "start_ns": 15833406992,
+      "duration_ns": 14685008,
+      "cpu": 0,
+      "medium_ns": 14658000
+    }
+  ],
+  "inversion_totals": {
+    "count": 16,
+    "total_ns": 316394976,
+    "max_ns": 25014000
+  },
+  "boosts": [],
+  "markers": {
+    "loops": 300,
+    "deadline_misses": 16,
+    "wake_latency": {
+      "count": 300,
+      "min_ns": 993792,
+      "p50_ns": 3565567,
+      "p90_ns": 6373375,
+      "p99_ns": 16179199,
+      "max_ns": 16711679
+    },
+    "response": {
+      "count": 300,
+      "min_ns": 205952,
+      "p50_ns": 210047,
+      "p90_ns": 686079,
+      "p99_ns": 23724031,
+      "max_ns": 25280511
+    },
+    "lock_wait": {
+      "count": 469,
+      "min_ns": 1008,
+      "p50_ns": 2993,
+      "p90_ns": 6995,
+      "p99_ns": 23511039,
+      "max_ns": 25067519
+    }
+  },
+  "waits": {
+    "mutex": {
+      "count": 37,
+      "worst": {
+        "kind": "mutex",
+        "sync_p": 132266298096,
+        "waiter": {
+          "pid": 569362,
+          "tid": 4
+        },
+        "waiter_priority": 30,
+        "owner": {
+          "pid": 569362,
+          "tid": 2
+        },
+        "owner_priority": 10,
+        "start_ns": 15780858992,
+        "duration_ns": 25030000
+      }
+    },
+    "semaphore": {
+      "count": 0,
+      "worst": null
+    }
+  },
+  "unresolved_mutex_waits": 0,
+  "condvar_requeues": 0,
+  "threads": [
+    {
+      "pid": 569362,
+      "tid": 1,
+      "name": null,
+      "priority": 40,
+      "policy": 2,
+      "wakeup": {
+        "count": 91,
+        "min_ns": 4000,
+        "p50_ns": 18047,
+        "p90_ns": 25087,
+        "p99_ns": 65023,
+        "max_ns": 65023
+      }
+    },
+    {
+      "pid": 569362,
+      "tid": 2,
+      "name": null,
+      "priority": 10,
+      "policy": 1,
+      "wakeup": {
+        "count": 171,
+        "min_ns": 6976,
+        "p50_ns": 247807,
+        "p90_ns": 25165823,
+        "p99_ns": 25296895,
+        "max_ns": 25296895
+      }
+    },
+    {
+      "pid": 569362,
+      "tid": 3,
+      "name": null,
+      "priority": 20,
+      "policy": 1,
+      "wakeup": {
+        "count": 74,
+        "min_ns": 4992,
+        "p50_ns": 20095,
+        "p90_ns": 244735,
+        "p99_ns": 270335,
+        "max_ns": 270335
+      }
+    },
+    {
+      "pid": 569362,
+      "tid": 4,
+      "name": null,
+      "priority": 30,
+      "policy": 1,
+      "wakeup": {
+        "count": 317,
+        "min_ns": 2992,
+        "p50_ns": 11007,
+        "p90_ns": 27007,
+        "p99_ns": 36095,
+        "max_ns": 63231
+      }
+    }
+  ]
+}

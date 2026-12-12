@@ -1,0 +1,6 @@
+fixture,mutex_inversions,ipc_inversions,sem_stalls,ichnos_deadline_misses,demo_summary
+"inversion-bad.kev",16,0,0,16,"ichnos-demo mode=bad loops=300 misses=16 max_wake_us=16708 max_lock_wait_us=25057 max_response_us=25271"
+"inversion-fixed.kev",0,0,0,0,"ichnos-demo mode=fixed loops=300 misses=0 max_wake_us=6997 max_lock_wait_us=1871 max_response_us=2081"
+"inversion-ipc-bad.kev",0,74,0,72,"ichnos-demo lock=ipc loops=299 misses=72 max_wake_us=20742 max_lock_wait_us=27124 max_response_us=27340"
+"inversion-ipc-fixed.kev",0,0,0,0,"ichnos-demo lock=ipc loops=300 misses=0 max_wake_us=4221 max_lock_wait_us=2098 max_response_us=2338"
+"inversion-sem.kev",0,0,13,12,"ichnos-demo lock=sem loops=300 misses=12 max_wake_us=16888 max_lock_wait_us=25067 max_response_us=25298"

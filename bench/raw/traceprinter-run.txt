@@ -1,0 +1,1 @@
+bench/traceprinter-check.sh: line 9: /Users/prabalpatra/qnx800/host/linux/x86_64/usr/bin/traceprinter: cannot execute binary file: Exec format error

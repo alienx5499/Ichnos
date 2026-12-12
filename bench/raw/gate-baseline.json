@@ -1,0 +1,41 @@
+{
+  "version": 2,
+  "tool": "ichnos 0.1.0",
+  "traces": [
+    "/Users/prabalpatra/Developer/WeMakeDevs/hackathons/qnx/global-hackathon-2026/Ichnos/fixtures/inversion-fixed.kev"
+  ],
+  "metrics": {
+    "deadline_misses": {
+      "median": 0,
+      "max": 0
+    },
+    "inversion_max_ns": {
+      "median": 0,
+      "max": 0
+    },
+    "inversions": {
+      "median": 0,
+      "max": 0
+    },
+    "lock_wait_max_ns": {
+      "median": 1873919,
+      "max": 1873919
+    },
+    "mutex_wait_max_ns": {
+      "median": 1840992,
+      "max": 1840992
+    },
+    "response_max_ns": {
+      "median": 2081791,
+      "max": 2081791
+    },
+    "response_p99_ns": {
+      "median": 1583103,
+      "max": 1583103
+    },
+    "wake_latency_p99_ns": {
+      "median": 6811647,
+      "max": 6811647
+    }
+  }
+}

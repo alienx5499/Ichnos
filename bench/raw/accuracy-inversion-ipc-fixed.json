@@ -1,0 +1,147 @@
+{
+  "schema_version": 2,
+  "trace": {
+    "cpu_num": 2,
+    "cycles_per_sec": 62500000,
+    "sysname": "QNX",
+    "release": "8.0.0",
+    "machine": "QEMU_virt",
+    "nodename": "noname",
+    "events": 25603,
+    "start_ns": 23191426000,
+    "end_ns": 31192834992
+  },
+  "process": {
+    "pid": 614418,
+    "name": "data/ichnos-demo"
+  },
+  "run_start": "ichnos-demo lock=ipc period_us=10000 deadline_us=5000 mode=fixed ",
+  "run_summary": "ichnos-demo lock=ipc loops=300 misses=0 max_wake_us=4221 max_lock_wait_us=2098 max_response_us=2338",
+  "inversions": [],
+  "inversion_totals": {
+    "count": 0,
+    "total_ns": 0,
+    "max_ns": 0
+  },
+  "boosts": [],
+  "ipc_boosts": [
+    {
+      "server": {
+        "pid": 614418,
+        "tid": 2,
+        "priority": 30
+      },
+      "from_priority": 10,
+      "client": {
+        "pid": 614418,
+        "tid": 4,
+        "priority": 30
+      },
+      "chid": 1,
+      "time_ns": 24218070000
+    }
+  ],
+  "ipc_waits": 1,
+  "markers": {
+    "loops": 300,
+    "deadline_misses": 0,
+    "wake_latency": {
+      "count": 300,
+      "min_ns": 774656,
+      "p50_ns": 2797567,
+      "p90_ns": 3708927,
+      "p99_ns": 4159487,
+      "max_ns": 4222975
+    },
+    "response": {
+      "count": 300,
+      "min_ns": 2222080,
+      "p50_ns": 2236415,
+      "p90_ns": 2256895,
+      "p99_ns": 2299903,
+      "max_ns": 2338815
+    },
+    "lock_wait": {
+      "count": 300,
+      "min_ns": 2016256,
+      "p50_ns": 2027519,
+      "p90_ns": 2042879,
+      "p99_ns": 2066431,
+      "max_ns": 2109439
+    }
+  },
+  "waits": {
+    "mutex": {
+      "count": 0,
+      "worst": null
+    },
+    "semaphore": {
+      "count": 0,
+      "worst": null
+    }
+  },
+  "unresolved_mutex_waits": 0,
+  "condvar_requeues": 0,
+  "threads": [
+    {
+      "pid": 614418,
+      "tid": 1,
+      "name": null,
+      "priority": 40,
+      "policy": 2,
+      "wakeup": {
+        "count": 92,
+        "min_ns": 4000,
+        "p50_ns": 15039,
+        "p90_ns": 21119,
+        "p99_ns": 157695,
+        "max_ns": 157695
+      }
+    },
+    {
+      "pid": 614418,
+      "tid": 2,
+      "name": null,
+      "priority": 40,
+      "policy": 1,
+      "wakeup": {
+        "count": 3,
+        "min_ns": 8960,
+        "p50_ns": 13055,
+        "p90_ns": 397311,
+        "p99_ns": 397311,
+        "max_ns": 397311
+      }
+    },
+    {
+      "pid": 614418,
+      "tid": 3,
+      "name": null,
+      "priority": 20,
+      "policy": 1,
+      "wakeup": {
+        "count": 72,
+        "min_ns": 6976,
+        "p50_ns": 14015,
+        "p90_ns": 2293759,
+        "p99_ns": 2342911,
+        "max_ns": 2342911
+      }
+    },
+    {
+      "pid": 614418,
+      "tid": 4,
+      "name": null,
+      "priority": 30,
+      "policy": 1,
+      "wakeup": {
+        "count": 602,
+        "min_ns": 4000,
+        "p50_ns": 7039,
+        "p90_ns": 19071,
+        "p99_ns": 32127,
+        "max_ns": 58111
+      }
+    }
+  ]
+}

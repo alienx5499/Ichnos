@@ -1,0 +1,41 @@
+ichnos report: /tmp/ichnos-bench/synth-2G.kev
+  trace: QNX 8.0.0 QEMU_virt, 2 CPU(s), 61618172 events over 17097.769 s
+  process: pid 569362 (data/ichnos-demo)
+  run: ichnos-demo mode=bad period_us=10000 deadline_us=5000
+
+Priority inversions: 45584, worst 25.01 ms, total 901.409 s
+  mutex         owner          waiter         medium (ran)   start    duration
+  0x1ecbaf8af0  tid 2 prio 10  tid 4 prio 30  tid 3 prio 20  1.079 s  20.42 ms
+  0x1ecbaf8af0  tid 2 prio 10  tid 4 prio 30  tid 3 prio 20  1.249 s  15.26 ms
+  0x1ecbaf8af0  tid 2 prio 10  tid 4 prio 30  tid 3 prio 20  1.329 s  20.42 ms
+  0x1ecbaf8af0  tid 2 prio 10  tid 4 prio 30  tid 3 prio 20  1.367 s  23.46 ms
+  0x1ecbaf8af0  tid 2 prio 10  tid 4 prio 30  tid 3 prio 20  1.617 s  23.45 ms
+  0x1ecbaf8af0  tid 2 prio 10  tid 4 prio 30  tid 3 prio 20  1.827 s  23.42 ms
+  0x1ecbaf8af0  tid 2 prio 10  tid 4 prio 30  tid 3 prio 20  2.037 s  25.01 ms
+  0x1ecbaf8af0  tid 2 prio 10  tid 4 prio 30  tid 3 prio 20  2.248 s  23.47 ms
+  0x1ecbaf8af0  tid 2 prio 10  tid 4 prio 30  tid 3 prio 20  2.589 s  18.91 ms
+  0x1ecbaf8af0  tid 2 prio 10  tid 4 prio 30  tid 3 prio 20  2.877 s  25.01 ms
+  0x1ecbaf8af0  tid 2 prio 10  tid 4 prio 30  tid 3 prio 20  2.932 s  11.43 ms
+  0x1ecbaf8af0  tid 2 prio 10  tid 4 prio 30  tid 3 prio 20  3.390 s  13.13 ms
+  0x1ecbaf8af0  tid 2 prio 10  tid 4 prio 30  tid 3 prio 20  3.429 s  15.92 ms
+  0x1ecbaf8af0  tid 2 prio 10  tid 4 prio 30  tid 3 prio 20  3.640 s  17.38 ms
+  0x1ecbaf8af0  tid 2 prio 10  tid 4 prio 30  tid 3 prio 20  3.967 s  25.01 ms
+  0x1ecbaf8af0  tid 2 prio 10  tid 4 prio 30  tid 3 prio 20  4.020 s  14.69 ms
+  0x1ecbaf8af0  tid 2 prio 10  tid 4 prio 30  tid 3 prio 20  7.080 s  20.42 ms
+  0x1ecbaf8af0  tid 2 prio 10  tid 4 prio 30  tid 3 prio 20  7.251 s  15.26 ms
+  0x1ecbaf8af0  tid 2 prio 10  tid 4 prio 30  tid 3 prio 20  7.330 s  20.42 ms
+  0x1ecbaf8af0  tid 2 prio 10  tid 4 prio 30  tid 3 prio 20  7.369 s  23.46 ms
+  ... 45564 more (see --format json)
+
+Priority inheritance boosts: 0
+
+Marker latency: 854700 loops, 45584 deadline misses
+  metric        count    p50       p90       p99       max
+  wake latency  854700   3.57 ms   6.37 ms   16.18 ms  16.71 ms
+  response      854700   210.0 us  686.1 us  23.72 ms  25.28 ms
+  lock wait     1336181  3.0 us    7.0 us    23.51 ms  25.07 ms
+
+Worst sync waits
+  kind       waits   worst     object        waiter         owner          at
+  mutex      105413  25.03 ms  0x1ecbaf8af0  tid 4 prio 30  tid 2 prio 10  3.967 s
+  semaphore  0       -         -             -              -              -

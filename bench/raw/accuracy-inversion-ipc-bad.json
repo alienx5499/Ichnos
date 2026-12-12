@@ -1,0 +1,1834 @@
+{
+  "schema_version": 2,
+  "trace": {
+    "cpu_num": 2,
+    "cycles_per_sec": 62500000,
+    "sysname": "QNX",
+    "release": "8.0.0",
+    "machine": "QEMU_virt",
+    "nodename": "noname",
+    "events": 27023,
+    "start_ns": 11786994992,
+    "end_ns": 19787562000
+  },
+  "process": {
+    "pid": 573458,
+    "name": "data/ichnos-demo"
+  },
+  "run_start": "ichnos-demo lock=ipc period_us=10000 deadline_us=5000 mode=bad",
+  "run_summary": "ichnos-demo lock=ipc loops=299 misses=72 max_wake_us=20742 max_lock_wait_us=27124 max_response_us=27340",
+  "inversions": [],
+  "inversion_totals": {
+    "count": 0,
+    "total_ns": 0,
+    "max_ns": 0
+  },
+  "boosts": [],
+  "ipc_inversions": [
+    {
+      "client": {
+        "pid": 573458,
+        "tid": 4,
+        "priority": 30
+      },
+      "server": {
+        "pid": 573458,
+        "tid": 2,
+        "priority": 10
+      },
+      "medium": {
+        "pid": 573458,
+        "tid": 3,
+        "priority": 20
+      },
+      "chid": 1,
+      "coid": 1073741825,
+      "start_ns": 12826470000,
+      "duration_ns": 19992992,
+      "cpu": 0,
+      "medium_ns": 19932000
+    },
+    {
+      "client": {
+        "pid": 573458,
+        "tid": 4,
+        "priority": 30
+      },
+      "server": {
+        "pid": 573458,
+        "tid": 2,
+        "priority": 10
+      },
+      "medium": {
+        "pid": 573458,
+        "tid": 3,
+        "priority": 20
+      },
+      "chid": 1,
+      "coid": 1073741825,
+      "start_ns": 12865710000,
+      "duration_ns": 22416992,
+      "cpu": 0,
+      "medium_ns": 22295984
+    },
+    {
+      "client": {
+        "pid": 573458,
+        "tid": 4,
+        "priority": 30
+      },
+      "server": {
+        "pid": 573458,
+        "tid": 2,
+        "priority": 10
+      },
+      "medium": {
+        "pid": 573458,
+        "tid": 3,
+        "priority": 20
+      },
+      "chid": 1,
+      "coid": 1073741825,
+      "start_ns": 12905890992,
+      "duration_ns": 25025008,
+      "cpu": 0,
+      "medium_ns": 24919008
+    },
+    {
+      "client": {
+        "pid": 573458,
+        "tid": 4,
+        "priority": 30
+      },
+      "server": {
+        "pid": 573458,
+        "tid": 2,
+        "priority": 10
+      },
+      "medium": {
+        "pid": 573458,
+        "tid": 3,
+        "priority": 20
+      },
+      "chid": 1,
+      "coid": 1073741825,
+      "start_ns": 12956472992,
+      "duration_ns": 16195008,
+      "cpu": 0,
+      "medium_ns": 16076992
+    },
+    {
+      "client": {
+        "pid": 573458,
+        "tid": 4,
+        "priority": 30
+      },
+      "server": {
+        "pid": 573458,
+        "tid": 2,
+        "priority": 10
+      },
+      "medium": {
+        "pid": 573458,
+        "tid": 3,
+        "priority": 20
+      },
+      "chid": 1,
+      "coid": 1073741825,
+      "start_ns": 12987940000,
+      "duration_ns": 25024000,
+      "cpu": 0,
+      "medium_ns": 24963008
+    },
+    {
+      "client": {
+        "pid": 573458,
+        "tid": 4,
+        "priority": 30
+      },
+      "server": {
+        "pid": 573458,
+        "tid": 2,
+        "priority": 10
+      },
+      "medium": {
+        "pid": 573458,
+        "tid": 3,
+        "priority": 20
+      },
+      "chid": 1,
+      "coid": 1073741825,
+      "start_ns": 13029398992,
+      "duration_ns": 25031008,
+      "cpu": 0,
+      "medium_ns": 24970000
+    },
+    {
+      "client": {
+        "pid": 573458,
+        "tid": 4,
+        "priority": 30
+      },
+      "server": {
+        "pid": 573458,
+        "tid": 2,
+        "priority": 10
+      },
+      "medium": {
+        "pid": 573458,
+        "tid": 3,
+        "priority": 20
+      },
+      "chid": 1,
+      "coid": 1073741825,
+      "start_ns": 13076568992,
+      "duration_ns": 19874000,
+      "cpu": 0,
+      "medium_ns": 19850000
+    },
+    {
+      "client": {
+        "pid": 573458,
+        "tid": 4,
+        "priority": 30
+      },
+      "server": {
+        "pid": 573458,
+        "tid": 2,
+        "priority": 10
+      },
+      "medium": {
+        "pid": 573458,
+        "tid": 3,
+        "priority": 20
+      },
+      "chid": 1,
+      "coid": 1073741825,
+      "start_ns": 13115314000,
+      "duration_ns": 23724992,
+      "cpu": 0,
+      "medium_ns": 23639984
+    },
+    {
+      "client": {
+        "pid": 573458,
+        "tid": 4,
+        "priority": 30
+      },
+      "server": {
+        "pid": 573458,
+        "tid": 2,
+        "priority": 10
+      },
+      "medium": {
+        "pid": 573458,
+        "tid": 3,
+        "priority": 20
+      },
+      "chid": 1,
+      "coid": 1073741825,
+      "start_ns": 13155738992,
+      "duration_ns": 25025008,
+      "cpu": 0,
+      "medium_ns": 24978000
+    },
+    {
+      "client": {
+        "pid": 573458,
+        "tid": 4,
+        "priority": 30
+      },
+      "server": {
+        "pid": 573458,
+        "tid": 2,
+        "priority": 10
+      },
+      "medium": {
+        "pid": 573458,
+        "tid": 3,
+        "priority": 20
+      },
+      "chid": 1,
+      "coid": 1073741825,
+      "start_ns": 13197306992,
+      "duration_ns": 25015008,
+      "cpu": 0,
+      "medium_ns": 24964016
+    },
+    {
+      "client": {
+        "pid": 573458,
+        "tid": 4,
+        "priority": 30
+      },
+      "server": {
+        "pid": 573458,
+        "tid": 2,
+        "priority": 10
+      },
+      "medium": {
+        "pid": 573458,
+        "tid": 3,
+        "priority": 20
+      },
+      "chid": 1,
+      "coid": 1073741825,
+      "start_ns": 13238756992,
+      "duration_ns": 25022000,
+      "cpu": 0,
+      "medium_ns": 24976000
+    },
+    {
+      "client": {
+        "pid": 573458,
+        "tid": 4,
+        "priority": 30
+      },
+      "server": {
+        "pid": 573458,
+        "tid": 2,
+        "priority": 10
+      },
+      "medium": {
+        "pid": 573458,
+        "tid": 3,
+        "priority": 20
+      },
+      "chid": 1,
+      "coid": 1073741825,
+      "start_ns": 13278968000,
+      "duration_ns": 25052992,
+      "cpu": 0,
+      "medium_ns": 24986976
+    },
+    {
+      "client": {
+        "pid": 573458,
+        "tid": 4,
+        "priority": 30
+      },
+      "server": {
+        "pid": 573458,
+        "tid": 2,
+        "priority": 10
+      },
+      "medium": {
+        "pid": 573458,
+        "tid": 3,
+        "priority": 20
+      },
+      "chid": 1,
+      "coid": 1073741825,
+      "start_ns": 13327000992,
+      "duration_ns": 18718000,
+      "cpu": 0,
+      "medium_ns": 18693008
+    },
+    {
+      "client": {
+        "pid": 573458,
+        "tid": 4,
+        "priority": 30
+      },
+      "server": {
+        "pid": 573458,
+        "tid": 2,
+        "priority": 10
+      },
+      "medium": {
+        "pid": 573458,
+        "tid": 3,
+        "priority": 20
+      },
+      "chid": 1,
+      "coid": 1073741825,
+      "start_ns": 13365522000,
+      "duration_ns": 21176000,
+      "cpu": 0,
+      "medium_ns": 21146000
+    },
+    {
+      "client": {
+        "pid": 573458,
+        "tid": 4,
+        "priority": 30
+      },
+      "server": {
+        "pid": 573458,
+        "tid": 2,
+        "priority": 10
+      },
+      "medium": {
+        "pid": 573458,
+        "tid": 3,
+        "priority": 20
+      },
+      "chid": 1,
+      "coid": 1073741825,
+      "start_ns": 13405734992,
+      "duration_ns": 22477008,
+      "cpu": 0,
+      "medium_ns": 22436016
+    },
+    {
+      "client": {
+        "pid": 573458,
+        "tid": 4,
+        "priority": 30
+      },
+      "server": {
+        "pid": 573458,
+        "tid": 2,
+        "priority": 10
+      },
+      "medium": {
+        "pid": 573458,
+        "tid": 3,
+        "priority": 20
+      },
+      "chid": 1,
+      "coid": 1073741825,
+      "start_ns": 13446132000,
+      "duration_ns": 25018000,
+      "cpu": 0,
+      "medium_ns": 24951008
+    },
+    {
+      "client": {
+        "pid": 573458,
+        "tid": 4,
+        "priority": 30
+      },
+      "server": {
+        "pid": 573458,
+        "tid": 2,
+        "priority": 10
+      },
+      "medium": {
+        "pid": 573458,
+        "tid": 3,
+        "priority": 20
+      },
+      "chid": 1,
+      "coid": 1073741825,
+      "start_ns": 13487602992,
+      "duration_ns": 25021008,
+      "cpu": 0,
+      "medium_ns": 24980016
+    },
+    {
+      "client": {
+        "pid": 573458,
+        "tid": 4,
+        "priority": 30
+      },
+      "server": {
+        "pid": 573458,
+        "tid": 2,
+        "priority": 10
+      },
+      "medium": {
+        "pid": 573458,
+        "tid": 3,
+        "priority": 20
+      },
+      "chid": 1,
+      "coid": 1073741825,
+      "start_ns": 13536916992,
+      "duration_ns": 17413008,
+      "cpu": 0,
+      "medium_ns": 17392016
+    },
+    {
+      "client": {
+        "pid": 573458,
+        "tid": 4,
+        "priority": 30
+      },
+      "server": {
+        "pid": 573458,
+        "tid": 2,
+        "priority": 10
+      },
+      "medium": {
+        "pid": 573458,
+        "tid": 3,
+        "priority": 20
+      },
+      "chid": 1,
+      "coid": 1073741825,
+      "start_ns": 13575954992,
+      "duration_ns": 19907008,
+      "cpu": 0,
+      "medium_ns": 19881008
+    },
+    {
+      "client": {
+        "pid": 573458,
+        "tid": 4,
+        "priority": 30
+      },
+      "server": {
+        "pid": 573458,
+        "tid": 2,
+        "priority": 10
+      },
+      "medium": {
+        "pid": 573458,
+        "tid": 3,
+        "priority": 20
+      },
+      "chid": 1,
+      "coid": 1073741825,
+      "start_ns": 13616162000,
+      "duration_ns": 22468000,
+      "cpu": 0,
+      "medium_ns": 22386000
+    },
+    {
+      "client": {
+        "pid": 573458,
+        "tid": 4,
+        "priority": 30
+      },
+      "server": {
+        "pid": 573458,
+        "tid": 2,
+        "priority": 10
+      },
+      "medium": {
+        "pid": 573458,
+        "tid": 3,
+        "priority": 20
+      },
+      "chid": 1,
+      "coid": 1073741825,
+      "start_ns": 13655426000,
+      "duration_ns": 25016992,
+      "cpu": 0,
+      "medium_ns": 24976992
+    },
+    {
+      "client": {
+        "pid": 573458,
+        "tid": 4,
+        "priority": 30
+      },
+      "server": {
+        "pid": 573458,
+        "tid": 2,
+        "priority": 10
+      },
+      "medium": {
+        "pid": 573458,
+        "tid": 3,
+        "priority": 20
+      },
+      "chid": 1,
+      "coid": 1073741825,
+      "start_ns": 13696848992,
+      "duration_ns": 25015008,
+      "cpu": 0,
+      "medium_ns": 24957008
+    },
+    {
+      "client": {
+        "pid": 573458,
+        "tid": 4,
+        "priority": 30
+      },
+      "server": {
+        "pid": 573458,
+        "tid": 2,
+        "priority": 10
+      },
+      "medium": {
+        "pid": 573458,
+        "tid": 3,
+        "priority": 20
+      },
+      "chid": 1,
+      "coid": 1073741825,
+      "start_ns": 13738666992,
+      "duration_ns": 25024000,
+      "cpu": 0,
+      "medium_ns": 24956000
+    },
+    {
+      "client": {
+        "pid": 573458,
+        "tid": 4,
+        "priority": 30
+      },
+      "server": {
+        "pid": 573458,
+        "tid": 2,
+        "priority": 10
+      },
+      "medium": {
+        "pid": 573458,
+        "tid": 3,
+        "priority": 20
+      },
+      "chid": 1,
+      "coid": 1073741825,
+      "start_ns": 13785808000,
+      "duration_ns": 18704000,
+      "cpu": 0,
+      "medium_ns": 18654992
+    },
+    {
+      "client": {
+        "pid": 573458,
+        "tid": 4,
+        "priority": 30
+      },
+      "server": {
+        "pid": 573458,
+        "tid": 2,
+        "priority": 10
+      },
+      "medium": {
+        "pid": 573458,
+        "tid": 3,
+        "priority": 20
+      },
+      "chid": 1,
+      "coid": 1073741825,
+      "start_ns": 13826748992,
+      "duration_ns": 19926000,
+      "cpu": 0,
+      "medium_ns": 19860000
+    },
+    {
+      "client": {
+        "pid": 573458,
+        "tid": 4,
+        "priority": 30
+      },
+      "server": {
+        "pid": 573458,
+        "tid": 2,
+        "priority": 10
+      },
+      "medium": {
+        "pid": 573458,
+        "tid": 3,
+        "priority": 20
+      },
+      "chid": 1,
+      "coid": 1073741825,
+      "start_ns": 13866204992,
+      "duration_ns": 21132000,
+      "cpu": 0,
+      "medium_ns": 21020000
+    },
+    {
+      "client": {
+        "pid": 573458,
+        "tid": 4,
+        "priority": 30
+      },
+      "server": {
+        "pid": 573458,
+        "tid": 2,
+        "priority": 10
+      },
+      "medium": {
+        "pid": 573458,
+        "tid": 3,
+        "priority": 20
+      },
+      "chid": 1,
+      "coid": 1073741825,
+      "start_ns": 13905888992,
+      "duration_ns": 23683008,
+      "cpu": 0,
+      "medium_ns": 23624992
+    },
+    {
+      "client": {
+        "pid": 573458,
+        "tid": 4,
+        "priority": 30
+      },
+      "server": {
+        "pid": 573458,
+        "tid": 2,
+        "priority": 10
+      },
+      "medium": {
+        "pid": 573458,
+        "tid": 3,
+        "priority": 20
+      },
+      "chid": 1,
+      "coid": 1073741825,
+      "start_ns": 13947304000,
+      "duration_ns": 25022992,
+      "cpu": 0,
+      "medium_ns": 24945984
+    },
+    {
+      "client": {
+        "pid": 573458,
+        "tid": 4,
+        "priority": 30
+      },
+      "server": {
+        "pid": 573458,
+        "tid": 2,
+        "priority": 10
+      },
+      "medium": {
+        "pid": 573458,
+        "tid": 3,
+        "priority": 20
+      },
+      "chid": 1,
+      "coid": 1073741825,
+      "start_ns": 13996480992,
+      "duration_ns": 17423008,
+      "cpu": 0,
+      "medium_ns": 17360016
+    },
+    {
+      "client": {
+        "pid": 573458,
+        "tid": 4,
+        "priority": 30
+      },
+      "server": {
+        "pid": 573458,
+        "tid": 2,
+        "priority": 10
+      },
+      "medium": {
+        "pid": 573458,
+        "tid": 3,
+        "priority": 20
+      },
+      "chid": 1,
+      "coid": 1073741825,
+      "start_ns": 14036788992,
+      "duration_ns": 18696000,
+      "cpu": 0,
+      "medium_ns": 18678000
+    },
+    {
+      "client": {
+        "pid": 573458,
+        "tid": 4,
+        "priority": 30
+      },
+      "server": {
+        "pid": 573458,
+        "tid": 2,
+        "priority": 10
+      },
+      "medium": {
+        "pid": 573458,
+        "tid": 3,
+        "priority": 20
+      },
+      "chid": 1,
+      "coid": 1073741825,
+      "start_ns": 14075824000,
+      "duration_ns": 21212000,
+      "cpu": 0,
+      "medium_ns": 21189008
+    },
+    {
+      "client": {
+        "pid": 573458,
+        "tid": 4,
+        "priority": 30
+      },
+      "server": {
+        "pid": 573458,
+        "tid": 2,
+        "priority": 10
+      },
+      "medium": {
+        "pid": 573458,
+        "tid": 3,
+        "priority": 20
+      },
+      "chid": 1,
+      "coid": 1073741825,
+      "start_ns": 14116058000,
+      "duration_ns": 23714000,
+      "cpu": 0,
+      "medium_ns": 23642992
+    },
+    {
+      "client": {
+        "pid": 573458,
+        "tid": 4,
+        "priority": 30
+      },
+      "server": {
+        "pid": 573458,
+        "tid": 2,
+        "priority": 10
+      },
+      "medium": {
+        "pid": 573458,
+        "tid": 3,
+        "priority": 20
+      },
+      "chid": 1,
+      "coid": 1073741825,
+      "start_ns": 14156286992,
+      "duration_ns": 25013008,
+      "cpu": 0,
+      "medium_ns": 24962016
+    },
+    {
+      "client": {
+        "pid": 573458,
+        "tid": 4,
+        "priority": 30
+      },
+      "server": {
+        "pid": 573458,
+        "tid": 2,
+        "priority": 10
+      },
+      "medium": {
+        "pid": 573458,
+        "tid": 3,
+        "priority": 20
+      },
+      "chid": 1,
+      "coid": 1073741825,
+      "start_ns": 14197752992,
+      "duration_ns": 25010000,
+      "cpu": 0,
+      "medium_ns": 24983008
+    },
+    {
+      "client": {
+        "pid": 573458,
+        "tid": 4,
+        "priority": 30
+      },
+      "server": {
+        "pid": 573458,
+        "tid": 2,
+        "priority": 10
+      },
+      "medium": {
+        "pid": 573458,
+        "tid": 3,
+        "priority": 20
+      },
+      "chid": 1,
+      "coid": 1073741825,
+      "start_ns": 14247402992,
+      "duration_ns": 16212000,
+      "cpu": 0,
+      "medium_ns": 16184000
+    },
+    {
+      "client": {
+        "pid": 573458,
+        "tid": 4,
+        "priority": 30
+      },
+      "server": {
+        "pid": 573458,
+        "tid": 2,
+        "priority": 10
+      },
+      "medium": {
+        "pid": 573458,
+        "tid": 3,
+        "priority": 20
+      },
+      "chid": 1,
+      "coid": 1073741825,
+      "start_ns": 14285246000,
+      "duration_ns": 18666000,
+      "cpu": 0,
+      "medium_ns": 18611008
+    },
+    {
+      "client": {
+        "pid": 573458,
+        "tid": 4,
+        "priority": 30
+      },
+      "server": {
+        "pid": 573458,
+        "tid": 2,
+        "priority": 10
+      },
+      "medium": {
+        "pid": 573458,
+        "tid": 3,
+        "priority": 20
+      },
+      "chid": 1,
+      "coid": 1073741825,
+      "start_ns": 14325890992,
+      "duration_ns": 21233008,
+      "cpu": 0,
+      "medium_ns": 21185008
+    },
+    {
+      "client": {
+        "pid": 573458,
+        "tid": 4,
+        "priority": 30
+      },
+      "server": {
+        "pid": 573458,
+        "tid": 2,
+        "priority": 10
+      },
+      "medium": {
+        "pid": 573458,
+        "tid": 3,
+        "priority": 20
+      },
+      "chid": 1,
+      "coid": 1073741825,
+      "start_ns": 14365550000,
+      "duration_ns": 25016000,
+      "cpu": 0,
+      "medium_ns": 24980000
+    },
+    {
+      "client": {
+        "pid": 573458,
+        "tid": 4,
+        "priority": 30
+      },
+      "server": {
+        "pid": 573458,
+        "tid": 2,
+        "priority": 10
+      },
+      "medium": {
+        "pid": 573458,
+        "tid": 3,
+        "priority": 20
+      },
+      "chid": 1,
+      "coid": 1073741825,
+      "start_ns": 14406106992,
+      "duration_ns": 25013008,
+      "cpu": 0,
+      "medium_ns": 24974016
+    },
+    {
+      "client": {
+        "pid": 573458,
+        "tid": 4,
+        "priority": 30
+      },
+      "server": {
+        "pid": 573458,
+        "tid": 2,
+        "priority": 10
+      },
+      "medium": {
+        "pid": 573458,
+        "tid": 3,
+        "priority": 20
+      },
+      "chid": 1,
+      "coid": 1073741825,
+      "start_ns": 14457850000,
+      "duration_ns": 14936992,
+      "cpu": 0,
+      "medium_ns": 14907984
+    },
+    {
+      "client": {
+        "pid": 573458,
+        "tid": 4,
+        "priority": 30
+      },
+      "server": {
+        "pid": 573458,
+        "tid": 2,
+        "priority": 10
+      },
+      "medium": {
+        "pid": 573458,
+        "tid": 3,
+        "priority": 20
+      },
+      "chid": 1,
+      "coid": 1073741825,
+      "start_ns": 14496860000,
+      "duration_ns": 17448000,
+      "cpu": 0,
+      "medium_ns": 17410000
+    },
+    {
+      "client": {
+        "pid": 573458,
+        "tid": 4,
+        "priority": 30
+      },
+      "server": {
+        "pid": 573458,
+        "tid": 2,
+        "priority": 10
+      },
+      "medium": {
+        "pid": 573458,
+        "tid": 3,
+        "priority": 20
+      },
+      "chid": 1,
+      "coid": 1073741825,
+      "start_ns": 14535900000,
+      "duration_ns": 19954000,
+      "cpu": 0,
+      "medium_ns": 19928000
+    },
+    {
+      "client": {
+        "pid": 573458,
+        "tid": 4,
+        "priority": 30
+      },
+      "server": {
+        "pid": 573458,
+        "tid": 2,
+        "priority": 10
+      },
+      "medium": {
+        "pid": 573458,
+        "tid": 3,
+        "priority": 20
+      },
+      "chid": 1,
+      "coid": 1073741825,
+      "start_ns": 14576190000,
+      "duration_ns": 22408992,
+      "cpu": 0,
+      "medium_ns": 22372992
+    },
+    {
+      "client": {
+        "pid": 573458,
+        "tid": 4,
+        "priority": 30
+      },
+      "server": {
+        "pid": 573458,
+        "tid": 2,
+        "priority": 10
+      },
+      "medium": {
+        "pid": 573458,
+        "tid": 3,
+        "priority": 20
+      },
+      "chid": 1,
+      "coid": 1073741825,
+      "start_ns": 14615154992,
+      "duration_ns": 25010000,
+      "cpu": 0,
+      "medium_ns": 24948000
+    },
+    {
+      "client": {
+        "pid": 573458,
+        "tid": 4,
+        "priority": 30
+      },
+      "server": {
+        "pid": 573458,
+        "tid": 2,
+        "priority": 10
+      },
+      "medium": {
+        "pid": 573458,
+        "tid": 3,
+        "priority": 20
+      },
+      "chid": 1,
+      "coid": 1073741825,
+      "start_ns": 14656642992,
+      "duration_ns": 25010000,
+      "cpu": 0,
+      "medium_ns": 24978000
+    },
+    {
+      "client": {
+        "pid": 573458,
+        "tid": 4,
+        "priority": 30
+      },
+      "server": {
+        "pid": 573458,
+        "tid": 2,
+        "priority": 10
+      },
+      "medium": {
+        "pid": 573458,
+        "tid": 3,
+        "priority": 20
+      },
+      "chid": 1,
+      "coid": 1073741825,
+      "start_ns": 14698190992,
+      "duration_ns": 25019008,
+      "cpu": 0,
+      "medium_ns": 24975008
+    },
+    {
+      "client": {
+        "pid": 573458,
+        "tid": 4,
+        "priority": 30
+      },
+      "server": {
+        "pid": 573458,
+        "tid": 2,
+        "priority": 10
+      },
+      "medium": {
+        "pid": 573458,
+        "tid": 3,
+        "priority": 20
+      },
+      "chid": 1,
+      "coid": 1073741825,
+      "start_ns": 14746344992,
+      "duration_ns": 18710000,
+      "cpu": 0,
+      "medium_ns": 18689008
+    },
+    {
+      "client": {
+        "pid": 573458,
+        "tid": 4,
+        "priority": 30
+      },
+      "server": {
+        "pid": 573458,
+        "tid": 2,
+        "priority": 10
+      },
+      "medium": {
+        "pid": 573458,
+        "tid": 3,
+        "priority": 20
+      },
+      "chid": 1,
+      "coid": 1073741825,
+      "start_ns": 14785296992,
+      "duration_ns": 21213008,
+      "cpu": 0,
+      "medium_ns": 21194000
+    },
+    {
+      "client": {
+        "pid": 573458,
+        "tid": 4,
+        "priority": 30
+      },
+      "server": {
+        "pid": 573458,
+        "tid": 2,
+        "priority": 10
+      },
+      "medium": {
+        "pid": 573458,
+        "tid": 3,
+        "priority": 20
+      },
+      "chid": 1,
+      "coid": 1073741825,
+      "start_ns": 14825466000,
+      "duration_ns": 22474000,
+      "cpu": 0,
+      "medium_ns": 22460000
+    },
+    {
+      "client": {
+        "pid": 573458,
+        "tid": 4,
+        "priority": 30
+      },
+      "server": {
+        "pid": 573458,
+        "tid": 2,
+        "priority": 10
+      },
+      "medium": {
+        "pid": 573458,
+        "tid": 3,
+        "priority": 20
+      },
+      "chid": 1,
+      "coid": 1073741825,
+      "start_ns": 14865648000,
+      "duration_ns": 25012992,
+      "cpu": 0,
+      "medium_ns": 24978992
+    },
+    {
+      "client": {
+        "pid": 573458,
+        "tid": 4,
+        "priority": 30
+      },
+      "server": {
+        "pid": 573458,
+        "tid": 2,
+        "priority": 10
+      },
+      "medium": {
+        "pid": 573458,
+        "tid": 3,
+        "priority": 20
+      },
+      "chid": 1,
+      "coid": 1073741825,
+      "start_ns": 14906108000,
+      "duration_ns": 25022000,
+      "cpu": 0,
+      "medium_ns": 24970000
+    },
+    {
+      "client": {
+        "pid": 573458,
+        "tid": 4,
+        "priority": 30
+      },
+      "server": {
+        "pid": 573458,
+        "tid": 2,
+        "priority": 10
+      },
+      "medium": {
+        "pid": 126988,
+        "tid": 16,
+        "priority": 21
+      },
+      "chid": 1,
+      "coid": 1073741825,
+      "start_ns": 14945012000,
+      "duration_ns": 160000,
+      "cpu": 0,
+      "medium_ns": 160000
+    },
+    {
+      "client": {
+        "pid": 573458,
+        "tid": 4,
+        "priority": 30
+      },
+      "server": {
+        "pid": 573458,
+        "tid": 2,
+        "priority": 10
+      },
+      "medium": {
+        "pid": 573458,
+        "tid": 3,
+        "priority": 20
+      },
+      "chid": 1,
+      "coid": 1073741825,
+      "start_ns": 14957604000,
+      "duration_ns": 14968000,
+      "cpu": 0,
+      "medium_ns": 14940000
+    },
+    {
+      "client": {
+        "pid": 573458,
+        "tid": 4,
+        "priority": 30
+      },
+      "server": {
+        "pid": 573458,
+        "tid": 2,
+        "priority": 10
+      },
+      "medium": {
+        "pid": 573458,
+        "tid": 3,
+        "priority": 20
+      },
+      "chid": 1,
+      "coid": 1073741825,
+      "start_ns": 14988986000,
+      "duration_ns": 25020000,
+      "cpu": 0,
+      "medium_ns": 24992000
+    },
+    {
+      "client": {
+        "pid": 573458,
+        "tid": 4,
+        "priority": 30
+      },
+      "server": {
+        "pid": 573458,
+        "tid": 2,
+        "priority": 10
+      },
+      "medium": {
+        "pid": 573458,
+        "tid": 3,
+        "priority": 20
+      },
+      "chid": 1,
+      "coid": 1073741825,
+      "start_ns": 15036136992,
+      "duration_ns": 19981008,
+      "cpu": 0,
+      "medium_ns": 19923008
+    },
+    {
+      "client": {
+        "pid": 573458,
+        "tid": 4,
+        "priority": 30
+      },
+      "server": {
+        "pid": 573458,
+        "tid": 2,
+        "priority": 10
+      },
+      "medium": {
+        "pid": 573458,
+        "tid": 3,
+        "priority": 20
+      },
+      "chid": 1,
+      "coid": 1073741825,
+      "start_ns": 15075354992,
+      "duration_ns": 23718000,
+      "cpu": 0,
+      "medium_ns": 23629008
+    },
+    {
+      "client": {
+        "pid": 573458,
+        "tid": 4,
+        "priority": 30
+      },
+      "server": {
+        "pid": 573458,
+        "tid": 2,
+        "priority": 10
+      },
+      "medium": {
+        "pid": 573458,
+        "tid": 3,
+        "priority": 20
+      },
+      "chid": 1,
+      "coid": 1073741825,
+      "start_ns": 15117012000,
+      "duration_ns": 25026992,
+      "cpu": 0,
+      "medium_ns": 24898016
+    },
+    {
+      "client": {
+        "pid": 573458,
+        "tid": 4,
+        "priority": 30
+      },
+      "server": {
+        "pid": 573458,
+        "tid": 2,
+        "priority": 10
+      },
+      "medium": {
+        "pid": 573458,
+        "tid": 3,
+        "priority": 20
+      },
+      "chid": 1,
+      "coid": 1073741825,
+      "start_ns": 15166308992,
+      "duration_ns": 17368000,
+      "cpu": 0,
+      "medium_ns": 17339008
+    },
+    {
+      "client": {
+        "pid": 573458,
+        "tid": 4,
+        "priority": 30
+      },
+      "server": {
+        "pid": 573458,
+        "tid": 2,
+        "priority": 10
+      },
+      "medium": {
+        "pid": 573458,
+        "tid": 3,
+        "priority": 20
+      },
+      "chid": 1,
+      "coid": 1073741825,
+      "start_ns": 15207334992,
+      "duration_ns": 17425008,
+      "cpu": 0,
+      "medium_ns": 17379008
+    },
+    {
+      "client": {
+        "pid": 573458,
+        "tid": 4,
+        "priority": 30
+      },
+      "server": {
+        "pid": 573458,
+        "tid": 2,
+        "priority": 10
+      },
+      "medium": {
+        "pid": 573458,
+        "tid": 3,
+        "priority": 20
+      },
+      "chid": 1,
+      "coid": 1073741825,
+      "start_ns": 15247054992,
+      "duration_ns": 18635008,
+      "cpu": 0,
+      "medium_ns": 18616000
+    },
+    {
+      "client": {
+        "pid": 573458,
+        "tid": 4,
+        "priority": 30
+      },
+      "server": {
+        "pid": 573458,
+        "tid": 2,
+        "priority": 10
+      },
+      "medium": {
+        "pid": 573458,
+        "tid": 3,
+        "priority": 20
+      },
+      "chid": 1,
+      "coid": 1073741825,
+      "start_ns": 15286016992,
+      "duration_ns": 21216000,
+      "cpu": 0,
+      "medium_ns": 21178016
+    },
+    {
+      "client": {
+        "pid": 573458,
+        "tid": 4,
+        "priority": 30
+      },
+      "server": {
+        "pid": 573458,
+        "tid": 2,
+        "priority": 10
+      },
+      "medium": {
+        "pid": 573458,
+        "tid": 3,
+        "priority": 20
+      },
+      "chid": 1,
+      "coid": 1073741825,
+      "start_ns": 15325302992,
+      "duration_ns": 25014000,
+      "cpu": 0,
+      "medium_ns": 24980992
+    },
+    {
+      "client": {
+        "pid": 573458,
+        "tid": 4,
+        "priority": 30
+      },
+      "server": {
+        "pid": 573458,
+        "tid": 2,
+        "priority": 10
+      },
+      "medium": {
+        "pid": 573458,
+        "tid": 3,
+        "priority": 20
+      },
+      "chid": 1,
+      "coid": 1073741825,
+      "start_ns": 15366728000,
+      "duration_ns": 25014992,
+      "cpu": 0,
+      "medium_ns": 24925008
+    },
+    {
+      "client": {
+        "pid": 573458,
+        "tid": 4,
+        "priority": 30
+      },
+      "server": {
+        "pid": 573458,
+        "tid": 2,
+        "priority": 10
+      },
+      "medium": {
+        "pid": 573458,
+        "tid": 3,
+        "priority": 20
+      },
+      "chid": 1,
+      "coid": 1073741825,
+      "start_ns": 15407726992,
+      "duration_ns": 25020000,
+      "cpu": 0,
+      "medium_ns": 24981008
+    },
+    {
+      "client": {
+        "pid": 573458,
+        "tid": 4,
+        "priority": 30
+      },
+      "server": {
+        "pid": 573458,
+        "tid": 2,
+        "priority": 10
+      },
+      "medium": {
+        "pid": 573458,
+        "tid": 3,
+        "priority": 20
+      },
+      "chid": 1,
+      "coid": 1073741825,
+      "start_ns": 15489092992,
+      "duration_ns": 25029008,
+      "cpu": 0,
+      "medium_ns": 24966000
+    },
+    {
+      "client": {
+        "pid": 573458,
+        "tid": 4,
+        "priority": 30
+      },
+      "server": {
+        "pid": 573458,
+        "tid": 2,
+        "priority": 10
+      },
+      "medium": {
+        "pid": 573458,
+        "tid": 3,
+        "priority": 20
+      },
+      "chid": 1,
+      "coid": 1073741825,
+      "start_ns": 15537056992,
+      "duration_ns": 18702000,
+      "cpu": 0,
+      "medium_ns": 18644992
+    },
+    {
+      "client": {
+        "pid": 573458,
+        "tid": 4,
+        "priority": 30
+      },
+      "server": {
+        "pid": 573458,
+        "tid": 2,
+        "priority": 10
+      },
+      "medium": {
+        "pid": 573458,
+        "tid": 3,
+        "priority": 20
+      },
+      "chid": 1,
+      "coid": 1073741825,
+      "start_ns": 15576122992,
+      "duration_ns": 21218000,
+      "cpu": 0,
+      "medium_ns": 21129008
+    },
+    {
+      "client": {
+        "pid": 573458,
+        "tid": 4,
+        "priority": 30
+      },
+      "server": {
+        "pid": 573458,
+        "tid": 2,
+        "priority": 10
+      },
+      "medium": {
+        "pid": 573458,
+        "tid": 3,
+        "priority": 20
+      },
+      "chid": 1,
+      "coid": 1073741825,
+      "start_ns": 15615264000,
+      "duration_ns": 25016992,
+      "cpu": 0,
+      "medium_ns": 24930000
+    },
+    {
+      "client": {
+        "pid": 573458,
+        "tid": 4,
+        "priority": 30
+      },
+      "server": {
+        "pid": 573458,
+        "tid": 2,
+        "priority": 10
+      },
+      "medium": {
+        "pid": 573458,
+        "tid": 3,
+        "priority": 20
+      },
+      "chid": 1,
+      "coid": 1073741825,
+      "start_ns": 15656886992,
+      "duration_ns": 25035008,
+      "cpu": 0,
+      "medium_ns": 24927984
+    },
+    {
+      "client": {
+        "pid": 573458,
+        "tid": 4,
+        "priority": 30
+      },
+      "server": {
+        "pid": 573458,
+        "tid": 2,
+        "priority": 10
+      },
+      "medium": {
+        "pid": 573458,
+        "tid": 3,
+        "priority": 20
+      },
+      "chid": 1,
+      "coid": 1073741825,
+      "start_ns": 15698178000,
+      "duration_ns": 25020992,
+      "cpu": 0,
+      "medium_ns": 24966992
+    },
+    {
+      "client": {
+        "pid": 573458,
+        "tid": 4,
+        "priority": 30
+      },
+      "server": {
+        "pid": 573458,
+        "tid": 2,
+        "priority": 10
+      },
+      "medium": {
+        "pid": 126988,
+        "tid": 15,
+        "priority": 21
+      },
+      "chid": 1,
+      "coid": 1073741825,
+      "start_ns": 15724558992,
+      "duration_ns": 89008,
+      "cpu": 0,
+      "medium_ns": 89008
+    },
+    {
+      "client": {
+        "pid": 573458,
+        "tid": 4,
+        "priority": 30
+      },
+      "server": {
+        "pid": 573458,
+        "tid": 2,
+        "priority": 10
+      },
+      "medium": {
+        "pid": 573458,
+        "tid": 3,
+        "priority": 20
+      },
+      "chid": 1,
+      "coid": 1073741825,
+      "start_ns": 15747314000,
+      "duration_ns": 17452000,
+      "cpu": 0,
+      "medium_ns": 17420992
+    },
+    {
+      "client": {
+        "pid": 573458,
+        "tid": 4,
+        "priority": 30
+      },
+      "server": {
+        "pid": 573458,
+        "tid": 2,
+        "priority": 10
+      },
+      "medium": {
+        "pid": 28679,
+        "tid": 2,
+        "priority": 21
+      },
+      "chid": 1,
+      "coid": 1073741825,
+      "start_ns": 15778736992,
+      "duration_ns": 92000,
+      "cpu": 0,
+      "medium_ns": 89008
+    },
+    {
+      "client": {
+        "pid": 573458,
+        "tid": 4,
+        "priority": 30
+      },
+      "server": {
+        "pid": 573458,
+        "tid": 2,
+        "priority": 10
+      },
+      "medium": {
+        "pid": 573458,
+        "tid": 3,
+        "priority": 20
+      },
+      "chid": 1,
+      "coid": 1073741825,
+      "start_ns": 15786364000,
+      "duration_ns": 18724000,
+      "cpu": 0,
+      "medium_ns": 18706992
+    }
+  ],
+  "ipc_waits": 297,
+  "markers": {
+    "loops": 299,
+    "deadline_misses": 72,
+    "wake_latency": {
+      "count": 299,
+      "min_ns": 288000,
+      "p50_ns": 3729407,
+      "p90_ns": 17694719,
+      "p99_ns": 20168703,
+      "max_ns": 20742143
+    },
+    "response": {
+      "count": 299,
+      "min_ns": 2220032,
+      "p50_ns": 2234367,
+      "p90_ns": 26525695,
+      "p99_ns": 27312127,
+      "max_ns": 27344895
+    },
+    "lock_wait": {
+      "count": 299,
+      "min_ns": 2015232,
+      "p50_ns": 2025471,
+      "p90_ns": 26312703,
+      "p99_ns": 27099135,
+      "max_ns": 27131903
+    }
+  },
+  "waits": {
+    "mutex": {
+      "count": 0,
+      "worst": null
+    },
+    "semaphore": {
+      "count": 0,
+      "worst": null
+    }
+  },
+  "unresolved_mutex_waits": 0,
+  "condvar_requeues": 0,
+  "threads": [
+    {
+      "pid": 573458,
+      "tid": 1,
+      "name": null,
+      "priority": 40,
+      "policy": 2,
+      "wakeup": {
+        "count": 92,
+        "min_ns": 4000,
+        "p50_ns": 13055,
+        "p90_ns": 22015,
+        "p99_ns": 118271,
+        "max_ns": 118271
+      }
+    },
+    {
+      "pid": 573458,
+      "tid": 2,
+      "name": null,
+      "priority": 10,
+      "policy": 1,
+      "wakeup": {
+        "count": 134,
+        "min_ns": 992,
+        "p50_ns": 18047,
+        "p90_ns": 25034751,
+        "p99_ns": 25034751,
+        "max_ns": 25165823
+      }
+    },
+    {
+      "pid": 573458,
+      "tid": 3,
+      "name": null,
+      "priority": 20,
+      "policy": 1,
+      "wakeup": {
+        "count": 75,
+        "min_ns": 5984,
+        "p50_ns": 15039,
+        "p90_ns": 47103,
+        "p99_ns": 104447,
+        "max_ns": 104447
+      }
+    },
+    {
+      "pid": 573458,
+      "tid": 4,
+      "name": null,
+      "priority": 30,
+      "policy": 1,
+      "wakeup": {
+        "count": 432,
+        "min_ns": 1008,
+        "p50_ns": 3023,
+        "p90_ns": 13055,
+        "p99_ns": 31103,
+        "max_ns": 54015
+      }
+    }
+  ]
+}

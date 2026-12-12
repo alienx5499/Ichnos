@@ -1,0 +1,1 @@
+ichnos: baseline of 1 trace(s) written to /Users/prabalpatra/Developer/WeMakeDevs/hackathons/qnx/global-hackathon-2026/Ichnos/bench/raw/gate-baseline.json
