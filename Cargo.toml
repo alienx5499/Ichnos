@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["crates/ichnos-cli", "crates/ichnos-core", "crates/ichnos-kev", "crates/ichnos-report", "crates/ichnos-wasm", "tools/kev-score", "tools/kev-synth"]
+members = ["crates/ichnos-cli", "crates/ichnos-core", "crates/ichnos-kev", "crates/ichnos-report", "crates/ichnos-wasm", "tools/kev-score", "tools/kev-synth", "tools/kev-loadall"]
 exclude = ["fuzz"]
 
 [workspace.package]

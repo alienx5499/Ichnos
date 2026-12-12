@@ -1,0 +1,12 @@
+[package]
+name = "kev-loadall"
+version = "0.1.0"
+description = "Benchmark baseline: reads a whole .kev into memory, parses every event into a Vec, then runs the same analysis as ichnos report"
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+publish = false
+
+[dependencies]
+ichnos-core = { path = "../../crates/ichnos-core" }
+ichnos-kev = { path = "../../crates/ichnos-kev" }
