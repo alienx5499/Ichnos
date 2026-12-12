@@ -119,7 +119,7 @@ Each trace was timed with `/usr/bin/time -l ../ichnos-<build>/target/release/ich
 | 512 MiB | 15.4 M | 3.82 to 3.94 s | 1.81 to 1.98 s | 2.1x | 6.1 MB |
 | 2 GiB | 61.6 M | 14.99 to 15.56 s | 7.10 to 7.19 s | 2.1x | 10.6 MB |
 
-The ranges do not overlap at any size. This 5-run range for `report` on the 2 GiB trace, 7.10 to 7.19 s, is the figure the README quotes. The 2-run table in [Results](#results) was a separate session after the same commits and falls inside it.
+The ranges do not overlap at any size. Both builds here ran in the same session, so this table is the before and after comparison. The README quotes a later 5-run measurement on an idle machine, 6.64 to 6.68 s, from [bench/RESULTS.md](../bench/RESULTS.md). The 2-run table in [Results](#results) was a separate session after the same commits and falls inside it.
 
 Output check: both builds ran `report --all`, `report`, `report --all --format json` and `inversions` on every `.kev` file in `fixtures/` and on the 128 MiB trace, and every output was byte-identical.
 
