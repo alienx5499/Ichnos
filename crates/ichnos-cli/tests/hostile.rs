@@ -74,7 +74,11 @@ fn hostile_trace() -> String {
     bytes.extend(combine(4, 0xc0, 11, &[1, 7], EVIL)); // process name
     bytes.extend(combine(4, 0x140, 12, &[7, 1], EVIL)); // thread name
     bytes.extend(combine(6, 1, 13, &[], EVIL_MARKER)); // run-start marker
-    let path = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("hostile.kev");
+
+    // One file per call: parallel tests must not rewrite a trace another test reads.
+    static NEXT: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+    let n = NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    let path = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join(format!("hostile-{n}.kev"));
     std::fs::write(&path, bytes).unwrap();
     path.display().to_string()
 }
