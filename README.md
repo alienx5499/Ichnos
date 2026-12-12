@@ -19,9 +19,7 @@ Tested on 877 real QNX 8.0 captures in QEMU: 770 demo runs (462 of 462 broken ca
 
 Built for the QNX Global Hackathon 2026.
 
-![QNX SDP](https://img.shields.io/badge/QNX_SDP-8.0.0-1e2a33?style=flat-square) ![Rust](https://img.shields.io/badge/Rust-1.88%2B-1e2a33?style=flat-square&logo=rust&logoColor=white) ![C++](https://img.shields.io/badge/C%2B%2B-20-1e2a33?style=flat-square) ![WebAssembly](https://img.shields.io/badge/WebAssembly-playground-1e2a33?style=flat-square&logo=webassembly&logoColor=white)
-
-<p align="center"><img src="docs/images/built-with.png" alt="Built with QNX, Rust, WebAssembly, Perfetto and GitHub Actions" width="860"></p>
+<p align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/built-with-dark.png"><img src="docs/images/built-with.png" alt="Built with QNX, Rust, WebAssembly, Perfetto, QEMU and GitHub Actions" width="860"></picture></p>
 
 - **Live playground:** https://ichnos.0xprabal.com
 - **Codelab:** https://ichnos.0xprabal.com/codelab/ (intermediate, 12 steps, about 87 min; steps 5 to 9 need no QNX install)
@@ -645,7 +643,7 @@ CI runs on every push:
 - The five `inversion-*.kev` fixtures are my own captures of the demo in `qnx/workload/` on QNX 8.0.0 in QEMU. Each `fixtures/*.traceprinter.txt` header shows the exact `tracelogger` command, and the file body is the output of the SDP host `traceprinter`.
 - `fixtures/boot.kev` is my normal-mode capture (`tracelogger -s 2`) of stock QNX 8.0.0 in QEMU with no demo running ([docs/real-traces.md](docs/real-traces.md)).
 - The Mars Pathfinder account is Glenn Reeves's, linked in [The problem](#the-problem).
-- QNX is a trademark of BlackBerry Limited. Rust, WebAssembly, Perfetto and GitHub Actions logos in the built-with strip belong to their owners and are used only to name the tools ichnos works with.
+- QNX is a trademark of BlackBerry Limited. Rust, WebAssembly, Perfetto, QEMU and GitHub Actions logos in the built-with strip belong to their owners and are used only to name the tools ichnos works with.
 
 ## AI tools used
 
