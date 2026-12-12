@@ -39,7 +39,7 @@ The playground runs in your browser; nothing is uploaded. The `ichnos` command r
 | Proof         | 5 real QNX 8.0.0 captures in `fixtures/`; every number in [Measured](#measured-on-real-captures) is printed by `ichnos report` on them               |
 | Bad vs fixed  | 16 inversions and 16 of 300 deadline misses without priority inheritance; 0 and 0 with it ([measured](#measured-on-real-captures))                 |
 | Decoder check | Golden tests compare the decoder event by event with QNX's own `traceprinter` ([check it yourself](#check-the-decoder-yourself))                     |
-| Scale         | A 2 GiB, 61.6 million event trace in about 7.1 s (7.10 to 7.19 s over 5 runs) with 10.6 MB peak memory for `report` ([measured](#measured-speed)) |
+| Scale         | A 2 GiB, 61.6 million event trace in about 6.7 s (6.64 to 6.68 s over 5 runs) with 10.7 MB peak memory for `report` ([measured](#measured-speed)) |
 | Gate          | `ichnos gate` exits 1 on a regression or inversion and writes JUnit; the repository is also a [GitHub Action](docs/github-action.md) ([the CI gate](#the-ci-gate)) |
 | Tests         | 323 Rust tests and 12 playground tests, all passing; two fuzz targets for the reader and the analysis ([tests](#tests))                              |
 
@@ -305,12 +305,12 @@ ichnos reads a `.kev` file as a stream, one cursor per CPU merged by timestamp, 
 
 | Trace                              | Command      | Wall time                     | Peak RSS | Inversions       |
 | ---------------------------------- | ------------ | ----------------------------- | -------- | ---------------- |
-| 2 GiB synthetic, 61,618,172 events | `report`     | about 7.1 s (7.10 to 7.19 s, 5 runs) | 10.6 MB  | 45584 in summary |
+| 2 GiB synthetic, 61,618,172 events | `report`     | about 6.7 s (6.64 to 6.68 s, 5 runs) | 10.7 MB  | 45584 in summary |
 |                                    | `inversions` | 7.11 to 7.16 s (2 runs)       | 21.7 MB  | 45584            |
 |                                    | `gate`       | 7.12 to 7.13 s (2 runs)       | 10.6 MB  | 45584 (FAIL)     |
 | Real 757 KB fixture, 21628 events  | `report`     | under 0.01 s                  | 4.9 MB   | 16 in summary    |
 
-Throughput was steady at 8.6 to 8.7 million events per second (299 to 302 MB/s) on one thread of an Apple M5 Max, with the file in the page cache. The file grew about 2800 times, and peak RSS grew from about 4.9 MB to 10.6 MB. That growth is the list of findings (45584 = 2849 x 16 inversions), not the event stream. Four commits to the analysis halved these times without changing any output: on the same 2 GiB trace `report` went from 14.99 to 15.56 s down to 7.10 to 7.19 s. [docs/large-traces.md](docs/large-traces.md) has the generator, the exact commands and machine, every run, the before and after builds, and what this does and does not prove.
+Throughput was steady at 9.2 to 9.3 million events per second (322 to 323 MB/s) on one thread of an Apple M5 Max, with the file in the page cache and nothing else running. [bench/RESULTS.md](bench/RESULTS.md) has that run, the scaling from 256 MiB to 2 GiB, and a load-everything baseline for memory. The file grew about 2800 times, and peak RSS grew from about 4.9 MB to 10.6 MB. That growth is the list of findings (45584 = 2849 x 16 inversions), not the event stream. Four commits to the analysis halved these times without changing any output: measured side by side on the same 2 GiB trace, `report` went from 14.99 to 15.56 s down to 7.10 to 7.19 s. [docs/large-traces.md](docs/large-traces.md) has the generator, the exact commands and machine, every run, the before and after builds, and what this does and does not prove.
 
 ### The terminal viewer
 
