@@ -1,6 +1,6 @@
 # Benchmark results
 
-Measured on 12 Dec 2026. Every number comes from the scripts in this folder; raw output is in `raw/`. Nothing is rounded in ichnos's favour: medians are over 5 runs after one discarded warm-up run (file in page cache), with min and max beside them. MB is 10^6 bytes.
+Measured on 15 Dec 2026. Every number comes from the scripts in this folder; raw output is in `raw/`. Nothing is rounded in ichnos's favour: medians are over 5 runs after one discarded warm-up run (file in page cache), with min and max beside them. MB is 10^6 bytes.
 
 ## Machine and tools
 
@@ -22,12 +22,12 @@ The trace is synthetic, as `docs/large-traces.md` says: `fixtures/inversion-bad.
 
 | Command | Wall s (median / min / max) | Peak RSS (median / min / max) |
 |---|---|---|
-| `ichnos report synth-2G.kev` | 6.65 / 6.64 / 6.68 | 10.68 MB / 10.67 MB / 10.68 MB |
+| `ichnos report synth-2G.kev` | 6.30 / 6.26 / 6.34 | 10.42 MB / 10.39 MB / 10.45 MB |
 | `traceprinter synth-2G.kev > /dev/null` | skipped | skipped |
 
 traceprinter was skipped: the SDP host tool on this Mac (`~/qnx800/host/linux/x86_64/usr/bin/traceprinter`) is a Linux x86-64 ELF and fails with "cannot execute binary file: Exec format error" (exit 126) on macOS (`raw/traceprinter-check.txt`, `raw/traceprinter-run.txt`). `QNX_HOST` is unset. It was not run in the QEMU guest, because emulated and native timings are not comparable. No speed or memory comparison with traceprinter is claimed.
 
-Earlier 5-run measurement of the same trace ([docs/large-traces.md](../docs/large-traces.md)): 7.10 to 7.19 s. This run, on an idle machine: 6.64 to 6.68 s (median 6.65 s, 9.27 M events/s). Wall time on a laptop varies between sessions; peak memory matched both times.
+Earlier 5-run measurements of the same trace: 7.10 to 7.19 s ([docs/large-traces.md](../docs/large-traces.md)), then 6.64 to 6.68 s on 12 Dec. This run, on an idle machine after three decoder and timeline speedups that leave every report byte-identical on all 885 QEMU captures: 6.26 to 6.34 s (median 6.30 s, 9.78 M events/s). Wall time on a laptop varies between sessions; peak memory matched both times.
 
 ## 2. Streaming vs load everything
 
@@ -35,7 +35,7 @@ Baseline: `tools/kev-loadall` reads the whole file with `fs::read`, parses every
 
 | Trace | `report` peak RSS | load-everything peak RSS | Saved | `report` wall s (median) | load-everything wall s (median) |
 |---|---|---|---|---|---|
-| 2 GiB | 10.68 MB | 7380.70 MB | 99.86% | 6.65 | 7.29 |
+| 2 GiB | 10.42 MB | 7380.43 MB | 99.86% | 6.30 | 6.81 |
 
 The baseline is deliberately naive (file bytes and the event Vec both held), so the saving is against that worst case, not against a tuned in-memory reader.
 
@@ -45,12 +45,12 @@ Traces cut by `kev-synth` in whole repeats of the fixture, so every cut is on an
 
 | Trace (bytes, events) | `report` wall s (med / min / max) | `report` peak RSS MB (med / min / max) | Load-everything peak RSS MB (median) |
 |---|---|---|---|
-| 269118493 B, 7721196 ev | 0.81 / 0.81 / 0.81 | 5.69 / 5.69 / 5.73 | 928.56 |
-| 537479837 B, 15420764 ev | 1.64 / 1.63 / 1.64 | 6.23 / 6.21 / 6.24 | 1849.95 |
-| 1074202525 B, 30819900 ev | 3.30 / 3.29 / 3.32 | 8.67 / 8.65 / 8.73 | 3694.56 |
-| 2147647901 B, 61618172 ev | 6.65 / 6.64 / 6.68 | 10.68 / 10.67 / 10.68 | 7380.70 |
+| 269118493 B, 7721196 ev | 0.78 / 0.78 / 0.78 | 5.44 / 5.41 / 5.44 | 928.33 |
+| 537479837 B, 15420764 ev | 1.57 / 1.56 / 1.59 | 5.98 / 5.90 / 5.98 | 1849.72 |
+| 1074202525 B, 30819900 ev | 3.13 / 3.13 / 3.17 | 8.40 / 8.40 / 8.44 | 3694.30 |
+| 2147647901 B, 61618172 ev | 6.30 / 6.26 / 6.34 | 10.42 / 10.39 / 10.45 | 7380.43 |
 
-Time scales linearly with size. Peak RSS is not strictly flat: it grew from 5.69 to 10.68 MB (1.9x) while the input grew 8x. The load-everything baseline grew about 8x. The growth in `report` is consistent with the README's explanation (one record per inversion found, and these traces have 357 x 16 up to 2849 x 16 of them), but I did not run a large trace with few findings, so that cause is not verified here.
+Time scales linearly with size. Peak RSS is not strictly flat: it grew from 5.44 to 10.42 MB (1.9x) while the input grew 8x. The load-everything baseline grew about 8x. The growth in `report` is consistent with the README's explanation (one record per inversion found, and these traces have 357 x 16 up to 2849 x 16 of them), but I did not run a large trace with few findings, so that cause is not verified here.
 
 ## 4. Detection accuracy on fixtures
 
@@ -76,8 +76,8 @@ Detected 3 of 3 broken fixtures, 0 false alarms on 2 of 2 fixed fixtures. Invers
 
 ## Summary of verified claims
 
-1. `ichnos report` reads a 2 GiB, 61.6 M event trace in a median 6.65 s (6.64 to 6.68) with 10.68 MB peak RSS: `TRACE_DIR=... bench/speed-memory.sh`.
-2. The same analysis after loading the whole file and all events into memory peaks at 7380.70 MB, so streaming uses 99.86% less memory on that trace: same script, `raw/loadall-2G.csv` vs `raw/report-2G.csv`.
-3. Time is linear from 256 MiB to 2 GiB and peak RSS stays under 11 MB (5.69 to 10.68 MB, not constant): `raw/report-*.csv`.
+1. `ichnos report` reads a 2 GiB, 61.6 M event trace in a median 6.30 s (6.26 to 6.34) with 10.42 MB peak RSS: `TRACE_DIR=... bench/speed-memory.sh`.
+2. The same analysis after loading the whole file and all events into memory peaks at 7380.43 MB, so streaming uses 99.86% less memory on that trace: same script, `raw/loadall-2G.csv` vs `raw/report-2G.csv`.
+3. Time is linear from 256 MiB to 2 GiB and peak RSS stays under 11 MB (5.44 to 10.42 MB, not constant): `raw/report-*.csv`.
 4. 3 of 3 broken fixtures are flagged and 0 of 2 fixed fixtures are, and ichnos's deadline-miss counts equal the demo's own in all 5: `bench/accuracy.sh`.
 5. The CI gate costs a median 5.8 ms per call on the bad fixture and exits 1: `bench/gate.sh`.
