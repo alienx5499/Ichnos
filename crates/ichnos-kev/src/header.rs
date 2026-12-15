@@ -67,8 +67,17 @@ impl TraceHeader {
 
     /// Converts clock cycles to nanoseconds, saturating at `u64::MAX`.
     pub fn cycles_to_ns(&self, cycles: u64) -> u64 {
-        let ns = u128::from(cycles) * 1_000_000_000 / u128::from(self.cycles_per_sec);
-        u64::try_from(ns).unwrap_or(u64::MAX)
+        // Whole seconds plus the remainder keeps every step in u64 (no 128-bit division)
+        // and gives the same floor as cycles * 1e9 / rate: the remainder is below the rate.
+        let rate = self.cycles_per_sec;
+        let (secs, rest) = (cycles / rate, cycles % rate);
+        let Some(rest_ns) = rest.checked_mul(1_000_000_000) else {
+            let ns = u128::from(cycles) * 1_000_000_000 / u128::from(rate);
+            return u64::try_from(ns).unwrap_or(u64::MAX);
+        };
+        secs.checked_mul(1_000_000_000)
+            .and_then(|ns| ns.checked_add(rest_ns / rate))
+            .unwrap_or(u64::MAX)
     }
 
     /// Validates parsed fields into a header.
@@ -262,5 +271,26 @@ TRACE_FILE_NAME::/tmp/TRACE_x::y.kevTRACE_HEADER_END::";
         let (header, _, _) = read_header(&mut [GOOD, b"SYSP"].concat().as_slice()).unwrap();
         assert_eq!(header.cycles_to_ns(1500), 1_500_000_000);
         assert_eq!(header.cycles_to_ns(u64::MAX), u64::MAX);
+        // Same floor as the 128-bit formula, at awkward rates and at both overflow edges.
+        let mut header = header;
+        for rate in [1, 3, 999_999_937, 2_400_000_000, 19_200_000, u64::MAX] {
+            header.cycles_per_sec = rate;
+            for c in [
+                0,
+                1,
+                rate - 1,
+                rate,
+                18_446_744_073,
+                18_446_744_073_709_551_000,
+                u64::MAX,
+            ] {
+                let want = u64::try_from(u128::from(c) * 1_000_000_000 / u128::from(rate));
+                assert_eq!(
+                    header.cycles_to_ns(c),
+                    want.unwrap_or(u64::MAX),
+                    "{c} at {rate}"
+                );
+            }
+        }
     }
 }
