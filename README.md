@@ -37,7 +37,7 @@ The playground runs in your browser; nothing is uploaded. The `ichnos` command r
 | Proof         | 5 real QNX 8.0.0 captures in `fixtures/`; every number in [Measured](#measured-on-real-captures) is printed by `ichnos report` on them               |
 | Bad vs fixed  | 16 inversions and 16 of 300 deadline misses without priority inheritance; 0 and 0 with it ([measured](#measured-on-real-captures))                 |
 | Decoder check | Golden tests compare the decoder event by event with QNX's own `traceprinter` ([check it yourself](#check-the-decoder-yourself))                     |
-| Scale         | A 2 GiB, 61.6 million event trace in about 6.7 s (6.64 to 6.68 s over 5 runs) with 10.7 MB peak memory for `report` ([measured](#measured-speed)) |
+| Scale         | A 2 GiB, 61.6 million event trace in about 6.3 s (6.26 to 6.34 s over 5 runs) with 10.4 MB peak memory for `report` ([measured](#measured-speed)) |
 | Gate          | `ichnos gate` exits 1 on a regression or inversion and writes JUnit; the repository is also a [GitHub Action](docs/github-action.md) ([the CI gate](#the-ci-gate)) |
 | Tests         | 323 Rust tests and 12 playground tests, all passing; two fuzz targets for the reader and the analysis ([tests](#tests))                              |
 
@@ -62,11 +62,16 @@ The playground needs nothing installed. It runs the same reader and analysis as 
 
 For the full walk-through, open the [codelab](https://ichnos.0xprabal.com/codelab/). Steps 5 to 9 use the committed fixtures, so they work without QNX: step 6 runs ichnos on the bad trace, step 7 fixes it with priority inheritance, step 8 repeats it through message passing and step 9 adds the CI gate.
 
-Or run it locally. You need a stable Rust toolchain:
+Or run it locally. Install the CLI from crates.io with a stable Rust toolchain, or download a prebuilt binary for Linux, macOS or Windows from [Releases](https://github.com/alienx5499/Ichnos/releases):
+
+```sh
+cargo install --locked ichnos-cli
+```
+
+Then clone the repo to run it on the committed fixtures:
 
 ```sh
 git clone https://github.com/alienx5499/Ichnos && cd Ichnos
-cargo install --locked --path crates/ichnos-cli
 ichnos report fixtures/inversion-bad.kev
 ichnos baseline fixtures/inversion-fixed.kev -o baseline.json
 ichnos gate fixtures/inversion-bad.kev --baseline baseline.json --fail-on-inversion
@@ -303,7 +308,7 @@ ichnos reads a `.kev` file as a stream, one cursor per CPU merged by timestamp, 
 
 | Trace                              | Command      | Wall time                     | Peak RSS | Inversions       |
 | ---------------------------------- | ------------ | ----------------------------- | -------- | ---------------- |
-| 2 GiB synthetic, 61,618,172 events | `report`     | about 6.7 s (6.64 to 6.68 s, 5 runs) | 10.7 MB  | 45584 in summary |
+| 2 GiB synthetic, 61,618,172 events | `report`     | about 6.3 s (6.26 to 6.34 s, 5 runs) | 10.4 MB  | 45584 in summary |
 |                                    | `inversions` | 7.11 to 7.16 s (2 runs)       | 21.7 MB  | 45584            |
 |                                    | `gate`       | 7.12 to 7.13 s (2 runs)       | 10.6 MB  | 45584 (FAIL)     |
 | Real 757 KB fixture, 21628 events  | `report`     | under 0.01 s                  | 4.9 MB   | 16 in summary    |
@@ -635,7 +640,6 @@ CI runs on every push:
 
 - Report message-passing priority changes in stock traces (`procnto` and driver servers).
 - Judge inversions through condition variables and longer chains under real load.
-- Publish the crates on crates.io, so `cargo install ichnos-cli` works without a clone. They go up in dependency order: `ichnos-kev`, `ichnos-core`, `ichnos-report`, then `ichnos-cli`.
 - Record the fixtures on real hardware, such as a Raspberry Pi 5, so the timings are no longer QEMU timings.
 
 ## Data and attribution
