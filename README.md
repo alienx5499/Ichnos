@@ -9,7 +9,7 @@
 
 <p align="center"><b>Finds the priority inversion in your QNX trace, and fails the build when it creeps back.</b></p>
 
-<p align="center"><a href="https://github.com/alienx5499/Ichnos/actions/workflows/ci.yml"><img src="https://github.com/alienx5499/Ichnos/actions/workflows/ci.yml/badge.svg" alt="CI"></a> <a href="LICENSE"><img src="https://img.shields.io/badge/license-Apache--2.0-1e2a33?style=flat-square" alt="Apache 2.0 license"></a></p>
+<p align="center"><a href="https://github.com/alienx5499/Ichnos/actions/workflows/ci.yml"><img src="https://github.com/alienx5499/Ichnos/actions/workflows/ci.yml/badge.svg" alt="CI"></a> <a href="https://crates.io/crates/ichnos-cli"><img src="https://img.shields.io/crates/v/ichnos-cli?style=flat-square" alt="crates.io"></a> <a href="LICENSE"><img src="https://img.shields.io/badge/license-Apache--2.0-1e2a33?style=flat-square" alt="Apache 2.0 license"></a></p>
 
 <img width="3465" height="1950" alt="ichnos: a tracker reads footprints in the snow while a messenger waits at a one-lane bridge" src="docs/images/hero.png" />
 

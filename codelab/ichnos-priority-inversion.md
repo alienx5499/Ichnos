@@ -391,11 +391,13 @@ So the low thread holds the mutex, the high thread waits for it, and the medium 
 ## Let ichnos find it
 Duration: 8:00
 
-`ichnos` parses the `.kev` file directly, so it runs anywhere Rust does and needs no SDP. From the repository root, install it:
+`ichnos` parses the `.kev` file directly, so it runs anywhere Rust does and needs no SDP. Install it from crates.io:
 
 ```sh
-cargo install --path crates/ichnos-cli
+cargo install --locked ichnos-cli
 ```
+
+To build your checkout instead, run `cargo install --locked --path crates/ichnos-cli` from the repository root.
 
 > aside positive
 >
@@ -882,7 +884,7 @@ jobs:
       - uses: actions-rust-lang/setup-rust-toolchain@v1
         with:
           toolchain: stable
-      - run: cargo install --path crates/ichnos-cli
+      - run: cargo install --locked ichnos-cli
       - run: ichnos baseline fixtures/inversion-fixed.kev -o baseline.json
       - run: ichnos gate fixtures/inversion-fixed.kev --baseline baseline.json --fail-on-inversion --junit ichnos-gate.xml
 ```

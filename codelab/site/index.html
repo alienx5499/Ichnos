@@ -344,9 +344,10 @@ t:0x300780ed CPU:00 THREAD          :THRUNNING          pid:569362 tid:3 priorit
       </google-codelab-step>
     
       <google-codelab-step label="Let ichnos find it" duration="8">
-        <p><code>ichnos</code> parses the <code>.kev</code> file directly, so it runs anywhere Rust does and needs no SDP. From the repository root, install it:</p>
-<pre><code language="language-sh" class="language-sh">cargo install --path crates/ichnos-cli
+        <p><code>ichnos</code> parses the <code>.kev</code> file directly, so it runs anywhere Rust does and needs no SDP. Install it from crates.io:</p>
+<pre><code language="language-sh" class="language-sh">cargo install --locked ichnos-cli
 </code></pre>
+<p>To build your checkout instead, run <code>cargo install --locked --path crates/ichnos-cli</code> from the repository root.</p>
 <aside class="special"><p>To skip the Rust build, download a prebuilt binary from the repository&#39;s <a href="https://github.com/alienx5499/Ichnos/releases" target="_blank">Releases page</a>. There is one archive per platform with a <code>SHA256SUMS</code> file, and <code>docs/install.md</code> in the repository shows how to check and install it.</p>
 </aside>
 <p>You can also run it without installing, with <code>cargo run -q -p ichnos-cli -- <args></code>. The outputs below come from that.</p>
@@ -721,7 +722,7 @@ jobs:
       - uses: actions-rust-lang/setup-rust-toolchain@v1
         with:
           toolchain: stable
-      - run: cargo install --path crates/ichnos-cli
+      - run: cargo install --locked ichnos-cli
       - run: ichnos baseline fixtures/inversion-fixed.kev -o baseline.json
       - run: ichnos gate fixtures/inversion-fixed.kev --baseline baseline.json --fail-on-inversion --junit ichnos-gate.xml
 </code></pre>
