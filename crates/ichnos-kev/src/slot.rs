@@ -16,7 +16,7 @@
 
 use crate::error::{KevError, Result};
 use crate::event::CONTROL_CLASS;
-use std::io::{self, BufReader, ErrorKind, Read, Seek, SeekFrom};
+use std::io::{self, BufRead, BufReader, ErrorKind, Read, Seek, SeekFrom};
 
 pub const SLOT_LEN: usize = 16;
 
@@ -131,12 +131,22 @@ impl<R: Read + Seek> SlotReader<BufReader<R>> {
     }
 }
 
-impl<R: Read> Iterator for SlotReader<R> {
+impl<R: BufRead> Iterator for SlotReader<R> {
     type Item = Result<Slot>;
 
     fn next(&mut self) -> Option<Self::Item> {
         if self.done {
             return None;
+        }
+        // Fast path: decode straight from the buffer when a whole slot is there.
+        // Errors and short buffers fall through to the copying loop, which reports them.
+        if let Ok(buf) = self.inner.fill_buf() {
+            if let Some(bytes) = buf.first_chunk::<SLOT_LEN>() {
+                let slot = Slot::from_bytes(*bytes, self.offset);
+                self.inner.consume(SLOT_LEN);
+                self.offset += SLOT_LEN as u64;
+                return Some(Ok(slot));
+            }
         }
         let mut bytes = [0u8; SLOT_LEN];
         let mut filled = 0;
