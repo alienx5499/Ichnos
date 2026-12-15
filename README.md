@@ -39,7 +39,7 @@ The playground runs in your browser; nothing is uploaded. The `ichnos` command r
 | Decoder check | Golden tests compare the decoder event by event with QNX's own `traceprinter` ([check it yourself](#check-the-decoder-yourself))                     |
 | Scale         | A 2 GiB, 61.6 million event trace in about 6.3 s (6.26 to 6.34 s over 5 runs) with 10.4 MB peak memory for `report` ([measured](#measured-speed)) |
 | Gate          | `ichnos gate` exits 1 on a regression or inversion and writes JUnit; the repository is also a [GitHub Action](docs/github-action.md) ([the CI gate](#the-ci-gate)) |
-| Tests         | 323 Rust tests and 12 playground tests, all passing; two fuzz targets for the reader and the analysis ([tests](#tests))                              |
+| Tests         | 324 Rust tests and 12 playground tests, all passing; two fuzz targets for the reader and the analysis ([tests](#tests))                              |
 
 ## For judges: 5-minute path
 
@@ -313,7 +313,7 @@ ichnos reads a `.kev` file as a stream, one cursor per CPU merged by timestamp, 
 |                                    | `gate`       | 7.12 to 7.13 s (2 runs)       | 10.6 MB  | 45584 (FAIL)     |
 | Real 757 KB fixture, 21628 events  | `report`     | under 0.01 s                  | 4.9 MB   | 16 in summary    |
 
-Throughput was steady at 9.2 to 9.3 million events per second (322 to 323 MB/s) on one thread of an Apple M5 Max, with the file in the page cache and nothing else running. [bench/RESULTS.md](bench/RESULTS.md) has that run, the scaling from 256 MiB to 2 GiB, and a load-everything baseline for memory. The file grew about 2800 times, and peak RSS grew from about 4.9 MB to 10.6 MB. That growth is the list of findings (45584 = 2849 x 16 inversions), not the event stream. Four commits to the analysis halved these times without changing any output: measured side by side on the same 2 GiB trace, `report` went from 14.99 to 15.56 s down to 7.10 to 7.19 s. [docs/large-traces.md](docs/large-traces.md) has the generator, the exact commands and machine, every run, the before and after builds, and what this does and does not prove.
+Throughput was steady at 9.7 to 9.8 million events per second (339 to 343 MB/s) on one thread of an Apple M5 Max, with the file in the page cache and nothing else running. [bench/RESULTS.md](bench/RESULTS.md) has that run, the scaling from 256 MiB to 2 GiB, and a load-everything baseline for memory. The file grew about 2800 times, and peak RSS grew from about 4.9 MB to 10.4 MB. That growth is the list of findings (45584 = 2849 x 16 inversions), not the event stream. Four commits to the analysis halved these times without changing any output: measured side by side on the same 2 GiB trace, `report` went from 14.99 to 15.56 s down to 7.10 to 7.19 s. [docs/large-traces.md](docs/large-traces.md) has the generator, the exact commands and machine, every run, the before and after builds, and what this does and does not prove.
 
 ### The terminal viewer
 
@@ -610,7 +610,7 @@ action.yml        the GitHub Action
 cargo test
 ```
 
-`cargo test --workspace` runs 323 Rust tests, and my latest run (9 Dec 2026) passed all 323. They include the golden tests against `traceprinter`, tests on malformed and randomly corrupted traces, and a harness that feeds a few thousand pseudo-random and mutated inputs to the reader and analysis on every run. `node --test playground/protocol.test.js playground/loader.test.js` runs the 12 playground tests. Two libFuzzer targets, `kev_reader` and `analyze`, live in [`fuzz/`](fuzz/README.md) and need a nightly toolchain.
+`cargo test --workspace` runs 324 Rust tests, and my latest run (15 Dec 2026) passed all 324. They include the golden tests against `traceprinter`, tests on malformed and randomly corrupted traces, and a harness that feeds a few thousand pseudo-random and mutated inputs to the reader and analysis on every run. `node --test playground/protocol.test.js playground/loader.test.js` runs the 12 playground tests. Two libFuzzer targets, `kev_reader` and `analyze`, live in [`fuzz/`](fuzz/README.md) and need a nightly toolchain.
 
 CI runs on every push:
 
