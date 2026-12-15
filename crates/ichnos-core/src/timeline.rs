@@ -147,7 +147,7 @@ impl Timeline {
         if t.state == ThreadState::Running {
             info.cpu = Some(event.cpu);
         }
-        self.set_running(key, t.state, event.cpu);
+        self.set_running(key, from, t.state, event.cpu);
         if from.is_some_and(is_live) != is_live(t.state) {
             self.count_live(t.pid, is_live(t.state));
         }
@@ -189,9 +189,18 @@ impl Timeline {
     }
 
     /// Clears `key` from every CPU, then puts it on `cpu` when it is Running.
-    fn set_running(&mut self, key: ThreadKey, state: ThreadState, cpu: u8) {
-        for slot in self.running.iter_mut().filter(|s| **s == Some(key)) {
-            *slot = None;
+    /// Only a thread that was Running can hold a CPU slot, so the others skip the scan.
+    fn set_running(
+        &mut self,
+        key: ThreadKey,
+        from: Option<ThreadState>,
+        state: ThreadState,
+        cpu: u8,
+    ) {
+        if from == Some(ThreadState::Running) {
+            for slot in self.running.iter_mut().filter(|s| **s == Some(key)) {
+                *slot = None;
+            }
         }
         if state == ThreadState::Running {
             let cpu = usize::from(cpu);

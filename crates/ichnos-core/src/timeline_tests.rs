@@ -148,3 +148,17 @@ fn indexes_match_a_scan_of_every_thread() {
         assert_eq!(tl.live_threads(pid), live_threads_scan(&tl, pid));
     }
 }
+
+#[test]
+fn a_thread_leaving_running_frees_its_cpu_and_others_keep_theirs() {
+    let mut tl = Timeline::default();
+    let (a, b) = (ThreadKey { pid: 1, tid: 1 }, ThreadKey { pid: 2, tid: 1 });
+    state(&mut tl, 2, 1, Ready);
+    state(&mut tl, 1, 1, Running);
+    assert_eq!(tl.running_on(0), Some(a));
+    state(&mut tl, 1, 1, Ready);
+    assert_eq!(tl.running_on(0), None);
+    state(&mut tl, 2, 1, Running);
+    state(&mut tl, 1, 1, Dead);
+    assert_eq!(tl.running_on(0), Some(b));
+}
